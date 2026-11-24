@@ -337,8 +337,7 @@ liuli-v2/
 ├── data/                        # 种子、样例、导入导出模板
 ├── var/                         # 运行时数据（不进 Git）
 ├── docs/
-├── start.sh / stop.sh / start_ubuntu_pg.sh
-└── old/                         # 旧项目，仅作功能参考，不复用结构
+└── start.sh / stop.sh / start_ubuntu_pg.sh
 ```
 
 模块标准文件：`models.py / schemas.py / service.py / router.py / jobs.py`，按需增加 `ai.py`、client、领域子文件。

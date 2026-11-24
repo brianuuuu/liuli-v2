@@ -4,10 +4,6 @@
 
 - Keep this file entirely in English.
 - The long-term system architecture should follow the current technical documentation in `docs/liuli_system_spec.md`.
-- Do not reuse the old project's directory structure, module boundaries, table structure, or architecture design.
-- The `old/` directory is only a functional reference for implementation details such as data fetching, API calls, parsing logic, historical scripts, prompts, and sample data.
-- If old implementation details conflict with the new spec, the new spec wins.
-- Migrated features must be reimplemented under the new system structure instead of copied from old code.
 - Keep module boundaries clear, business logic cohesive, and code paths short.
 - Keep documentation, code comments, and other explanatory text concise and organized; aim for one sentence per point, and avoid repetitive or excessive explanations.
 - Do not switch branches for the current Liuli rewrite work. Continue development in the current branch unless the user explicitly changes this instruction.

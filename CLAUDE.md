@@ -3,10 +3,6 @@
 ## Project Constraints
 
 - The long-term system architecture should follow the current technical documentation in `docs/liuli_system_spec.md`.
-- Do not reuse the old project's directory structure, module boundaries, table structure, or architecture design.
-- The `old/` directory is only a functional reference for implementation details such as data fetching, API calls, parsing logic, historical scripts, prompts, and sample data.
-- If old implementation details conflict with the new spec, the new spec wins.
-- Migrated features must be reimplemented under the new system structure instead of copied from old code.
 - Keep module boundaries clear, business logic cohesive, and code paths short.
 - Do not switch branches for the current Liuli rewrite work. Continue development in the current branch unless the user explicitly changes this instruction.
 - Git 提交说明必须采用 Conventional Commits 格式：`<type>(<scope>): <subject>`，例如 `fix(android): 修复横滑空白页手势`；`subject` 以中文为主，仅保留少量必要的英文专业名词。
