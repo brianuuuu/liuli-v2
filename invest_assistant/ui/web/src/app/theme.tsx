@@ -34,6 +34,8 @@ export function LiuliThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resolvedMode = mode === "system" ? systemMode : mode;
+  const colors = themeColors(resolvedMode);
+  const isDark = resolvedMode === "dark";
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", resolvedMode);
@@ -56,19 +58,30 @@ export function LiuliThemeProvider({ children }: { children: ReactNode }) {
       <ConfigProvider
         locale={zhCN}
         theme={{
-          algorithm: resolvedMode === "dark" ? theme.darkAlgorithm : theme.defaultAlgorithm,
+          algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
           token: {
             borderRadius: 6,
-            colorPrimary: themeColors(resolvedMode).accent,
+            colorPrimary: colors.accent,
             fontFamily: FONT_FAMILY
           },
           components: {
-            // 实心主按钮用沉一档的蓝，白字对比度够；去掉 antd 默认的底部投影
+            // 实心主按钮用沉一档的蓝，次级按钮对齐面板色系，统一去掉 antd 默认底部投影
             Button: {
-              colorPrimary: themeColors(resolvedMode).fill,
-              colorPrimaryHover: themeColors(resolvedMode).fillHover,
-              colorPrimaryActive: themeColors(resolvedMode).fillActive,
-              primaryShadow: "none"
+              colorPrimary: colors.fill,
+              colorPrimaryHover: colors.fillHover,
+              colorPrimaryActive: colors.fillActive,
+              primaryShadow: "none",
+              defaultShadow: "none",
+              dangerShadow: "none",
+              defaultBg: isDark ? colors.panelSubtle : colors.panel,
+              defaultColor: colors.text2,
+              defaultBorderColor: colors.border,
+              defaultHoverBg: isDark ? "#2b313a" : colors.panelSubtle,
+              defaultHoverColor: isDark ? colors.text : colors.accent,
+              defaultHoverBorderColor: isDark ? "rgba(68, 147, 248, 0.45)" : colors.accent,
+              defaultActiveBg: isDark ? "rgba(68, 147, 248, 0.14)" : "#eff6ff",
+              defaultActiveColor: colors.accent,
+              defaultActiveBorderColor: colors.accent
             }
           }
         }}

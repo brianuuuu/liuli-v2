@@ -521,7 +521,16 @@ function KlineTab({ stockId }: { stockId: number }) {
           </div>
           <Space size={12} wrap>
             {latest ? <StockKlineLatestSummary latest={latest} /> : null}
-            <Button size="small" icon={<SyncOutlined />} loading={loading} onClick={() => loadBars(true)}>刷新行情</Button>
+            <Button
+              size="small"
+              className={`market-refresh-btn${loading ? " is-refreshing" : ""}`}
+              icon={<SyncOutlined spin={loading} />}
+              disabled={loading}
+              aria-busy={loading}
+              onClick={() => loadBars(true)}
+            >
+              刷新行情
+            </Button>
           </Space>
         </div>
         <div className="stock-detail-panel-section first">

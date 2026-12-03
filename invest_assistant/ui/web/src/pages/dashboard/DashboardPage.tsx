@@ -226,6 +226,7 @@ function TodayDashboardSection() {
   const portfolioToday = today.data.portfolio_today;
   const marketRefresh = today.data.market_refresh;
   const marketRefreshStatus = marketPolling ? "running" : marketRefresh.status;
+  const marketRefreshing = marketSubmitting || marketRefreshStatus === "running";
   const marketDataTime = marketRefresh.last_requested_at ?? portfolioToday.latest_quote_time;
 
   useEffect(() => {
@@ -252,6 +253,7 @@ function TodayDashboardSection() {
   }, [marketPolling, marketRefresh.status]);
 
   async function submitRefreshMarket() {
+    if (marketSubmitting || marketPolling) return;
     setMarketSubmitting(true);
     try {
       await refreshWorkbenchMarket();
@@ -304,8 +306,10 @@ function TodayDashboardSection() {
             <span className="workbench-market-time">数据 {formatShortDateTime(marketDataTime)}</span>
             <Button
               size="small"
-              icon={<SyncOutlined />}
-              loading={marketSubmitting}
+              className={`market-refresh-btn${marketRefreshing ? " is-refreshing" : ""}`}
+              icon={<SyncOutlined spin={marketRefreshing} />}
+              disabled={marketSubmitting || marketPolling}
+              aria-busy={marketRefreshing}
               onClick={submitRefreshMarket}
             >
               刷新行情

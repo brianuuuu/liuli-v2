@@ -774,6 +774,55 @@ body {
   border-color: rgba(220, 38, 38, 0.28);
 }
 
+.market-refresh-btn.ant-btn.ant-btn-default {
+  height: 26px;
+  padding: 0 10px;
+  gap: 5px;
+  border-color: var(--ll-border);
+  border-radius: 6px;
+  background: var(--ll-panel-subtle);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1;
+  box-shadow: none;
+}
+
+.market-refresh-btn.ant-btn.ant-btn-default .anticon {
+  font-size: 12px;
+  color: var(--ll-muted);
+  transition: color 0.2s ease;
+}
+
+.market-refresh-btn.ant-btn.ant-btn-default:not(:disabled):not(.ant-btn-disabled):hover {
+  border-color: color-mix(in srgb, var(--ll-accent) 45%, var(--ll-border));
+  background: color-mix(in srgb, var(--ll-accent) 8%, var(--ll-panel-subtle));
+  color: var(--ll-accent);
+}
+
+.market-refresh-btn.ant-btn.ant-btn-default:not(:disabled):not(.ant-btn-disabled):active {
+  border-color: var(--ll-accent);
+  background: color-mix(in srgb, var(--ll-accent) 14%, var(--ll-panel-subtle));
+  color: var(--ll-accent);
+}
+
+.market-refresh-btn.ant-btn.ant-btn-default:not(:disabled):not(.ant-btn-disabled):hover .anticon,
+.market-refresh-btn.ant-btn.ant-btn-default:not(:disabled):not(.ant-btn-disabled):active .anticon {
+  color: currentColor;
+}
+
+.market-refresh-btn.ant-btn.ant-btn-default.is-refreshing,
+.market-refresh-btn.ant-btn.ant-btn-default.is-refreshing:disabled {
+  border-color: color-mix(in srgb, var(--ll-accent) 42%, var(--ll-border));
+  background: var(--ll-accent-soft);
+  color: var(--ll-accent);
+  cursor: progress;
+}
+
+.market-refresh-btn.ant-btn.ant-btn-default.is-refreshing .anticon,
+.market-refresh-btn.ant-btn.ant-btn-default.is-refreshing:disabled .anticon {
+  color: var(--ll-accent);
+}
+
 .workbench-metric-sections {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr) minmax(0, 0.75fr);
