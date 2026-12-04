@@ -85,28 +85,39 @@ if is_port_in_use 5174; then
   exit 1
 fi
 
-# 5. Start API
+# 5. Build frontend production bundles before starting API/Worker to keep peak memory low on 2GB hosts
+build_frontend() {
+  local dir=$1
+  local label=$2
+  echo "[INFO] Building $label production bundle..."
+  pushd "$dir" >/dev/null
+  NODE_OPTIONS="${NODE_OPTIONS:+${NODE_OPTIONS} }--max-old-space-size=768" npm run build
+  popd >/dev/null
+}
+
+build_frontend "$WEB_DIR" "Liuli Web"
+build_frontend "$H5_DIR" "Android H5"
+
+# 6. Start API
 echo "[INFO] Starting Liuli API on port 8000..."
 nohup "$PYTHON" -m uvicorn invest_assistant.main:app --host 0.0.0.0 --port 8000 > "$LOG_DIR/api.log" 2>&1 &
 echo $! > "$PID_DIR/api.pid"
 
-# 6. Start Worker
+# 7. Start Worker
 echo "[INFO] Starting Liuli Worker..."
 nohup "$PYTHON" -m invest_assistant.worker > "$LOG_DIR/worker.log" 2>&1 &
 echo $! > "$PID_DIR/worker.pid"
 
-# 7. Start Web Frontend
+# 8. Start Web Frontend
 echo "[INFO] Starting Liuli Web on port 5173..."
 pushd "$WEB_DIR" >/dev/null
-npm run build
 nohup npm run serve -- --host 0.0.0.0 --port 5173 > "$LOG_DIR/web.log" 2>&1 &
 echo $! > "$PID_DIR/web.pid"
 popd >/dev/null
 
-# 8. Start Android H5
+# 9. Start Android H5
 echo "[INFO] Starting Android H5 on port 5174..."
 pushd "$H5_DIR" >/dev/null
-npm run build
 nohup npm run serve -- --host 0.0.0.0 --port 5174 > "$LOG_DIR/h5.log" 2>&1 &
 echo $! > "$PID_DIR/h5.pid"
 popd >/dev/null

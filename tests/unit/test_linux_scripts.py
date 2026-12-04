@@ -15,6 +15,8 @@ def test_stop_script_targets_linux_vite_host_used_by_start_script():
     assert "vite --host 0.0.0.0 --port 5174" in stop_source
     assert '"$LOG_DIR/h5.log"' in start_source
     assert '"$PID_DIR/h5.pid"' in start_source
+    assert start_source.index('build_frontend "$WEB_DIR"') < start_source.index("invest_assistant.main:app")
+    assert "--max-old-space-size=768" in start_source
 
 
 def test_stop_script_can_fallback_to_port_5173_owner():
