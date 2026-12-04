@@ -83,7 +83,7 @@ stop_by_port() {
 # 1. Stop using PID files first
 stop_by_pid_file "api" "invest_assistant.main:app"
 stop_by_pid_file "worker" "invest_assistant.worker"
-stop_by_pid_file "web" "npm run dev -- --host 0.0.0.0 --port 5173"
+stop_by_pid_file "web" "npm run serve -- --host 0.0.0.0 --port 5173"
 stop_by_pid_file "h5" "npm run serve -- --host 0.0.0.0 --port 5174"
 
 # 2. Fallback scan using pgrep / ps to ensure no orphaned processes remain
@@ -95,6 +95,9 @@ PATTERNS=(
   "invest_assistant.worker"
   "npm run dev -- --host 0.0.0.0 --port 5173"
   "vite --host 0.0.0.0 --port 5173"
+  "npm run serve -- --host 0.0.0.0 --port 5173"
+  "node server.mjs --host 0.0.0.0 --port 5173"
+  "vite preview --host 0.0.0.0 --port 5173"
   "vite.*--port 5173"
   "npm run dev -- --host 0.0.0.0 --port 5174"
   "vite --host 0.0.0.0 --port 5174"

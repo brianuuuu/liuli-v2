@@ -39,20 +39,20 @@ if ! command -v npm >/dev/null 2>&1; then
   exit 1
 fi
 
-# 3. Check and install web dependencies if missing
-if [ ! -d "$WEB_DIR/node_modules" ]; then
-  echo "[INFO] Web dependencies (node_modules) are missing. Installing..."
-  pushd "$WEB_DIR" >/dev/null
-  npm install --no-audit --no-fund
-  popd >/dev/null
-fi
+# 3. Check and sync frontend dependencies when missing or lockfile changed
+ensure_node_dependencies() {
+  local dir=$1
+  local label=$2
+  if [ ! -d "$dir/node_modules" ] || [ ! -f "$dir/node_modules/.package-lock.json" ] || [ "$dir/package-lock.json" -nt "$dir/node_modules/.package-lock.json" ]; then
+    echo "[INFO] Syncing $label dependencies..."
+    pushd "$dir" >/dev/null
+    npm install --no-audit --no-fund
+    popd >/dev/null
+  fi
+}
 
-if [ ! -d "$H5_DIR/node_modules" ]; then
-  echo "[INFO] Android H5 dependencies (node_modules) are missing. Installing..."
-  pushd "$H5_DIR" >/dev/null
-  npm install --no-audit --no-fund
-  popd >/dev/null
-fi
+ensure_node_dependencies "$WEB_DIR" "Web"
+ensure_node_dependencies "$H5_DIR" "Android H5"
 
 # Function to check if a port is in use
 is_port_in_use() {
@@ -98,7 +98,8 @@ echo $! > "$PID_DIR/worker.pid"
 # 7. Start Web Frontend
 echo "[INFO] Starting Liuli Web on port 5173..."
 pushd "$WEB_DIR" >/dev/null
-nohup npm run dev -- --host 0.0.0.0 --port 5173 > "$LOG_DIR/web.log" 2>&1 &
+npm run build
+nohup npm run serve -- --host 0.0.0.0 --port 5173 > "$LOG_DIR/web.log" 2>&1 &
 echo $! > "$PID_DIR/web.pid"
 popd >/dev/null
 
