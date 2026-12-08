@@ -1,4 +1,16 @@
-import { DeleteOutlined, EditOutlined, FolderOutlined, PlusOutlined, ReloadOutlined, DownOutlined, UpOutlined, InfoCircleOutlined } from "@ant-design/icons";
+import {
+  CloseOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  FolderOutlined,
+  InboxOutlined,
+  InfoCircleOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  RollbackOutlined,
+  SearchOutlined,
+  UnorderedListOutlined
+} from "@ant-design/icons";
 import { Button, Drawer, Form, Input, Modal, Popconfirm, Row, Col, Select, Space, Table, Tabs, Tag, Tree, Typography, message, notification } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { UIEvent, useCallback, useEffect, useMemo, useState } from "react";
@@ -109,10 +121,6 @@ const researcherDefaults: KnowledgeResearcherPayload = {
 
 const compactPromptFormStyle = { marginBottom: 10 };
 
-function formatDate(value?: string | null) {
-  return value ? value.slice(0, 10) : "未注明日期";
-}
-
 function formatTime(value?: string | null) {
   return value ? value.slice(11, 16) : "--:--";
 }
@@ -147,6 +155,18 @@ function noteSaveErrorMessage(error: unknown) {
   return "请稍后重试";
 }
 
+function isLongNote(content: string) {
+  return content.length > 260 || content.split(/\r?\n/).length > 5;
+}
+
+function noteCardTime(note: KnowledgeNote, groupDate: string) {
+  const raw = note.updated_at || note.created_at;
+  if (!raw) return "--:--";
+  const datePart = raw.slice(0, 10);
+  const timePart = formatTime(raw);
+  return datePart === groupDate ? timePart : `${datePart.slice(5)} ${timePart}`;
+}
+
 function NotesSection() {
   const groups = useAsyncData(useCallback(() => listKnowledgeNoteGroups("active"), []), [] as KnowledgeNoteGroup[]);
   const tagData = useAsyncData(useCallback(() => listMarketTags(), []), [] as MarketTag[]);
@@ -155,10 +175,12 @@ function NotesSection() {
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [statusFilter, setStatusFilter] = useState("active");
+  const [statusFilter, setStatusFilter] = useState<"active" | "archived">("active");
   const [groupFilter, setGroupFilter] = useState<number | undefined>();
+  const [ungroupedFilter, setUngroupedFilter] = useState(false);
   const [tagFilter, setTagFilter] = useState<number | undefined>();
   const [keyword, setKeyword] = useState("");
+  const [debouncedKeyword, setDebouncedKeyword] = useState("");
   const [editingNote, setEditingNote] = useState<KnowledgeNote | null>(null);
   const [noteDrawerOpen, setNoteDrawerOpen] = useState(false);
   const [groupModalOpen, setGroupModalOpen] = useState(false);
@@ -167,12 +189,59 @@ function NotesSection() {
   const [editForm] = Form.useForm<KnowledgeNotePayload>();
   const [groupForm] = Form.useForm<{ name: string; sort_order: number }>();
   const [composerExpanded, setComposerExpanded] = useState(false);
+  const [savingQuick, setSavingQuick] = useState(false);
   const [isEditingGroups, setIsEditingGroups] = useState(false);
+  const [confirmingNoteId, setConfirmingNoteId] = useState<number | null>(null);
+  const [expandedNoteIds, setExpandedNoteIds] = useState<Set<number>>(() => new Set());
+  const [tagFreqMap, setTagFreqMap] = useState<Record<number, number>>({});
+  const quickContentValue = Form.useWatch("content", quickForm);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedKeyword(keyword.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [keyword]);
 
   const activeTags = useMemo(() => tagData.data.filter((tag) => tag.status === "active"), [tagData.data]);
   const tagOptions = useMemo(() => activeTags.map((tag) => ({ value: tag.id, label: `#${tag.name}` })), [activeTags]);
   const groupOptions = useMemo(() => groups.data.map((group) => ({ value: group.id, label: group.name })), [groups.data]);
   const groupedNotes = useMemo(() => groupKnowledgeNotesByDate(notes), [notes]);
+
+  // 仅在未按标签/关键词收窄时刷新标签频次，避免点击侧边标签时列表跳动重排
+  useEffect(() => {
+    if (tagFilter != null || debouncedKeyword) return;
+    const next: Record<number, number> = {};
+    for (const note of notes) {
+      for (const tag of note.tags || []) {
+        next[tag.id] = (next[tag.id] || 0) + 1;
+      }
+    }
+    setTagFreqMap(next);
+  }, [debouncedKeyword, notes, tagFilter]);
+
+  const quickTags = useMemo(() => {
+    const ordered = [...activeTags]
+      .sort((a, b) => (tagFreqMap[b.id] || 0) - (tagFreqMap[a.id] || 0) || a.name.localeCompare(b.name));
+    const top = ordered.slice(0, 16);
+    if (tagFilter != null && !top.some((tag) => tag.id === tagFilter)) {
+      const selected = activeTags.find((tag) => tag.id === tagFilter);
+      if (selected) return [selected, ...top.slice(0, 15)];
+    }
+    return top;
+  }, [activeTags, tagFilter, tagFreqMap]);
+
+  const selectedTag = useMemo(
+    () => (tagFilter ? activeTags.find((tag) => tag.id === tagFilter) || notes.flatMap((n) => n.tags).find((t) => t.id === tagFilter) : undefined),
+    [activeTags, notes, tagFilter]
+  );
+
+  const currentScopeTitle = useMemo(() => {
+    if (statusFilter === "archived") return "已归档";
+    if (ungroupedFilter) return "未分组";
+    if (groupFilter != null) return groups.data.find((group) => group.id === groupFilter)?.name || "分组笔记";
+    return "全部笔记";
+  }, [groupFilter, groups.data, statusFilter, ungroupedFilter]);
+
+  const hasActiveFilters = Boolean(debouncedKeyword || tagFilter != null || groupFilter != null || ungroupedFilter || statusFilter !== "active");
 
   const loadNotes = useCallback(async (offset: number, replace: boolean) => {
     if (replace) {
@@ -183,9 +252,10 @@ function NotesSection() {
     try {
       const query = refreshKnowledgeNoteQuery({
         status: statusFilter,
-        group_id: groupFilter,
+        group_id: statusFilter === "active" && !ungroupedFilter ? groupFilter : undefined,
+        ungrouped: statusFilter === "active" && ungroupedFilter ? true : undefined,
         tag_id: tagFilter,
-        q: keyword.trim() || undefined,
+        q: debouncedKeyword || undefined,
         limit: KNOWLEDGE_NOTES_PAGE_SIZE,
         offset
       });
@@ -198,7 +268,7 @@ function NotesSection() {
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [groupFilter, keyword, statusFilter, tagFilter]);
+  }, [debouncedKeyword, groupFilter, statusFilter, tagFilter, ungroupedFilter]);
 
   useEffect(() => {
     void loadNotes(0, true);
@@ -251,21 +321,71 @@ function NotesSection() {
     await loadNotes(0, true);
   }
 
+  function selectAllNotes() {
+    setStatusFilter("active");
+    setGroupFilter(undefined);
+    setUngroupedFilter(false);
+  }
+
+  function selectUngroupedNotes() {
+    setStatusFilter("active");
+    setGroupFilter(undefined);
+    setUngroupedFilter(true);
+  }
+
+  function selectArchivedNotes() {
+    setStatusFilter("archived");
+    setGroupFilter(undefined);
+    setUngroupedFilter(false);
+  }
+
+  function selectGroup(groupId: number) {
+    setStatusFilter("active");
+    setUngroupedFilter(false);
+    setGroupFilter(groupId);
+  }
+
+  function resetAllFilters() {
+    setStatusFilter("active");
+    setGroupFilter(undefined);
+    setUngroupedFilter(false);
+    setTagFilter(undefined);
+    setKeyword("");
+    setDebouncedKeyword("");
+  }
+
+  function toggleNoteExpanded(noteId: number) {
+    setExpandedNoteIds((current) => {
+      const next = new Set(current);
+      if (next.has(noteId)) {
+        next.delete(noteId);
+      } else {
+        next.add(noteId);
+      }
+      return next;
+    });
+  }
+
   async function submitQuickNote() {
+    if (savingQuick) return;
     const values = await quickForm.validateFields();
     const content = String(values.content || "").trim();
     if (!content) {
       message.warning("请输入笔记内容");
       return;
     }
+    setSavingQuick(true);
     try {
       await createKnowledgeNote({ ...noteDefaults, ...values, content, title: deriveQuickNoteTitle(content), status: "active" });
       quickForm.resetFields();
       quickForm.setFieldsValue({ ...noteDefaults, group_id: groupFilter ?? null });
+      setComposerExpanded(false);
       message.success("笔记已保存");
       await refreshFirstPage();
     } catch (error) {
       message.error(`笔记保存失败：${noteSaveErrorMessage(error)}`);
+    } finally {
+      setSavingQuick(false);
     }
   }
 
@@ -333,190 +453,350 @@ function NotesSection() {
     setGroupModalOpen(true);
   }
 
+  const isAllActive = statusFilter === "active" && !ungroupedFilter && groupFilter == null;
+  const hasQuickDraft = Boolean(String(quickContentValue || "").trim());
+
+  useEffect(() => {
+    if (!composerExpanded || hasQuickDraft) return;
+    const handleClickOutside = (event: globalThis.MouseEvent) => {
+      const target = event.target as Node;
+      const composer = document.querySelector(".knowledge-flomo-composer");
+      if (composer && composer.contains(target)) return;
+      if (target instanceof Element && target.closest?.(".ant-select-dropdown")) return;
+      setComposerExpanded(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [composerExpanded, hasQuickDraft]);
+
   return (
     <>
       <div className="knowledge-notes-layout">
         <aside className="knowledge-notes-sidebar">
-          <div
-            className="knowledge-panel-header"
-            onClick={() => setGroupFilter(undefined)}
-            style={{ cursor: "pointer" }}
-          >
-            <span>全部笔记</span>
-            <Button
-              size="small"
-              type="text"
-              icon={<EditOutlined />}
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsEditingGroups(!isEditingGroups);
-              }}
-              style={{
-                color: isEditingGroups ? "var(--ll-accent)" : "var(--ll-muted)",
-                opacity: isEditingGroups ? 0.8 : 0.5,
-                padding: "4px 8px",
-                height: "auto",
-              }}
-              title={isEditingGroups ? "完成" : "编辑"}
-            />
-          </div>
-          <div className="knowledge-sidebar-body">
-            {groups.data.map((group) => (
-              <div
-                className={groupFilter === group.id ? "knowledge-group-row active" : "knowledge-group-row"}
-                key={group.id}
-                onClick={() => setGroupFilter(group.id)}
-                style={{ cursor: "pointer" }}
+          <div className="knowledge-sidebar-scroll">
+            <div className="knowledge-sidebar-section">
+              <button
+                type="button"
+                className={isAllActive ? "knowledge-group-row active" : "knowledge-group-row"}
+                onClick={selectAllNotes}
               >
-                <span className="group-name-text">{group.name}</span>
-                {isEditingGroups && (
-                  <Space size={2} onClick={(e) => e.stopPropagation()}>
-                    <Button size="small" type="text" icon={<EditOutlined />} onClick={() => openGroupModal(group)} />
-                    <Popconfirm
-                      title="删除这个分组？"
-                      description="这是软删除，分组内笔记会移动到未分组。"
-                      okText="删除"
-                      cancelText="取消"
-                      okButtonProps={{ danger: true }}
-                      onConfirm={() => softDeleteGroup(group)}
-                    >
-                      <Button size="small" type="text" danger icon={<DeleteOutlined />} />
-                    </Popconfirm>
-                  </Space>
-                )}
+                <UnorderedListOutlined className="knowledge-nav-icon" />
+                <span className="group-name-text">全部笔记</span>
+              </button>
+              <button
+                type="button"
+                className={statusFilter === "active" && ungroupedFilter ? "knowledge-group-row active" : "knowledge-group-row"}
+                onClick={selectUngroupedNotes}
+              >
+                <InboxOutlined className="knowledge-nav-icon" />
+                <span className="group-name-text">未分组</span>
+              </button>
+              <button
+                type="button"
+                className={statusFilter === "archived" ? "knowledge-group-row active" : "knowledge-group-row"}
+                onClick={selectArchivedNotes}
+              >
+                <FolderOutlined className="knowledge-nav-icon" />
+                <span className="group-name-text">已归档</span>
+              </button>
+            </div>
+
+            <div className="knowledge-sidebar-section">
+              <div className="knowledge-sidebar-section-head">
+                <span>分组</span>
+                <button
+                  type="button"
+                  className={isEditingGroups ? "knowledge-sidebar-action active" : "knowledge-sidebar-action"}
+                  onClick={() => setIsEditingGroups((value) => !value)}
+                  title={isEditingGroups ? "完成编辑" : "管理分组"}
+                >
+                  {isEditingGroups ? "完成" : <EditOutlined />}
+                </button>
               </div>
-            ))}
-            {isEditingGroups && (
-              <Button
-                type="dashed"
-                block
-                size="small"
-                icon={<PlusOutlined />}
-                onClick={() => openGroupModal(null)}
-                style={{ marginTop: "8px" }}
-              >
-                新增分组
-              </Button>
-            )}
+              {groups.data.map((group) => (
+                <div
+                  className={statusFilter === "active" && !ungroupedFilter && groupFilter === group.id ? "knowledge-group-row active" : "knowledge-group-row"}
+                  key={group.id}
+                  onClick={() => selectGroup(group.id)}
+                >
+                  <span className="group-name-text">{group.name}</span>
+                  {isEditingGroups ? (
+                    <Space size={2} onClick={(e) => e.stopPropagation()}>
+                      <Button size="small" type="text" icon={<EditOutlined />} onClick={() => openGroupModal(group)} />
+                      <Popconfirm
+                        title="删除这个分组？"
+                        description="这是软删除，分组内笔记会移动到未分组。"
+                        okText="删除"
+                        cancelText="取消"
+                        okButtonProps={{ danger: true }}
+                        onConfirm={() => softDeleteGroup(group)}
+                      >
+                        <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+                      </Popconfirm>
+                    </Space>
+                  ) : null}
+                </div>
+              ))}
+              {isEditingGroups ? (
+                <Button
+                  type="dashed"
+                  block
+                  size="small"
+                  icon={<PlusOutlined />}
+                  onClick={() => openGroupModal(null)}
+                  style={{ marginTop: 6 }}
+                >
+                  新增分组
+                </Button>
+              ) : null}
+            </div>
+
+            {quickTags.length ? (
+              <div className="knowledge-sidebar-section">
+                <div className="knowledge-sidebar-section-head">
+                  <span>标签</span>
+                  {tagFilter != null ? (
+                    <button type="button" className="knowledge-sidebar-action" onClick={() => setTagFilter(undefined)}>
+                      清除
+                    </button>
+                  ) : null}
+                </div>
+                <div className="knowledge-sidebar-tags">
+                  {quickTags.map((tag) => (
+                    <button
+                      type="button"
+                      key={tag.id}
+                      className={tagFilter === tag.id ? "knowledge-tag-chip active" : "knowledge-tag-chip"}
+                      onClick={() => setTagFilter((current) => (current === tag.id ? undefined : tag.id))}
+                    >
+                      #{tag.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
         </aside>
 
         <main className="knowledge-notes-main">
-          <div className="knowledge-composer-header" onClick={() => setComposerExpanded(!composerExpanded)}>
-            <div className="composer-header-title">
-              <span style={{ color: "var(--ll-accent)", marginRight: "6px", fontWeight: "bold", fontSize: "14px" }}>
-                {composerExpanded ? "−" : "+"}
-              </span>
-              <span>知识笔记</span>
-              <span style={{ fontSize: "12px", color: "var(--ll-muted)", fontWeight: "normal", marginLeft: "6px" }}>
-                ({total})
-              </span>
+          <div className="knowledge-notes-toolbar">
+            <div className="knowledge-notes-toolbar-left">
+              <span className="knowledge-scope-title">{currentScopeTitle}</span>
+              <span className="knowledge-scope-count">{total}</span>
+              {selectedTag ? (
+                <button
+                  type="button"
+                  className="knowledge-active-filter-chip"
+                  onClick={() => setTagFilter(undefined)}
+                  title="取消标签筛选"
+                >
+                  <span>#{selectedTag.name}</span>
+                  <CloseOutlined />
+                </button>
+              ) : null}
             </div>
-            <div className="composer-header-extra">
-              {composerExpanded ? <UpOutlined /> : <DownOutlined />}
+            <div className="knowledge-notes-toolbar-right">
+              <Input
+                size="small"
+                allowClear
+                prefix={<SearchOutlined />}
+                placeholder="搜索标题或正文"
+                value={keyword}
+                onChange={(event) => setKeyword(event.target.value)}
+                className="knowledge-toolbar-search"
+              />
+              <Select
+                size="small"
+                allowClear
+                showSearch
+                placeholder="按标签筛选"
+                value={tagFilter}
+                options={tagOptions}
+                onChange={setTagFilter}
+                optionFilterProp="label"
+                className="knowledge-toolbar-select"
+              />
+              {hasActiveFilters ? (
+                <Button size="small" type="text" onClick={resetAllFilters}>
+                  重置
+                </Button>
+              ) : null}
+              <Button
+                size="small"
+                type="text"
+                icon={<ReloadOutlined />}
+                loading={loading}
+                onClick={refreshFirstPage}
+                title="刷新"
+              />
             </div>
           </div>
-          {composerExpanded && (
-            <Form form={quickForm} layout="vertical" className="knowledge-note-composer">
-              <Form.Item name="content" className="knowledge-quick-content" rules={[{ required: true, message: "请输入笔记内容" }]}>
-                <Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} placeholder="记录判断、证据、待验证点。正文首行会作为轻笔记主文本。" />
+
+          {statusFilter === "active" ? (
+            <Form
+              form={quickForm}
+              layout="vertical"
+              className={composerExpanded || hasQuickDraft ? "knowledge-flomo-composer expanded" : "knowledge-flomo-composer"}
+            >
+              <Form.Item name="content" className="knowledge-quick-content">
+                <Input.TextArea
+                  autoSize={composerExpanded || hasQuickDraft ? { minRows: 3, maxRows: 7 } : { minRows: 1, maxRows: 3 }}
+                  placeholder="记录判断、复盘或想法...（Ctrl+Enter 快速保存）"
+                  onFocus={() => setComposerExpanded(true)}
+                  onKeyDown={(event) => {
+                    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+                      event.preventDefault();
+                      void submitQuickNote();
+                    }
+                  }}
+                />
               </Form.Item>
-              <div className="knowledge-quick-meta-row">
-
-                <Form.Item name="group_id">
-                  <Select allowClear placeholder="未分组" options={groupOptions} />
-                </Form.Item>
-                <Form.Item name="tag_ids">
-                  <Select mode="multiple" allowClear showSearch placeholder="选择已有标签，展示为 #标签" options={tagOptions} optionFilterProp="label" />
-                </Form.Item>
-                <Button type="primary" onClick={submitQuickNote}>保存笔记</Button>
-              </div>
+              {composerExpanded || hasQuickDraft ? (
+                <div className="knowledge-flomo-footer">
+                  <div className="knowledge-flomo-controls">
+                    <Form.Item name="group_id">
+                      <Select size="small" allowClear placeholder="分组" options={groupOptions} style={{ width: 132 }} />
+                    </Form.Item>
+                    <Form.Item name="tag_ids" className="knowledge-flomo-tags-item">
+                      <Select
+                        size="small"
+                        mode="multiple"
+                        allowClear
+                        showSearch
+                        maxTagCount="responsive"
+                        placeholder="#添加标签"
+                        options={tagOptions}
+                        optionFilterProp="label"
+                      />
+                    </Form.Item>
+                  </div>
+                  <div className="knowledge-flomo-actions">
+                    {!hasQuickDraft ? (
+                      <Button size="small" type="text" onClick={() => setComposerExpanded(false)}>
+                        收起
+                      </Button>
+                    ) : null}
+                    <Button size="small" type="primary" loading={savingQuick} disabled={!hasQuickDraft} onClick={submitQuickNote}>
+                      保存
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
             </Form>
-          )}
-
+          ) : null}
 
           <div className="knowledge-notes-scroll" onScroll={handleScroll}>
             {groupedNotes.map((group) => (
               <section className="knowledge-date-group" key={group.date}>
-                {group.items.map((note) => (
-                  <article className="knowledge-note-row" key={note.id}>
-                    <div className="knowledge-note-card">
-                      <div className="knowledge-note-head-title" style={{ marginBottom: "6px" }}>
-                        <Typography.Text type="secondary" style={{ fontSize: "12px" }}>
-                          {formatDate(note.updated_at || note.created_at)} {formatTime(note.updated_at || note.created_at)}
-                        </Typography.Text>
-                      </div>
-                      <p className="knowledge-note-content">{note.content}</p>
-                      
-                      <div className="knowledge-note-footer">
-                        <div className="knowledge-note-meta">
-                          {note.note_type ? (
-                            <span className="meta-type-tag">{noteTypeLabel(note.note_type)}</span>
-                          ) : null}
-                          <span className="meta-group-tag">{note.group ? note.group.name : "未分组"}</span>
-                          {note.tags.length ? (
-                            note.tags.map((tag) => (
-                              <span key={tag.id} className="meta-tag-link" onClick={() => setTagFilter(tag.id)}>
+                <div className="knowledge-date-divider">
+                  <span>{group.date}</span>
+                </div>
+                {group.items.map((note) => {
+                  const long = isLongNote(note.content);
+                  const expanded = expandedNoteIds.has(note.id);
+                  return (
+                    <article className="knowledge-note-row" key={note.id}>
+                      <div className={confirmingNoteId === note.id ? "knowledge-note-card actions-pinned" : "knowledge-note-card"}>
+                        <p className={long && !expanded ? "knowledge-note-content clamped" : "knowledge-note-content"}>
+                          {note.content}
+                        </p>
+                        {long ? (
+                          <button
+                            type="button"
+                            className="knowledge-note-expand"
+                            onClick={() => toggleNoteExpanded(note.id)}
+                          >
+                            {expanded ? "收起" : "展开全文"}
+                          </button>
+                        ) : null}
+                        <div className="knowledge-note-footer">
+                          <div className="knowledge-note-meta">
+                            <span className="meta-time">{noteCardTime(note, group.date)}</span>
+                            {note.note_type ? (
+                              <span className="meta-type-tag">{noteTypeLabel(note.note_type)}</span>
+                            ) : null}
+                            {note.group ? (
+                              <button
+                                type="button"
+                                className="meta-group-link"
+                                onClick={() => selectGroup(note.group!.id)}
+                              >
+                                {note.group.name}
+                              </button>
+                            ) : (
+                              <span className="meta-group-tag">未分组</span>
+                            )}
+                            {note.tags.map((tag) => (
+                              <button
+                                type="button"
+                                key={tag.id}
+                                className="meta-tag-link"
+                                onClick={() => setTagFilter(tag.id)}
+                              >
                                 #{tag.name}
-                              </span>
-                            ))
-                          ) : (
-                            <span className="meta-no-tags">暂无标签</span>
-                          )}
-                        </div>
-                        <div className="knowledge-note-actions">
-                          <Space size={6}>
-                            <Button type="text" size="small" icon={<EditOutlined />} onClick={() => { setEditingNote(note); setNoteDrawerOpen(true); }} className="knowledge-note-action-btn">编辑</Button>
-                            {note.status === "active" ? (
-                              <Button type="text" size="small" icon={<FolderOutlined />} onClick={() => archiveNote(note)} className="knowledge-note-action-btn">归档</Button>
-                            ) : null}
-                            {note.status !== "active" ? (
-                              <Button type="text" size="small" onClick={() => restoreNote(note)} className="knowledge-note-action-btn">恢复</Button>
-                            ) : null}
-                            <Popconfirm title="删除这条笔记？" description="删除后进入已删除，可恢复。" okText="删除" cancelText="取消" onConfirm={() => removeNote(note)}>
-                              <Button type="text" size="small" danger icon={<DeleteOutlined />} className="knowledge-note-action-btn danger">删除</Button>
-                            </Popconfirm>
-                          </Space>
+                              </button>
+                            ))}
+                          </div>
+                          <div className="knowledge-note-actions">
+                            <Space size={4}>
+                              <Button
+                                type="text"
+                                size="small"
+                                icon={<EditOutlined />}
+                                onClick={() => { setEditingNote(note); setNoteDrawerOpen(true); }}
+                                className="knowledge-note-action-btn"
+                              >
+                                编辑
+                              </Button>
+                              {note.status === "active" ? (
+                                <Button
+                                  type="text"
+                                  size="small"
+                                  icon={<FolderOutlined />}
+                                  onClick={() => archiveNote(note)}
+                                  className="knowledge-note-action-btn"
+                                >
+                                  归档
+                                </Button>
+                              ) : (
+                                <Button
+                                  type="text"
+                                  size="small"
+                                  icon={<RollbackOutlined />}
+                                  onClick={() => restoreNote(note)}
+                                  className="knowledge-note-action-btn"
+                                >
+                                  恢复
+                                </Button>
+                              )}
+                              <Popconfirm
+                                title="删除这条笔记？"
+                                description="删除后进入已删除，可恢复。"
+                                okText="删除"
+                                cancelText="取消"
+                                onOpenChange={(open) => setConfirmingNoteId(open ? note.id : null)}
+                                onConfirm={() => removeNote(note)}
+                              >
+                                <Button type="text" size="small" danger icon={<DeleteOutlined />} className="knowledge-note-action-btn danger">
+                                  删除
+                                </Button>
+                              </Popconfirm>
+                            </Space>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
               </section>
             ))}
-            {!loading && notes.length === 0 ? <EmptyAction description="暂无知识笔记，可先记录一条复盘或原则" /> : null}
+            {!loading && notes.length === 0 ? (
+              <EmptyAction description={statusFilter === "archived" ? "暂无已归档笔记" : "暂无匹配笔记，可直接在上方记录"} />
+            ) : null}
             {loadingMore ? <div className="knowledge-load-more">加载更多笔记...</div> : null}
             {!hasMore && notes.length > 0 ? <div className="knowledge-load-more">已加载全部笔记</div> : null}
           </div>
         </main>
-
-        <aside className="knowledge-notes-filter">
-          <div className="knowledge-panel-header">
-            <span>筛选与整理</span>
-          </div>
-          <div className="knowledge-filter-body">
-            <Input.Search
-              allowClear
-              placeholder="搜索标题或正文"
-              value={keyword}
-              onChange={(event) => setKeyword(event.target.value)}
-              style={{ width: "100%" }}
-            />
-            <Select allowClear placeholder="按标签筛选" value={tagFilter} options={tagOptions} onChange={setTagFilter} optionFilterProp="label" showSearch />
-            <Select allowClear placeholder="按分组筛选" value={groupFilter} options={groupOptions} onChange={setGroupFilter} />
-            <Row gutter={8}>
-              <Col span={12}>
-                <Button block onClick={() => { setTagFilter(undefined); setGroupFilter(undefined); setKeyword(""); setStatusFilter("active"); }}>重置筛选</Button>
-              </Col>
-              <Col span={12}>
-                <Button block icon={<ReloadOutlined />} loading={loading} onClick={refreshFirstPage}>刷新</Button>
-              </Col>
-            </Row>
-            <div className="knowledge-filter-hint">
-              标签来自已有标签词表；这里不会自动创建新标签，也不会写入股票/赛道/热词绑定。
-            </div>
-          </div>
-        </aside>
       </div>
 
       <Drawer

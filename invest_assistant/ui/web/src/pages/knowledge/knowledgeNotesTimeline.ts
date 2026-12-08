@@ -9,6 +9,7 @@ export type KnowledgeNoteLike = {
 export type KnowledgeNoteQuery = {
   status?: string;
   group_id?: number;
+  ungrouped?: boolean;
   tag_id?: number;
   q?: string;
   limit?: number;
