@@ -210,38 +210,97 @@ def _todo_summary(db: Session) -> dict:
     return todo
 
 
-def _run_log_summary(log: JobRunLog | None) -> dict | None:
+def _truncate_text(value: str | None, limit: int = 1500) -> str | None:
+    if not value or len(value) <= limit:
+        return value
+    return f"{value[:limit]}...(truncated)"
+
+
+def _run_log_summary(log: JobRunLog | None, *, include_detail: bool = False) -> dict | None:
     if log is None:
         return None
-    return {
+    summary = {
         "id": log.id,
         "status": log.status,
         "trigger_type": log.trigger_type,
+        "started_at": _format_time(log.started_at),
         "finished_at": _format_time(log.finished_at),
         "duration_ms": log.duration_ms,
+        "fetched_count": log.fetched_count,
         "processed_count": log.processed_count,
         "inserted_count": log.inserted_count,
         "updated_count": log.updated_count,
         "error_message": log.error_message,
     }
+    if include_detail:
+        summary["params_json"] = _truncate_text(log.params_json)
+        summary["result_json"] = _truncate_text(log.result_json)
+    return summary
 
 
 def _latest_run_log(db: Session, job_name: str) -> JobRunLog | None:
     return db.scalar(select(JobRunLog).where(JobRunLog.job_name == job_name).order_by(JobRunLog.id.desc()).limit(1))
 
 
+def _active_queue_items(db: Session, configs: dict[str, JobConfig]) -> tuple[list[dict], dict[str, JobRunRequest]]:
+    raw_requests = list(
+        db.scalars(
+            select(JobRunRequest)
+            .where(JobRunRequest.status.in_(("running", "pending")))
+            .order_by(JobRunRequest.requested_at.asc(), JobRunRequest.id.asc())
+        )
+    )
+    ordered = [
+        *((item, None) for item in raw_requests if item.status == "running"),
+        *((item, pos) for pos, item in enumerate((r for r in raw_requests if r.status == "pending"), start=1)),
+    ]
+    queue: list[dict] = []
+    active_by_job: dict[str, JobRunRequest] = {}
+    for item, position in ordered:
+        active_by_job.setdefault(item.job_name, item)
+        config = configs.get(item.job_name)
+        queue.append(
+            {
+                "id": item.id,
+                "job_name": item.job_name,
+                "display_name": config.display_name if config else item.job_name,
+                "status": item.status,
+                "queue_position": position,
+                "requested_at": _format_time(item.requested_at),
+                "started_at": _format_time(item.started_at),
+            }
+        )
+    return queue, active_by_job
+
+
+def _upcoming_scheduled_jobs(configs: dict[str, JobConfig], limit: int = 3) -> list[dict]:
+    items = []
+    for config in configs.values():
+        if config.next_run_at is None:
+            continue
+        if config.config_json.get("enabled") is False:
+            continue
+        items.append(
+            {
+                "job_name": config.job_name,
+                "display_name": config.display_name,
+                "next_run_at": _format_time(config.next_run_at),
+            }
+        )
+    items.sort(key=lambda item: item["next_run_at"] or "")
+    return items[:limit]
+
+
 @router.get("/workbench-operations")
 def workbench_operations(db: Session = Depends(get_db)) -> dict:
-    """工作台待办页：四类待办（与安卓待办同口径）+ AI 任务、异常任务、最近执行。只查这一页要用的数据，供轮询。"""
+    """工作台待办页：四类待办（与安卓待办同口径）+ AI 任务、实时队列、异常任务、最近执行。只查这一页要用的数据，供轮询。"""
     todo = _todo_summary(db)
 
     # 已下线任务的配置行还留在库里，不算进任务数和异常任务。
     configs = {item.job_name: item for item in db.scalars(select(JobConfig)) if item.job_name in JOB_REGISTRY}
-    active_requests: dict[str, JobRunRequest] = {}
-    for item in db.scalars(
-        select(JobRunRequest).where(JobRunRequest.status.in_(("pending", "running"))).order_by(JobRunRequest.id.asc())
-    ):
-        active_requests.setdefault(item.job_name, item)
+    active_queue, active_requests = _active_queue_items(db, configs)
+    running_count = sum(1 for item in active_queue if item["status"] == "running")
+    queued_count = sum(1 for item in active_queue if item["status"] == "pending")
     pending_by_job = {
         "track_discovery.review_track_events_deepseek": int(
             db.scalar(select(func.count(TrackMaterial.id)).where(TrackMaterial.status == "pending")) or 0
@@ -285,19 +344,27 @@ def workbench_operations(db: Session = Depends(get_db)) -> dict:
     failed_jobs.sort(key=lambda item: item["last_run_at"] or "", reverse=True)
 
     recent_runs = [
-        dict(_run_log_summary(log), job_name=log.job_name, display_name=configs[log.job_name].display_name if log.job_name in configs else log.job_name)
-        for log in db.scalars(select(JobRunLog).order_by(JobRunLog.id.desc()).limit(8))
+        dict(
+            _run_log_summary(log, include_detail=True),
+            job_name=log.job_name,
+            display_name=configs[log.job_name].display_name if log.job_name in configs else log.job_name,
+            exists=log.job_name in JOB_REGISTRY,
+        )
+        for log in db.scalars(select(JobRunLog).order_by(JobRunLog.id.desc()).limit(25))
     ]
     ai_log_stats = count_ai_request_logs(db)
     return {
         "todo": todo,
         "ai_jobs": ai_jobs,
+        "active_queue": active_queue,
+        "upcoming_jobs": _upcoming_scheduled_jobs(configs),
         "failed_jobs": failed_jobs,
         "recent_runs": recent_runs,
         "health": {
             "total_jobs": len(configs),
             "failed_jobs": len(failed_jobs),
-            "running_jobs": len(active_requests),
+            "running_jobs": running_count,
+            "queued_jobs": queued_count,
             "latest_source_at": _format_time(
                 db.scalar(select(func.max(SourceItem.publish_time)).where(SourceItem.publish_time <= utc_now()))
             ),

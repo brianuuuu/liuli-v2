@@ -200,7 +200,9 @@ def test_workbench_operations_returns_inbox_counts_and_job_status():
                 started_at=now - timedelta(minutes=2), finished_at=now - timedelta(minutes=2), duration_ms=30000,
                 error_message="timeout after 30s",
             ),
-            JobRunRequest(job_name=track_job, status="running", requested_at=now, started_at=now),
+            JobRunRequest(job_name=track_job, status="running", requested_at=now - timedelta(minutes=1), started_at=now - timedelta(seconds=30)),
+            JobRunRequest(job_name="market_radar.fetch_futu_news", status="pending", requested_at=now - timedelta(seconds=20)),
+            JobRunRequest(job_name="stock_analysis.review_stock_events_deepseek", status="pending", requested_at=now - timedelta(seconds=10)),
         ]
     )
     db.commit()
@@ -222,12 +224,23 @@ def test_workbench_operations_returns_inbox_counts_and_job_status():
     assert track["active_request"]["status"] == "running"
     assert track["next_run_at"] is not None
 
+    assert [(item["job_name"], item["status"], item["queue_position"]) for item in result["active_queue"]] == [
+        (track_job, "running", None),
+        ("market_radar.fetch_futu_news", "pending", 1),
+        ("stock_analysis.review_stock_events_deepseek", "pending", 2),
+    ]
+    assert [item["job_name"] for item in result["upcoming_jobs"]] == [track_job]
+
     assert [item["job_name"] for item in result["failed_jobs"]] == ["market_radar.fetch_futu_news"]
     assert result["failed_jobs"][0]["error_message"] == "timeout after 30s"
     assert [item["job_name"] for item in result["recent_runs"]] == ["market_radar.fetch_futu_news", track_job]
     assert result["recent_runs"][0]["display_name"] == "抓取富途快讯"
+    assert result["recent_runs"][0]["started_at"] is not None
+    assert result["recent_runs"][0]["exists"] is True
+    assert "result_json" not in track["last_run"]
     assert result["health"]["failed_jobs"] == 1
     assert result["health"]["running_jobs"] == 1
+    assert result["health"]["queued_jobs"] == 2
 
 
 def test_retired_jobs_are_hidden_from_job_center_and_workbench():

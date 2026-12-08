@@ -48,6 +48,18 @@ export function formatDuration(ms?: number | null): string {
   return `${Math.floor(seconds / 60)}m${String(Math.round(seconds % 60)).padStart(2, "0")}s`;
 }
 
+/** 队列任务已运行/已等待时长（精确到秒/分）。 */
+export function elapsedDuration(value?: string | null, now = Date.now()): string {
+  const time = parseTime(value);
+  if (time == null) return "-";
+  const seconds = Math.max(0, Math.floor((now - time) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m${String(seconds % 60).padStart(2, "0")}s`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h${String(minutes % 60).padStart(2, "0")}m`;
+}
+
 export function formatTokens(value: number): string {
   if (value >= 10000) return `${(value / 10000).toFixed(1)} 万`;
   return value.toLocaleString("zh-CN");

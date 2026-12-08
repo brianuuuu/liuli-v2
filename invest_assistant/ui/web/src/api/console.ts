@@ -89,12 +89,32 @@ export type WorkbenchRunLog = {
   id: number;
   status: string;
   trigger_type: string;
+  started_at?: string | null;
   finished_at?: string | null;
   duration_ms: number;
+  fetched_count?: number;
   processed_count: number;
   inserted_count: number;
   updated_count: number;
+  params_json?: string | null;
+  result_json?: string | null;
   error_message?: string | null;
+};
+
+export type WorkbenchQueueItem = {
+  id: number;
+  job_name: string;
+  display_name: string;
+  status: string;
+  queue_position?: number | null;
+  requested_at: string;
+  started_at?: string | null;
+};
+
+export type WorkbenchUpcomingJob = {
+  job_name: string;
+  display_name: string;
+  next_run_at: string;
 };
 
 export type WorkbenchAiJob = {
@@ -119,12 +139,15 @@ export type WorkbenchFailedJob = {
 export type WorkbenchOperations = {
   todo: Record<TodoKind, TodoSummary> & { total: number };
   ai_jobs: WorkbenchAiJob[];
+  active_queue: WorkbenchQueueItem[];
+  upcoming_jobs: WorkbenchUpcomingJob[];
   failed_jobs: WorkbenchFailedJob[];
-  recent_runs: (WorkbenchRunLog & { job_name: string; display_name: string })[];
+  recent_runs: (WorkbenchRunLog & { job_name: string; display_name: string; exists?: boolean })[];
   health: {
     total_jobs: number;
     failed_jobs: number;
     running_jobs: number;
+    queued_jobs: number;
     latest_source_at?: string | null;
     ai_today: number;
     ai_today_tokens: number;

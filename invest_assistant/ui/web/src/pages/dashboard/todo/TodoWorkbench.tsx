@@ -25,9 +25,11 @@ const emptySummary = { count: 0, oldest_at: null };
 const initialOperations: WorkbenchOperations = {
   todo: { suggestions: emptySummary, reports: emptySummary, notes: emptySummary, alerts: emptySummary, total: 0 },
   ai_jobs: [],
+  active_queue: [],
+  upcoming_jobs: [],
   failed_jobs: [],
   recent_runs: [],
-  health: { total_jobs: 0, failed_jobs: 0, running_jobs: 0, latest_source_at: null, ai_today: 0, ai_today_tokens: 0 }
+  health: { total_jobs: 0, failed_jobs: 0, running_jobs: 0, queued_jobs: 0, latest_source_at: null, ai_today: 0, ai_today_tokens: 0 }
 };
 
 export function TodoWorkbench() {
@@ -35,7 +37,7 @@ export function TodoWorkbench() {
   const [kind, setKind] = useState<TodoKind | null>(null);
   const [runningKey, setRunningKey] = useState<string | null>(null);
   const data = ops.data;
-  const hasActive = data.health.running_jobs > 0;
+  const hasActive = data.health.running_jobs > 0 || data.health.queued_jobs > 0;
   const firstLoaded = data !== initialOperations;
 
   // 默认落到第一个有积压的页签；都清空时落到推荐词
@@ -114,16 +116,16 @@ function HealthStrip({ data }: { data: WorkbenchOperations }) {
     .sort()[0];
   const sourceAge = minutesSince(data.health.latest_source_at);
   const sourceStale = sourceAge != null && sourceAge > STALE_SOURCE_MINUTES;
-  const { failed_jobs: failed, running_jobs: running, total_jobs: totalJobs } = data.health;
+  const { failed_jobs: failed, running_jobs: running, queued_jobs: queued, total_jobs: totalJobs } = data.health;
+  const queueParts = [running ? `${running} 执行` : "", queued ? `${queued} 排队` : ""].filter(Boolean);
+  const jobValue = failed ? `${failed} 异常` : running ? "执行中" : queued ? `${queued} 排队中` : "正常";
+  const jobTone: "success" | "warning" | "danger" | "running" = failed ? "danger" : running ? "running" : queued ? "warning" : "success";
+  const jobNote = queueParts.length ? `${queueParts.join(" · ")} · 共 ${totalJobs} 个` : `队列空闲 · 共 ${totalJobs} 个`;
+
   return (
     <div className="todo-health">
       <HealthCell label="待办" value={data.todo.total} note={data.todo.total ? `最早积压 ${backlogAge(oldest)}` : "已全部处理"} tone={data.todo.total ? "warning" : undefined} />
-      <HealthCell
-        label="任务"
-        value={failed ? `${failed} 异常` : "正常"}
-        note={`共 ${totalJobs} 个${running ? ` · ${running} 个执行中` : ""}`}
-        tone={failed ? "danger" : "success"}
-      />
+      <HealthCell label="任务" value={jobValue} note={jobNote} tone={jobTone} />
       <HealthCell label="AI 今日" value={`${data.health.ai_today} 次`} note={`${formatTokens(data.health.ai_today_tokens)} tokens`} />
       <HealthCell
         label="最新资讯"
@@ -135,7 +137,7 @@ function HealthStrip({ data }: { data: WorkbenchOperations }) {
   );
 }
 
-function HealthCell({ label, value, note, tone }: { label: string; value: string | number; note: string; tone?: "success" | "warning" | "danger" }) {
+function HealthCell({ label, value, note, tone }: { label: string; value: string | number; note: string; tone?: "success" | "warning" | "danger" | "running" }) {
   return (
     <div className="todo-health-cell">
       <span className="todo-health-label">

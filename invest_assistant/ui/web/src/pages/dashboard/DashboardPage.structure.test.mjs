@@ -34,8 +34,12 @@ assert.match(todoWorkbench, /label: "推荐词"[\s\S]*label: "报告"[\s\S]*labe
 assert.match(todoWorkbench, /getWorkbenchOperations/);
 assert.doesNotMatch(todoWorkbench, /getWorkbenchToday/);
 assert.match(opsRail, /title="AI 任务"/);
+assert.match(opsRail, /title="任务队列"/);
 assert.match(opsRail, /title="异常任务"/);
 assert.match(opsRail, /title="最近执行"/);
+assert.match(opsRail, /todo-run-filters/);
+assert.match(opsRail, /todo-run-detail/);
+assert.match(todoWorkbench, /queued_jobs/);
 assert.doesNotMatch(globalCss, /workbench-control-/);
 assert.doesNotMatch(globalCss, /workbench-entry-/);
 assert.doesNotMatch(page, /title="待办队列摘要"/);
