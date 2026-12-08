@@ -24,7 +24,9 @@ const {
   buildScoreTimelineOption,
   buildSnapshotSummary,
   buildCycleCells,
+  isHistoricalResearchSource,
   scoreSourceText,
+  shortResearchDate,
   verificationStatus,
   hasResearchContent,
   orderScenarios,
@@ -86,6 +88,10 @@ const palette = { text: "#333", grid: "#eee" };
   assert.equal(scoreSourceText(null, 22), "暂无评分");
   assert.equal(scoreSourceText(source, 22), "历史评分 2026-10-03");
   assert.equal(scoreSourceText(source, 9), "2026-10-03");
+  assert.equal(isHistoricalResearchSource(source, 9, "2026-10-03"), false);
+  assert.equal(isHistoricalResearchSource(source, 22, "2026-10-03"), true);
+  assert.equal(isHistoricalResearchSource(source, 9, "2026-11-06"), true);
+  assert.equal(shortResearchDate("2026-12-06"), "12-06");
 }
 
 // 验证提醒只使用传入日期，不继承其他报告；按北京时间跨日。

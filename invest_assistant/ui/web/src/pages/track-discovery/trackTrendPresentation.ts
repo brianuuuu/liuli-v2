@@ -75,6 +75,22 @@ export function scoreSourceText(source?: TrackResearchSource | null, latestSnaps
   return `${latestSnapshotId && source.snapshot_id !== latestSnapshotId ? "历史评分 " : ""}${source.research_date}`;
 }
 
+export function isHistoricalResearchSource(
+  source?: TrackResearchSource | null,
+  latestSnapshotId?: number | null,
+  latestResearchDate?: string | null
+): boolean {
+  if (!source) return false;
+  if (latestSnapshotId && source.snapshot_id !== latestSnapshotId) return true;
+  if (latestResearchDate && source.research_date !== latestResearchDate) return true;
+  return false;
+}
+
+export function shortResearchDate(date?: string | null): string {
+  if (!date) return "";
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.slice(5) : date;
+}
+
 export function verificationStatus(date?: string | null, now = new Date()): "overdue" | "due" | "upcoming" | null {
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date))) return null;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);

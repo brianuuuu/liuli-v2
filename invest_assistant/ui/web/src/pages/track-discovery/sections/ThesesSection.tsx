@@ -118,19 +118,38 @@ export function TracksSection() {
     { title: "赛道", dataIndex: "name", render: (value, record) => <Link className="track-name-link" to={`/track-discovery/tracks/${record.id}`}>{value}</Link> },
     { title: "状态", dataIndex: "status", width: 110, render: (value) => <StatusTag status={value} /> },
     ...TRACK_CYCLES.map(({ cycle, label, window }) => ({
-      title: <Tooltip title={window}>{label}</Tooltip>, key: cycle, width: 116,
-      render: (_: unknown, record: Track) => <CycleJudgmentCell view={record.cycle_views?.[cycle]} />
+      title: <Tooltip title={window}>{label}</Tooltip>, key: cycle, width: 84,
+      render: (_: unknown, record: Track) => (
+        <CycleJudgmentCell
+          view={record.cycle_views?.[cycle]}
+          latestSnapshotId={record.latest_snapshot_id}
+          latestResearchDate={record.research_date}
+          compact
+        />
+      )
     })),
-    { title: "六维评级 / 关注", key: "score", width: 174, render: (_, record) => <>
-      <TrackGradeTags grade={record.track_grade} tier={record.heat_tier} score={record.overall_score} />
-      <ScoreSource source={record.score_source} latestSnapshotId={record.latest_snapshot_id} />
-    </> },
+    {
+      title: "六维评级 / 关注",
+      key: "score",
+      width: 164,
+      render: (_, record) => (
+        <span className="track-grade-inline">
+          <TrackGradeTags grade={record.track_grade} tier={record.heat_tier} score={record.overall_score} />
+          <ScoreSource
+            source={record.score_source}
+            latestSnapshotId={record.latest_snapshot_id}
+            latestResearchDate={record.research_date}
+            compact
+          />
+        </span>
+      )
+    },
     { title: "产业阶段", dataIndex: "industry_phase", width: 100, render: (value) => industryPhaseLabel(value) },
     { title: "市场阶段", dataIndex: "market_phase", width: 100, render: (value) => marketPhaseLabel(value) },
     { title: "置信", dataIndex: "confidence_level", width: 90, render: (value) => value || "-" },
     { title: "当前判断", dataIndex: "current_view", ellipsis: true, render: (value) => value || "-" },
-    { title: "最新研究", dataIndex: "research_date", width: 110, render: (value) => value || "-" },
-    { title: "验证日期", key: "verification", width: 116, render: (_, record) => <VerificationDate date={record.next_verification_date} note={record.next_verification} /> },
+    { title: "最新研究", dataIndex: "research_date", width: 104, render: (value) => value || "-" },
+    { title: "验证日期", key: "verification", width: 118, render: (_, record) => <VerificationDate date={record.next_verification_date} note={record.next_verification} compact /> },
     {
       title: "操作",
       width: 230,
@@ -180,7 +199,7 @@ export function TracksSection() {
           loading={tracks.loading}
           dataSource={rows}
           columns={columns}
-          scroll={{ x: 1580 }}
+          scroll={{ x: 1480 }}
           pagination={{ defaultPageSize: 10, showSizeChanger: true }}
           locale={{ emptyText: <EmptyAction description="暂无已跟踪赛道" /> }}
         />

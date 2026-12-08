@@ -137,21 +137,35 @@ export function CompareSection() {
     },
     { title: "状态", dataIndex: "status", width: 80, render: (value) => <StatusTag status={value} /> },
     ...TRACK_CYCLES.map(({ cycle, label, window }) => ({
-      title: <Tooltip title={window}>{label}</Tooltip>, key: cycle, width: 116,
-      render: (_: unknown, record: TrackComparisonItem) => <CycleJudgmentCell view={record.cycle_views?.[cycle]} />
+      title: <Tooltip title={window}>{label}</Tooltip>, key: cycle, width: 84,
+      render: (_: unknown, record: TrackComparisonItem) => (
+        <CycleJudgmentCell
+          view={record.cycle_views?.[cycle]}
+          latestSnapshotId={record.snapshot_id}
+          latestResearchDate={record.research_date}
+          compact
+        />
+      )
     })),
     // 综合分、评级、热度档位分三列：赛道卡上的合并角标适合卡片，在对比表里分不清各自含义，排序也只按综合分
     {
       title: "综合分",
       dataIndex: "overall_score",
-      width: 136,
+      width: 108,
       align: "right",
       sorter: scoreSorter("overall_score"),
       defaultSortOrder: "descend",
-      render: (value: number | null, record) => value == null ? <Tag>暂无评分</Tag> : <>
-        <span className="stock-compare-score-value strong">{formatScore(value)}</span>
-        <ScoreSource source={record.score_source} latestSnapshotId={record.snapshot_id} />
-      </>
+      render: (value: number | null, record) => value == null ? <Tag>暂无评分</Tag> : (
+        <span className="track-score-inline">
+          <span className="stock-compare-score-value strong">{formatScore(value)}</span>
+          <ScoreSource
+            source={record.score_source}
+            latestSnapshotId={record.snapshot_id}
+            latestResearchDate={record.research_date}
+            compact
+          />
+        </span>
+      )
     },
     {
       title: <Tooltip title="按综合分分档：S/A 优先研究、B 持续跟踪、C/D 降低关注">评级</Tooltip>,
@@ -208,8 +222,8 @@ export function CompareSection() {
         )
     },
     {
-      title: "验证日期", key: "verification", width: 116,
-      render: (_, record) => <VerificationDate date={record.next_verification_date} note={record.next_verification} />
+      title: "验证日期", key: "verification", width: 118,
+      render: (_, record) => <VerificationDate date={record.next_verification_date} note={record.next_verification} compact />
     }
   ];
 
@@ -255,7 +269,7 @@ export function CompareSection() {
           })
         }}
         pagination={{ defaultPageSize: 20, showSizeChanger: false, hideOnSinglePage: true }}
-        scroll={{ x: 2090 }}
+        scroll={{ x: 1960 }}
         locale={{ emptyText: <EmptyAction description="暂无赛道，先在赛道库新建赛道" /> }}
       />
       <Modal
@@ -277,8 +291,8 @@ export function CompareSection() {
               title: "赛道",
               dataIndex: "name",
               render: (value, _record, index) => (
-                <span><i className="stock-compare-legend-dot" style={{ background: COMPARE_COLORS[index % COMPARE_COLORS.length] }} />{value}
-                  <ScoreSource source={_record.score_source} latestSnapshotId={_record.snapshot_id} />
+                <span className="track-grade-inline"><i className="stock-compare-legend-dot" style={{ background: COMPARE_COLORS[index % COMPARE_COLORS.length] }} />{value}
+                  <ScoreSource source={_record.score_source} latestSnapshotId={_record.snapshot_id} latestResearchDate={_record.research_date} compact />
                 </span>
               )
             },
