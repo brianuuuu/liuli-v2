@@ -6230,7 +6230,7 @@ body {
 
 .todo-rail-tabs {
   gap: 14px;
-  padding: 0 12px;
+  padding: 0 20px 0 14px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -6258,7 +6258,7 @@ body {
   justify-content: space-between;
   gap: 8px;
   height: 34px;
-  padding: 0 14px;
+  padding: 0 20px 0 14px;
   border-bottom: 1px solid var(--ll-border-soft);
   background: var(--ll-panel);
 }
@@ -6273,6 +6273,7 @@ body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .todo-rail-header-extra {
@@ -6610,10 +6611,25 @@ body {
   font-size: 11px;
 }
 
-.todo-run-time,
+.todo-run-meta-left {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.todo-run-time {
+  flex: none;
+  min-width: 72px;
+  color: var(--ll-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .todo-run-duration {
   flex: none;
+  min-width: 48px;
   color: var(--ll-muted);
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 

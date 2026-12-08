@@ -417,13 +417,15 @@ function RecentRunsPanel({
                     <span className="todo-run-name" title={run.display_name}>
                       {run.display_name}
                     </span>
-                    <span className={`todo-run-trigger ${run.trigger_type === "manual" ? "manual" : "schedule"}`}>
-                      {triggerLabel(run.trigger_type)}
-                    </span>
                     <span className="todo-run-duration">{formatDuration(run.duration_ms)}</span>
                   </div>
                   <div className="todo-run-row-sub">
-                    <span className="todo-run-time">{shortTime(run.finished_at)}</span>
+                    <span className="todo-run-meta-left">
+                      <span className="todo-run-time">{shortTime(run.finished_at)}</span>
+                      <span className={`todo-run-trigger ${run.trigger_type === "manual" ? "manual" : "schedule"}`}>
+                        {triggerLabel(run.trigger_type)}
+                      </span>
+                    </span>
                     <span className={isFailed ? "todo-run-outcome danger" : "todo-run-outcome"} title={run.error_message || undefined}>
                       {runOutcomeText(run)}
                     </span>
