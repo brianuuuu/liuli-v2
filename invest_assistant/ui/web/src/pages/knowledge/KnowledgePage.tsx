@@ -1,5 +1,4 @@
 import {
-  CloseOutlined,
   DeleteOutlined,
   EditOutlined,
   FolderOutlined,
@@ -9,9 +8,10 @@ import {
   ReloadOutlined,
   RollbackOutlined,
   SearchOutlined,
+  TagOutlined,
   UnorderedListOutlined
 } from "@ant-design/icons";
-import { Button, Drawer, Form, Input, Modal, Popconfirm, Row, Col, Select, Space, Table, Tabs, Tag, Tree, Typography, message, notification } from "antd";
+import { AutoComplete, Button, Drawer, Form, Input, Modal, Popconfirm, Row, Col, Select, Space, Table, Tabs, Tag, Tree, Typography, message, notification } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { UIEvent, useCallback, useEffect, useMemo, useState } from "react";
 import type { MouseEvent } from "react";
@@ -121,10 +121,6 @@ const researcherDefaults: KnowledgeResearcherPayload = {
 
 const compactPromptFormStyle = { marginBottom: 10 };
 
-function formatTime(value?: string | null) {
-  return value ? value.slice(11, 16) : "--:--";
-}
-
 function formatDateTime(value?: string | null) {
   if (!value) return "-";
   return value.replace("T", " ").slice(0, 16);
@@ -159,12 +155,8 @@ function isLongNote(content: string) {
   return content.length > 260 || content.split(/\r?\n/).length > 5;
 }
 
-function noteCardTime(note: KnowledgeNote, groupDate: string) {
-  const raw = note.updated_at || note.created_at;
-  if (!raw) return "--:--";
-  const datePart = raw.slice(0, 10);
-  const timePart = formatTime(raw);
-  return datePart === groupDate ? timePart : `${datePart.slice(5)} ${timePart}`;
+function noteCardDateTime(note: KnowledgeNote) {
+  return formatDateTime(note.updated_at || note.created_at);
 }
 
 function NotesSection() {
@@ -175,10 +167,9 @@ function NotesSection() {
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<"active" | "archived">("active");
-  const [groupFilter, setGroupFilter] = useState<number | undefined>();
-  const [ungroupedFilter, setUngroupedFilter] = useState(false);
+  const [scopeKey, setScopeKey] = useState<string>("all");
   const [tagFilter, setTagFilter] = useState<number | undefined>();
+  const [tagSearchText, setTagSearchText] = useState("");
   const [keyword, setKeyword] = useState("");
   const [debouncedKeyword, setDebouncedKeyword] = useState("");
   const [editingNote, setEditingNote] = useState<KnowledgeNote | null>(null);
@@ -193,8 +184,11 @@ function NotesSection() {
   const [isEditingGroups, setIsEditingGroups] = useState(false);
   const [confirmingNoteId, setConfirmingNoteId] = useState<number | null>(null);
   const [expandedNoteIds, setExpandedNoteIds] = useState<Set<number>>(() => new Set());
-  const [tagFreqMap, setTagFreqMap] = useState<Record<number, number>>({});
   const quickContentValue = Form.useWatch("content", quickForm);
+
+  const statusFilter: "active" | "archived" = scopeKey === "archived" ? "archived" : "active";
+  const ungroupedFilter = scopeKey === "ungrouped";
+  const groupFilter = scopeKey.startsWith("group:") ? Number(scopeKey.slice("group:".length)) : undefined;
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedKeyword(keyword.trim()), 250);
@@ -204,44 +198,32 @@ function NotesSection() {
   const activeTags = useMemo(() => tagData.data.filter((tag) => tag.status === "active"), [tagData.data]);
   const tagOptions = useMemo(() => activeTags.map((tag) => ({ value: tag.id, label: `#${tag.name}` })), [activeTags]);
   const groupOptions = useMemo(() => groups.data.map((group) => ({ value: group.id, label: group.name })), [groups.data]);
-  const groupedNotes = useMemo(() => groupKnowledgeNotesByDate(notes), [notes]);
-
-  // 仅在未按标签/关键词收窄时刷新标签频次，避免点击侧边标签时列表跳动重排
-  useEffect(() => {
-    if (tagFilter != null || debouncedKeyword) return;
-    const next: Record<number, number> = {};
-    for (const note of notes) {
-      for (const tag of note.tags || []) {
-        next[tag.id] = (next[tag.id] || 0) + 1;
-      }
-    }
-    setTagFreqMap(next);
-  }, [debouncedKeyword, notes, tagFilter]);
-
-  const quickTags = useMemo(() => {
-    const ordered = [...activeTags]
-      .sort((a, b) => (tagFreqMap[b.id] || 0) - (tagFreqMap[a.id] || 0) || a.name.localeCompare(b.name));
-    const top = ordered.slice(0, 16);
-    if (tagFilter != null && !top.some((tag) => tag.id === tagFilter)) {
-      const selected = activeTags.find((tag) => tag.id === tagFilter);
-      if (selected) return [selected, ...top.slice(0, 15)];
-    }
-    return top;
-  }, [activeTags, tagFilter, tagFreqMap]);
-
-  const selectedTag = useMemo(
-    () => (tagFilter ? activeTags.find((tag) => tag.id === tagFilter) || notes.flatMap((n) => n.tags).find((t) => t.id === tagFilter) : undefined),
-    [activeTags, notes, tagFilter]
+  const orderedNotes = useMemo(
+    () => groupKnowledgeNotesByDate(notes).flatMap((group) => group.items),
+    [notes]
   );
 
   const currentScopeTitle = useMemo(() => {
-    if (statusFilter === "archived") return "已归档";
-    if (ungroupedFilter) return "未分组";
+    if (scopeKey === "archived") return "已归档";
+    if (scopeKey === "ungrouped") return "未分组";
     if (groupFilter != null) return groups.data.find((group) => group.id === groupFilter)?.name || "分组笔记";
     return "全部笔记";
-  }, [groupFilter, groups.data, statusFilter, ungroupedFilter]);
+  }, [groupFilter, groups.data, scopeKey]);
 
-  const hasActiveFilters = Boolean(debouncedKeyword || tagFilter != null || groupFilter != null || ungroupedFilter || statusFilter !== "active");
+  // 标签联想候选：按输入关键字实时匹配，最多展示 30 条保持轻量
+  const tagAutoCompleteOptions = useMemo(() => {
+    const q = tagSearchText.trim().replace(/^#/, "").toLowerCase();
+    const matched = q
+      ? activeTags.filter((tag) => tag.name.toLowerCase().includes(q))
+      : activeTags;
+    return matched.slice(0, 30).map((tag) => ({
+      value: `#${tag.name}`,
+      label: `#${tag.name}`,
+      tagId: tag.id
+    }));
+  }, [activeTags, tagSearchText]);
+
+  const hasActiveFilters = Boolean(debouncedKeyword || tagFilter != null || scopeKey !== "all");
 
   const loadNotes = useCallback(async (offset: number, replace: boolean) => {
     if (replace) {
@@ -295,61 +277,23 @@ function NotesSection() {
     });
   }, [editingGroup, groupForm, groupModalOpen, groups.data.length]);
 
-  useEffect(() => {
-    if (!isEditingGroups) return;
-    const handleClickOutside = (event: globalThis.MouseEvent) => {
-      const target = event.target as Node;
-      const sidebar = document.querySelector(".knowledge-notes-sidebar");
-      if (sidebar && sidebar.contains(target)) {
-        return;
-      }
-      const isPortal = target instanceof Element && !!target.closest?.(
-        ".ant-popover, .ant-modal-root, .ant-select-dropdown, .ant-message"
-      );
-      if (isPortal) {
-        return;
-      }
-      setIsEditingGroups(false);
-    };
-    document.addEventListener("click", handleClickOutside);
-    return () => {
-      document.removeEventListener("click", handleClickOutside);
-    };
-  }, [isEditingGroups]);
-
   async function refreshFirstPage() {
     await loadNotes(0, true);
   }
 
-  function selectAllNotes() {
-    setStatusFilter("active");
-    setGroupFilter(undefined);
-    setUngroupedFilter(false);
-  }
-
-  function selectUngroupedNotes() {
-    setStatusFilter("active");
-    setGroupFilter(undefined);
-    setUngroupedFilter(true);
-  }
-
-  function selectArchivedNotes() {
-    setStatusFilter("archived");
-    setGroupFilter(undefined);
-    setUngroupedFilter(false);
-  }
-
   function selectGroup(groupId: number) {
-    setStatusFilter("active");
-    setUngroupedFilter(false);
-    setGroupFilter(groupId);
+    setScopeKey(`group:${groupId}`);
+  }
+
+  function selectTag(tag: { id: number; name: string }) {
+    setTagFilter(tag.id);
+    setTagSearchText(`#${tag.name}`);
   }
 
   function resetAllFilters() {
-    setStatusFilter("active");
-    setGroupFilter(undefined);
-    setUngroupedFilter(false);
+    setScopeKey("all");
     setTagFilter(undefined);
+    setTagSearchText("");
     setKeyword("");
     setDebouncedKeyword("");
   }
@@ -437,7 +381,7 @@ function NotesSection() {
 
   async function softDeleteGroup(group: KnowledgeNoteGroup) {
     await archiveKnowledgeNoteGroup(group.id);
-    if (groupFilter === group.id) setGroupFilter(undefined);
+    if (groupFilter === group.id) setScopeKey("all");
     message.success("分组已删除，笔记已移至未分组");
     await groups.refresh();
     await refreshFirstPage();
@@ -453,7 +397,6 @@ function NotesSection() {
     setGroupModalOpen(true);
   }
 
-  const isAllActive = statusFilter === "active" && !ungroupedFilter && groupFilter == null;
   const hasQuickDraft = Boolean(String(quickContentValue || "").trim());
 
   useEffect(() => {
@@ -469,6 +412,19 @@ function NotesSection() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [composerExpanded, hasQuickDraft]);
 
+  useEffect(() => {
+    if (!isEditingGroups) return;
+    const handleClickOutside = (event: globalThis.MouseEvent) => {
+      const target = event.target as Node;
+      const sidebar = document.querySelector(".knowledge-notes-sidebar");
+      if (sidebar && sidebar.contains(target)) return;
+      if (target instanceof Element && target.closest?.(".ant-popover, .ant-modal-root, .ant-select-dropdown, .ant-message")) return;
+      setIsEditingGroups(false);
+    };
+    document.addEventListener("click", handleClickOutside);
+    return () => document.removeEventListener("click", handleClickOutside);
+  }, [isEditingGroups]);
+
   return (
     <>
       <div className="knowledge-notes-layout">
@@ -477,27 +433,11 @@ function NotesSection() {
             <div className="knowledge-sidebar-section">
               <button
                 type="button"
-                className={isAllActive ? "knowledge-group-row active" : "knowledge-group-row"}
-                onClick={selectAllNotes}
+                className={scopeKey === "all" ? "knowledge-group-row active" : "knowledge-group-row"}
+                onClick={() => setScopeKey("all")}
               >
                 <UnorderedListOutlined className="knowledge-nav-icon" />
                 <span className="group-name-text">全部笔记</span>
-              </button>
-              <button
-                type="button"
-                className={statusFilter === "active" && ungroupedFilter ? "knowledge-group-row active" : "knowledge-group-row"}
-                onClick={selectUngroupedNotes}
-              >
-                <InboxOutlined className="knowledge-nav-icon" />
-                <span className="group-name-text">未分组</span>
-              </button>
-              <button
-                type="button"
-                className={statusFilter === "archived" ? "knowledge-group-row active" : "knowledge-group-row"}
-                onClick={selectArchivedNotes}
-              >
-                <FolderOutlined className="knowledge-nav-icon" />
-                <span className="group-name-text">已归档</span>
               </button>
             </div>
 
@@ -515,7 +455,7 @@ function NotesSection() {
               </div>
               {groups.data.map((group) => (
                 <div
-                  className={statusFilter === "active" && !ungroupedFilter && groupFilter === group.id ? "knowledge-group-row active" : "knowledge-group-row"}
+                  className={scopeKey === `group:${group.id}` ? "knowledge-group-row active" : "knowledge-group-row"}
                   key={group.id}
                   onClick={() => selectGroup(group.id)}
                 >
@@ -551,30 +491,24 @@ function NotesSection() {
               ) : null}
             </div>
 
-            {quickTags.length ? (
-              <div className="knowledge-sidebar-section">
-                <div className="knowledge-sidebar-section-head">
-                  <span>标签</span>
-                  {tagFilter != null ? (
-                    <button type="button" className="knowledge-sidebar-action" onClick={() => setTagFilter(undefined)}>
-                      清除
-                    </button>
-                  ) : null}
-                </div>
-                <div className="knowledge-sidebar-tags">
-                  {quickTags.map((tag) => (
-                    <button
-                      type="button"
-                      key={tag.id}
-                      className={tagFilter === tag.id ? "knowledge-tag-chip active" : "knowledge-tag-chip"}
-                      onClick={() => setTagFilter((current) => (current === tag.id ? undefined : tag.id))}
-                    >
-                      #{tag.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
+            <div className="knowledge-sidebar-section">
+              <button
+                type="button"
+                className={scopeKey === "ungrouped" ? "knowledge-group-row active" : "knowledge-group-row"}
+                onClick={() => setScopeKey("ungrouped")}
+              >
+                <InboxOutlined className="knowledge-nav-icon" />
+                <span className="group-name-text">未分组</span>
+              </button>
+              <button
+                type="button"
+                className={scopeKey === "archived" ? "knowledge-group-row active" : "knowledge-group-row"}
+                onClick={() => setScopeKey("archived")}
+              >
+                <FolderOutlined className="knowledge-nav-icon" />
+                <span className="group-name-text">已归档</span>
+              </button>
+            </div>
           </div>
         </aside>
 
@@ -583,19 +517,35 @@ function NotesSection() {
             <div className="knowledge-notes-toolbar-left">
               <span className="knowledge-scope-title">{currentScopeTitle}</span>
               <span className="knowledge-scope-count">{total}</span>
-              {selectedTag ? (
-                <button
-                  type="button"
-                  className="knowledge-active-filter-chip"
-                  onClick={() => setTagFilter(undefined)}
-                  title="取消标签筛选"
-                >
-                  <span>#{selectedTag.name}</span>
-                  <CloseOutlined />
-                </button>
-              ) : null}
             </div>
             <div className="knowledge-notes-toolbar-right">
+              <AutoComplete
+                value={tagSearchText}
+                options={tagAutoCompleteOptions}
+                onChange={(value) => {
+                  setTagSearchText(value);
+                  if (!value.trim()) {
+                    setTagFilter(undefined);
+                  } else {
+                    const normalized = value.trim().replace(/^#/, "").toLowerCase();
+                    const exact = activeTags.find((tag) => tag.name.toLowerCase() === normalized);
+                    if (!exact && tagFilter != null) setTagFilter(undefined);
+                  }
+                }}
+                onSelect={(_value, option) => {
+                  const tagId = (option as { tagId?: number }).tagId;
+                  if (tagId != null) setTagFilter(tagId);
+                }}
+                notFoundContent={tagSearchText.trim() ? "无匹配标签" : null}
+                className="knowledge-toolbar-tag-search"
+              >
+                <Input
+                  size="small"
+                  allowClear
+                  prefix={<TagOutlined />}
+                  placeholder="搜索标签联想"
+                />
+              </AutoComplete>
               <Input
                 size="small"
                 allowClear
@@ -604,17 +554,6 @@ function NotesSection() {
                 value={keyword}
                 onChange={(event) => setKeyword(event.target.value)}
                 className="knowledge-toolbar-search"
-              />
-              <Select
-                size="small"
-                allowClear
-                showSearch
-                placeholder="按标签筛选"
-                value={tagFilter}
-                options={tagOptions}
-                onChange={setTagFilter}
-                optionFilterProp="label"
-                className="knowledge-toolbar-select"
               />
               {hasActiveFilters ? (
                 <Button size="small" type="text" onClick={resetAllFilters}>
@@ -686,110 +625,106 @@ function NotesSection() {
           ) : null}
 
           <div className="knowledge-notes-scroll" onScroll={handleScroll}>
-            {groupedNotes.map((group) => (
-              <section className="knowledge-date-group" key={group.date}>
-                <div className="knowledge-date-divider">
-                  <span>{group.date}</span>
-                </div>
-                {group.items.map((note) => {
-                  const long = isLongNote(note.content);
-                  const expanded = expandedNoteIds.has(note.id);
-                  return (
-                    <article className="knowledge-note-row" key={note.id}>
-                      <div className={confirmingNoteId === note.id ? "knowledge-note-card actions-pinned" : "knowledge-note-card"}>
-                        <p className={long && !expanded ? "knowledge-note-content clamped" : "knowledge-note-content"}>
-                          {note.content}
-                        </p>
-                        {long ? (
-                          <button
-                            type="button"
-                            className="knowledge-note-expand"
-                            onClick={() => toggleNoteExpanded(note.id)}
-                          >
-                            {expanded ? "收起" : "展开全文"}
-                          </button>
-                        ) : null}
-                        <div className="knowledge-note-footer">
-                          <div className="knowledge-note-meta">
-                            <span className="meta-time">{noteCardTime(note, group.date)}</span>
-                            {note.note_type ? (
-                              <span className="meta-type-tag">{noteTypeLabel(note.note_type)}</span>
-                            ) : null}
-                            {note.group ? (
-                              <button
-                                type="button"
-                                className="meta-group-link"
-                                onClick={() => selectGroup(note.group!.id)}
-                              >
-                                {note.group.name}
-                              </button>
-                            ) : (
-                              <span className="meta-group-tag">未分组</span>
-                            )}
-                            {note.tags.map((tag) => (
-                              <button
-                                type="button"
-                                key={tag.id}
-                                className="meta-tag-link"
-                                onClick={() => setTagFilter(tag.id)}
-                              >
-                                #{tag.name}
-                              </button>
-                            ))}
-                          </div>
-                          <div className="knowledge-note-actions">
-                            <Space size={4}>
+            <div className="knowledge-notes-list">
+              {orderedNotes.map((note) => {
+                const long = isLongNote(note.content);
+                const expanded = expandedNoteIds.has(note.id);
+                return (
+                  <article className="knowledge-note-row" key={note.id}>
+                    <div className={confirmingNoteId === note.id ? "knowledge-note-card actions-pinned" : "knowledge-note-card"}>
+                      <div className="knowledge-note-header">
+                        <div className="knowledge-note-meta">
+                          <span className="meta-time">{noteCardDateTime(note)}</span>
+                          <span className="meta-sep" aria-hidden="true">·</span>
+                          {note.group ? (
+                            <button
+                              type="button"
+                              className="meta-group-link"
+                              onClick={() => selectGroup(note.group!.id)}
+                            >
+                              {note.group.name}
+                            </button>
+                          ) : (
+                            <span className="meta-group-tag">未分组</span>
+                          )}
+                          {note.note_type ? (
+                            <span className="meta-type-tag">{noteTypeLabel(note.note_type)}</span>
+                          ) : null}
+                          {note.tags.map((tag) => (
+                            <button
+                              type="button"
+                              key={tag.id}
+                              className="meta-tag-link"
+                              onClick={() => selectTag(tag)}
+                            >
+                              #{tag.name}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="knowledge-note-actions">
+                          <Space size={4}>
+                            <Button
+                              type="text"
+                              size="small"
+                              icon={<EditOutlined />}
+                              onClick={() => { setEditingNote(note); setNoteDrawerOpen(true); }}
+                              className="knowledge-note-action-btn"
+                            >
+                              编辑
+                            </Button>
+                            {note.status === "active" ? (
                               <Button
                                 type="text"
                                 size="small"
-                                icon={<EditOutlined />}
-                                onClick={() => { setEditingNote(note); setNoteDrawerOpen(true); }}
+                                icon={<FolderOutlined />}
+                                onClick={() => archiveNote(note)}
                                 className="knowledge-note-action-btn"
                               >
-                                编辑
+                                归档
                               </Button>
-                              {note.status === "active" ? (
-                                <Button
-                                  type="text"
-                                  size="small"
-                                  icon={<FolderOutlined />}
-                                  onClick={() => archiveNote(note)}
-                                  className="knowledge-note-action-btn"
-                                >
-                                  归档
-                                </Button>
-                              ) : (
-                                <Button
-                                  type="text"
-                                  size="small"
-                                  icon={<RollbackOutlined />}
-                                  onClick={() => restoreNote(note)}
-                                  className="knowledge-note-action-btn"
-                                >
-                                  恢复
-                                </Button>
-                              )}
-                              <Popconfirm
-                                title="删除这条笔记？"
-                                description="删除后进入已删除，可恢复。"
-                                okText="删除"
-                                cancelText="取消"
-                                onOpenChange={(open) => setConfirmingNoteId(open ? note.id : null)}
-                                onConfirm={() => removeNote(note)}
+                            ) : (
+                              <Button
+                                type="text"
+                                size="small"
+                                icon={<RollbackOutlined />}
+                                onClick={() => restoreNote(note)}
+                                className="knowledge-note-action-btn"
                               >
-                                <Button type="text" size="small" danger icon={<DeleteOutlined />} className="knowledge-note-action-btn danger">
-                                  删除
-                                </Button>
-                              </Popconfirm>
-                            </Space>
-                          </div>
+                                恢复
+                              </Button>
+                            )}
+                            <Popconfirm
+                              title="删除这条笔记？"
+                              description="删除后进入已删除，可恢复。"
+                              okText="删除"
+                              cancelText="取消"
+                              onOpenChange={(open) => setConfirmingNoteId(open ? note.id : null)}
+                              onConfirm={() => removeNote(note)}
+                            >
+                              <Button type="text" size="small" danger icon={<DeleteOutlined />} className="knowledge-note-action-btn danger">
+                                删除
+                              </Button>
+                            </Popconfirm>
+                          </Space>
                         </div>
                       </div>
-                    </article>
-                  );
-                })}
-              </section>
-            ))}
+                      <p className={long && !expanded ? "knowledge-note-content clamped" : "knowledge-note-content"}>
+                        {note.content}
+                      </p>
+                      {long ? (
+                        <button
+                          type="button"
+                          className="knowledge-note-expand"
+                          onClick={() => toggleNoteExpanded(note.id)}
+                        >
+                          {expanded ? "收起" : "展开全文"}
+                        </button>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
             {!loading && notes.length === 0 ? (
               <EmptyAction description={statusFilter === "archived" ? "暂无已归档笔记" : "暂无匹配笔记，可直接在上方记录"} />
             ) : null}
