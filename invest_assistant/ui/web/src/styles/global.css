@@ -5,6 +5,15 @@
 :root {
   /* 大号数字：西文字体优先，数字字形更紧凑 */
   --ll-font-num: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Microsoft YaHei UI", sans-serif;
+  /* 6 档标准字阶：核心主数字 / 页面标题 / 常规 KPI / 次级数字 / 卡片标题 / 正文 / 辅助说明 / 微型代码 */
+  --ll-fs-kpi-lg: 26px;
+  --ll-fs-title: 22px;
+  --ll-fs-kpi: 20px;
+  --ll-fs-kpi-sm: 16px;
+  --ll-fs-section: 14px;
+  --ll-fs-body: 13px;
+  --ll-fs-caption: 12px;
+  --ll-fs-micro: 11px;
   --ll-bg: #eaeff5;
   --ll-border: #e2e8f0;
   --ll-border-soft: #f1f5f9;
@@ -103,7 +112,7 @@ body {
 .brand h4 {
   margin: 0;
   color: var(--ll-text);
-  font-size: 19px;
+  font-size: 18px;
   letter-spacing: 0;
 }
 
@@ -383,7 +392,8 @@ body {
 .page-header h3 {
   margin: 0;
   color: var(--ll-text);
-  font-size: 23px;
+  font-size: var(--ll-fs-title);
+  font-weight: 600;
   line-height: 1.24;
 }
 
@@ -493,9 +503,12 @@ body {
 .metric-panel-value {
   margin-top: 7px;
   color: var(--ll-text);
-  font-size: 27px;
+  font-family: var(--ll-font-num);
+  font-size: var(--ll-fs-kpi-lg);
   font-weight: 600;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 
 .metric-panel-note {
@@ -621,16 +634,20 @@ body {
 
 .workbench-index-head {
   display: grid;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
   color: var(--ll-muted);
-  font-size: 12px;
+  font-size: var(--ll-fs-micro);
   line-height: 1.2;
+  letter-spacing: 0.02em;
 }
 
 .workbench-index-head span:first-child {
   color: var(--ll-text);
+  font-size: var(--ll-fs-body);
   font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0;
 }
 
 .workbench-index-head span {
@@ -643,9 +660,11 @@ body {
   margin-top: 10px;
   color: var(--ll-text);
   font-family: var(--ll-font-num);
-  font-size: 20px;
-  font-weight: 650;
+  font-size: var(--ll-fs-kpi);
+  font-weight: 600;
   line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
   text-align: right;
 }
 
@@ -655,8 +674,9 @@ body {
   gap: 10px;
   margin-top: 7px;
   font-family: var(--ll-font-num);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--ll-fs-caption);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .workbench-index-change.up,
@@ -710,9 +730,11 @@ body {
 .workbench-portfolio-total strong {
   color: var(--ll-text);
   font-family: var(--ll-font-num);
-  font-size: 24px;
-  font-weight: 650;
+  font-size: var(--ll-fs-kpi-lg);
+  font-weight: 600;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
   text-align: right;
 }
 
@@ -734,8 +756,10 @@ body {
 .workbench-portfolio-stats strong {
   color: var(--ll-text);
   font-family: var(--ll-font-num);
-  font-size: 15px;
-  font-weight: 650;
+  font-size: var(--ll-fs-kpi-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
   text-align: right;
 }
 
@@ -903,10 +927,12 @@ body {
 
 .workbench-metric-value {
   color: var(--ll-text);
-  font-size: 19px;
+  font-size: var(--ll-fs-kpi);
   font-weight: 600;
   line-height: 1.1;
   font-family: var(--ll-font-num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 
 .workbench-metric-loading {
@@ -1416,7 +1442,7 @@ body {
 }
 
 .portfolio-overview .metric-panel-value {
-  font-size: 24px;
+  font-size: var(--ll-fs-title);
 }
 
 .workbench-report-list {
@@ -2190,9 +2216,12 @@ body {
 .track-metric-copy strong {
   overflow: hidden;
   color: var(--ll-text);
-  font-size: 24px;
+  font-family: var(--ll-font-num);
+  font-size: var(--ll-fs-title);
   font-weight: 600;
   line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2419,9 +2448,12 @@ body {
 .stock-metric-copy strong {
   overflow: hidden;
   color: var(--ll-text);
-  font-size: 24px;
+  font-family: var(--ll-font-num);
+  font-size: var(--ll-fs-title);
   font-weight: 600;
   line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2712,8 +2744,11 @@ body {
   overflow: hidden;
   margin-top: 4px;
   color: var(--ll-text);
-  font-size: 20px;
-  font-weight: 650;
+  font-family: var(--ll-font-num);
+  font-size: var(--ll-fs-kpi);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2936,8 +2971,11 @@ body {
   display: block;
   margin-top: 3px;
   color: var(--ll-text);
-  font-size: 20px;
-  font-weight: 650;
+  font-family: var(--ll-font-num);
+  font-size: var(--ll-fs-kpi);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 
 .stock-rating-copy {
@@ -5862,10 +5900,12 @@ body {
 
 .todo-health-cell strong {
   color: var(--ll-text);
-  font-size: 20px;
+  font-family: var(--ll-font-num);
+  font-size: var(--ll-fs-kpi);
   font-weight: 600;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 
 .todo-health-note {

@@ -412,8 +412,8 @@ function TodayDashboardSection() {
           title="统计"
           columns={2}
           items={[
-            { key: "ai-count", label: "AI 操作", value: today.data.ai.today, loading: today.loading, icon: <RobotOutlined />, color: "#0284c7" },
-            { key: "ai-token", label: "Token", value: today.data.ai.today_tokens, loading: today.loading, icon: <ThunderboltOutlined />, color: "#8b5cf6" },
+            { key: "ai-count", label: "AI 操作", value: today.data.ai.today.toLocaleString("zh-CN"), loading: today.loading, icon: <RobotOutlined />, color: "#0284c7" },
+            { key: "ai-token", label: "Token", value: today.data.ai.today_tokens.toLocaleString("zh-CN"), loading: today.loading, icon: <ThunderboltOutlined />, color: "#8b5cf6" },
             { key: "todo-alert", label: "未读预警", value: today.data.todo.unread_alerts, loading: today.loading, icon: <WarningOutlined />, color: "#e11d48" },
             { key: "todo-total", label: "待办队列", value: today.data.todo.total, loading: today.loading, icon: <CarryOutOutlined />, color: "#d97706" }
           ]}
