@@ -15,9 +15,11 @@ import { WorkbenchCard } from "../../../components/common/WorkbenchCard";
 import { useAsyncData } from "../../../hooks/useAsyncData";
 import type {
   StockDashboardHotStock,
-  StockDashboardLatestValuation,
-  StockDashboardScoreRanking
+  StockDashboardScoreRanking,
+  StockDashboardStrongestTrend,
+  StockDashboardValuationGapRanking
 } from "../../../types/api";
+import { trendLevelTone } from "../trendPresentation";
 import { formatTime, StatusTag } from "./shared";
 
 function formatScore(value?: number | null) {
@@ -44,6 +46,8 @@ export function OverviewSection() {
     valuation_trends: [],
     score_rankings: [],
     latest_valuations: [],
+    top_valuation_gaps: [],
+    strongest_trends: [],
     hot_stocks: [],
     focus_stocks: [],
     latest_materials: [],
@@ -75,7 +79,8 @@ export function OverviewSection() {
     { title: "报告时间", dataIndex: "report_time", width: 104, render: (value) => value || "-" }
   ];
 
-  const valuationColumns: ColumnsType<StockDashboardLatestValuation> = [
+  const valuationGapColumns: ColumnsType<StockDashboardValuationGapRanking> = [
+    { title: "排名", dataIndex: "rank", width: 54 },
     {
       title: "标的",
       dataIndex: "stock_name",
@@ -86,11 +91,46 @@ export function OverviewSection() {
         </Link>
       )
     },
-    { title: "报告期", dataIndex: "report_period", width: 94, render: (value) => value || "-" },
-    { title: "当前市值", dataIndex: "current_market_value", width: 96, render: formatNumber },
-    { title: "三年目标", dataIndex: "expected_market_value_3y", width: 96, render: formatNumber },
-    { title: "预期差", dataIndex: "expectation_gap_rate", width: 86, render: formatPercent },
-    { title: "分析日", dataIndex: "analysis_date", width: 104, render: (value) => value || "-" }
+    { title: "当前市值", dataIndex: "current_market_value", width: 84, align: "right", render: formatNumber },
+    { title: "三年目标", dataIndex: "expected_market_value_3y", width: 84, align: "right", render: formatNumber },
+    {
+      title: "预期差",
+      dataIndex: "expectation_gap_rate",
+      width: 82,
+      align: "right",
+      render: (value?: number | null) =>
+        value == null ? "-" : (
+          <span className={Number(value) >= 0 ? "stock-compare-gap positive" : "stock-compare-gap negative"}>
+            {formatPercent(value)}
+          </span>
+        )
+    },
+    { title: "分析日", dataIndex: "analysis_date", width: 96, render: (value) => value || "-" }
+  ];
+
+  const trendColumns: ColumnsType<StockDashboardStrongestTrend> = [
+    { title: "排名", dataIndex: "rank", width: 54 },
+    {
+      title: "标的",
+      dataIndex: "stock_name",
+      ellipsis: true,
+      render: (_, record) => (
+        <Link to={`/stock-analysis/stocks/${record.stock_id}`} className="stock-dashboard-target-link">
+          {stockLabel(record)}
+        </Link>
+      )
+    },
+    {
+      title: "趋势",
+      dataIndex: "trend_level",
+      width: 68,
+      align: "center",
+      render: (value?: string | null) =>
+        value ? <span className={`stock-trend-level ${trendLevelTone(value)}`}>{value}</span> : "-"
+    },
+    { title: "日线位置", dataIndex: "stock_stage", width: 88, ellipsis: true, render: (value) => value || "-" },
+    { title: "主线赛道", dataIndex: "main_track", ellipsis: true, render: (value) => value || "-" },
+    { title: "研究日", dataIndex: "research_date", width: 96, render: (value) => value || "-" }
   ];
 
   const hotStockColumns: ColumnsType<StockDashboardHotStock> = [
@@ -152,19 +192,33 @@ export function OverviewSection() {
             locale={{ emptyText: <EmptyAction description="暂无标的评分数据" /> }}
           />
         </WorkbenchCard>
-        <WorkbenchCard title="最近估值记录" style={{ gridColumn: "1 / -1" }}>
+        <WorkbenchCard title="估值预期差榜">
           <Table
             rowKey="stock_id"
             size="small"
             loading={dashboard.loading}
-            dataSource={dashboard.data.latest_valuations}
-            columns={valuationColumns}
+            dataSource={dashboard.data.top_valuation_gaps}
+            columns={valuationGapColumns}
             pagination={false}
-            locale={{ emptyText: <EmptyAction description="暂无标的估值数据" /> }}
+            rowClassName={(record) => (record.stock_id === selectedStockId ? "selected-dashboard-row" : "")}
+            onRow={(record) => ({ onClick: () => setSelectedStockId(record.stock_id) })}
+            locale={{ emptyText: <EmptyAction description="暂无标的估值预期差数据" /> }}
+          />
+        </WorkbenchCard>
+        <WorkbenchCard title="最强趋势榜">
+          <Table
+            rowKey="stock_id"
+            size="small"
+            loading={dashboard.loading}
+            dataSource={dashboard.data.strongest_trends}
+            columns={trendColumns}
+            pagination={false}
+            rowClassName={(record) => (record.stock_id === selectedStockId ? "selected-dashboard-row" : "")}
+            onRow={(record) => ({ onClick: () => setSelectedStockId(record.stock_id) })}
+            locale={{ emptyText: <EmptyAction description="暂无标的趋势数据" /> }}
           />
         </WorkbenchCard>
       </div>
-
     </div>
   );
 }

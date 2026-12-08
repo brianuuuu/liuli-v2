@@ -489,6 +489,24 @@ class StockDashboardLatestValuation(BaseModel):
     researcher: str | None = None
 
 
+class StockDashboardValuationGapRanking(StockDashboardLatestValuation):
+    rank: int
+
+
+class StockDashboardStrongestTrend(BaseModel):
+    rank: int
+    stock_id: int
+    stock_name: str | None = None
+    stock_code: str | None = None
+    status: str | None = None
+    trend_level: str | None = None
+    stock_stage: str | None = None
+    company_position: str | None = None
+    main_track: str | None = None
+    priority_rank: int | None = None
+    research_date: date | None = None
+
+
 class StockDashboardScoreRanking(BaseModel):
     rank: int
     stock_id: int
@@ -575,6 +593,8 @@ class StockDashboardRead(BaseModel):
     valuation_trends: list[StockDashboardValuationTrend] = Field(default_factory=list)
     score_rankings: list[StockDashboardScoreRanking] = Field(default_factory=list)
     latest_valuations: list[StockDashboardLatestValuation] = Field(default_factory=list)
+    top_valuation_gaps: list[StockDashboardValuationGapRanking] = Field(default_factory=list)
+    strongest_trends: list[StockDashboardStrongestTrend] = Field(default_factory=list)
     hot_stocks: list[StockDashboardHotStock] = Field(default_factory=list)
     focus_stocks: list[StockDashboardFocusStock] = Field(default_factory=list)
     latest_materials: list[StockDashboardMaterial] = Field(default_factory=list)

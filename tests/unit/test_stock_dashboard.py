@@ -12,6 +12,7 @@ from invest_assistant.modules.stock_analysis.models import (
     StockPoolItem,
     StockScoreSnapshot,
     StockTrackRelation,
+    StockTrendSnapshot,
     StockValuationSnapshot,
 )
 from invest_assistant.modules.stock_analysis.service import get_dashboard
@@ -55,6 +56,8 @@ def test_stock_dashboard_returns_stable_empty_shape():
         "valuation_trends": [],
         "score_rankings": [],
         "latest_valuations": [],
+        "top_valuation_gaps": [],
+        "strongest_trends": [],
         "hot_stocks": [],
         "focus_stocks": [],
         "latest_materials": [],
@@ -393,3 +396,107 @@ def test_stock_dashboard_ranks_hot_stocks_by_material_activity():
     }
     assert dashboard["hot_stocks"][1]["source_item_count"] == 2
     assert dashboard["hot_stocks"][1]["material_count"] == 3
+
+
+def test_stock_dashboard_ranks_top_valuation_gaps_and_strongest_trends():
+    db = make_session()
+    s1 = Stock(stock_code="300001", stock_name="高预期差", symbol="300001.SZ")
+    s2 = Stock(stock_code="300002", stock_name="强趋势龙头", symbol="300002.SZ")
+    s3 = Stock(stock_code="300003", stock_name="次强趋势", symbol="300003.SZ")
+    s4 = Stock(stock_code="300004", stock_name="已归档标的", symbol="300004.SZ")
+    db.add_all([s1, s2, s3, s4])
+    db.flush()
+    db.add_all(
+        [
+            StockPoolItem(stock_id=s1.id, status="focused"),
+            StockPoolItem(stock_id=s2.id, status="focused"),
+            StockPoolItem(stock_id=s3.id, status="candidate"),
+            StockPoolItem(stock_id=s4.id, status="archived"),
+            # 估值：s1 分析日早但预期差最高，s2 分析日最新但预期差较低，s3 为负，s4 已归档应排除
+            StockValuationSnapshot(
+                stock_id=s1.id,
+                report_period="2026-Q3",
+                current_market_value=100.0,
+                expected_market_value_3y=165.0,
+                expectation_gap_rate=0.65,
+                analysis_date=date(2026, 11, 10),
+            ),
+            StockValuationSnapshot(
+                stock_id=s2.id,
+                report_period="2026-Q3",
+                current_market_value=200.0,
+                expected_market_value_3y=260.0,
+                expectation_gap_rate=0.30,
+                analysis_date=date(2026, 12, 6),
+            ),
+            StockValuationSnapshot(
+                stock_id=s3.id,
+                report_period="2026-Q3",
+                current_market_value=100.0,
+                expected_market_value_3y=85.0,
+                expectation_gap_rate=-0.15,
+                analysis_date=date(2026, 12, 5),
+            ),
+            StockValuationSnapshot(
+                stock_id=s4.id,
+                report_period="2026-Q3",
+                current_market_value=50.0,
+                expected_market_value_3y=200.0,
+                expectation_gap_rate=3.0,
+                analysis_date=date(2026, 12, 7),
+            ),
+            # 趋势：s2=T0(#2), s3=T1(#1), s1=T1(#3), s4=T0(archived 应排除)；s3 旧快照 T0 被新快照 T1 覆盖
+            StockTrendSnapshot(
+                stock_id=s3.id,
+                research_date=date(2026, 11, 1),
+                trend_level="T0",
+                stock_stage="主升初期",
+                main_track="AI算力",
+                priority_rank=1,
+            ),
+            StockTrendSnapshot(
+                stock_id=s3.id,
+                research_date=date(2026, 12, 2),
+                trend_level="T1",
+                stock_stage="主升中期",
+                main_track="AI算力",
+                priority_rank=1,
+            ),
+            StockTrendSnapshot(
+                stock_id=s2.id,
+                research_date=date(2026, 12, 1),
+                trend_level="T0",
+                stock_stage="启动",
+                main_track="机器人",
+                priority_rank=2,
+            ),
+            StockTrendSnapshot(
+                stock_id=s1.id,
+                research_date=date(2026, 12, 6),
+                trend_level="T1",
+                stock_stage="蓄势",
+                main_track="半导体",
+                priority_rank=3,
+            ),
+            StockTrendSnapshot(
+                stock_id=s4.id,
+                research_date=date(2026, 12, 7),
+                trend_level="T0",
+                stock_stage="启动",
+                main_track="归档赛道",
+                priority_rank=1,
+            ),
+        ]
+    )
+    db.commit()
+
+    dashboard = get_dashboard(db)
+
+    assert [row["stock_id"] for row in dashboard["top_valuation_gaps"]] == [s1.id, s2.id, s3.id]
+    assert [row["rank"] for row in dashboard["top_valuation_gaps"]] == [1, 2, 3]
+    assert [row["stock_id"] for row in dashboard["strongest_trends"]] == [s2.id, s3.id, s1.id]
+    assert [(row["rank"], row["trend_level"], row["stock_stage"]) for row in dashboard["strongest_trends"]] == [
+        (1, "T0", "启动"),
+        (2, "T1", "主升中期"),
+        (3, "T1", "蓄势"),
+    ]

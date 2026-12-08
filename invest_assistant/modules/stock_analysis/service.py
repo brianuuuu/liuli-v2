@@ -490,6 +490,8 @@ def get_dashboard(db: Session, selected_stock_id: int | None = None) -> dict:
             "valuation_trends": [],
             "score_rankings": [],
             "latest_valuations": [],
+            "top_valuation_gaps": [],
+            "strongest_trends": [],
             "hot_stocks": [],
             "focus_stocks": [],
             "latest_materials": [],
@@ -581,7 +583,10 @@ def get_dashboard(db: Session, selected_stock_id: int | None = None) -> dict:
 
     latest_materials = _dashboard_materials(db, stock_ids, stock_by_id, status=None, limit=10)
     pending_materials = _dashboard_materials(db, stock_ids, stock_by_id, status="pending", limit=10)
-    latest_valuations = _latest_valuations(db, stock_ids, stock_by_id)
+    valuation_rows = _latest_valuation_rows(db, stock_ids, stock_by_id)
+    latest_valuations = _sort_latest_valuations(valuation_rows)
+    top_valuation_gaps = _sort_top_valuation_gaps(valuation_rows)
+    strongest_trends = _strongest_trends(db, stock_ids, stock_by_id, pool_by_stock_id)
     hot_stocks = _hot_stocks(db, stock_ids, stock_by_id, pool_by_stock_id)
     top_score = score_rankings[0] if score_rankings and score_rankings[0]["total_score"] is not None else None
     pool_stock_ids = {item.stock_id for item, _stock in pool_rows}
@@ -607,6 +612,8 @@ def get_dashboard(db: Session, selected_stock_id: int | None = None) -> dict:
         "valuation_trends": _valuation_trends(db, [row["stock_id"] for row in latest_valuations[:8]], stock_by_id),
         "score_rankings": score_rankings,
         "latest_valuations": latest_valuations,
+        "top_valuation_gaps": top_valuation_gaps,
+        "strongest_trends": strongest_trends,
         "hot_stocks": hot_stocks,
         "focus_stocks": focus_stocks[:8],
         "latest_materials": latest_materials,
@@ -1292,38 +1299,90 @@ def _valuation_row(item: StockValuationSnapshot, stock: Stock | None) -> dict:
     }
 
 
-def _latest_valuations(db: Session, stock_ids: list[int], stock_by_id: dict[int, Stock]) -> list[dict]:
+TREND_LEVEL_ORDER = {"T0": 0, "T1": 1, "T2": 2, "T3": 3, "T4": 4, "T5": 5}
+
+
+def _latest_valuation_rows(db: Session, stock_ids: list[int], stock_by_id: dict[int, Stock]) -> list[dict]:
     if not stock_ids:
         return []
-    rows = list(
-        db.scalars(
-            select(StockValuationSnapshot)
-            .where(StockValuationSnapshot.stock_id.in_(stock_ids))
-            .order_by(
-                StockValuationSnapshot.stock_id.asc(),
-                StockValuationSnapshot.analysis_date.desc(),
-                StockValuationSnapshot.id.desc(),
-            )
-        )
-    )
-    latest: dict[int, StockValuationSnapshot] = {}
-    for row in rows:
-        if row.stock_id not in latest:
-            latest[row.stock_id] = row
+    latest = _latest_valuations_by_stock(db, stock_ids)
     live = _live_valuation_fields(db, list(latest.values()))
-    result = [
+    return [
         {**_valuation_row(item, stock_by_id.get(stock_id)), **live.get(item.id, {})}
         for stock_id, item in latest.items()
     ]
-    result.sort(
+
+
+def _sort_latest_valuations(rows: list[dict], limit: int = 10) -> list[dict]:
+    ordered = sorted(
+        rows,
         key=lambda row: (
             -(row["analysis_date"].toordinal() if row["analysis_date"] is not None else 0),
             -(float(row["expectation_gap_rate"]) if row["expectation_gap_rate"] is not None else -999),
             str(row["stock_name"] or ""),
             row["stock_id"],
+        ),
+    )
+    return ordered[:limit]
+
+
+def _sort_top_valuation_gaps(rows: list[dict], limit: int = 10) -> list[dict]:
+    candidates = [row for row in rows if row.get("expectation_gap_rate") is not None]
+    candidates.sort(
+        key=lambda row: (
+            -float(row["expectation_gap_rate"]),
+            -(row["analysis_date"].toordinal() if row["analysis_date"] is not None else 0),
+            str(row["stock_name"] or ""),
+            row["stock_id"],
         )
     )
-    return result[:10]
+    return [{**row, "rank": index} for index, row in enumerate(candidates[:limit], start=1)]
+
+
+def _strongest_trends(
+    db: Session,
+    stock_ids: list[int],
+    stock_by_id: dict[int, Stock],
+    pool_by_stock_id: dict[int, StockPoolItem],
+    limit: int = 10,
+) -> list[dict]:
+    if not stock_ids:
+        return []
+    latest = _latest_trends_by_stock(db, stock_ids)
+    items = []
+    for stock_id, trend in latest.items():
+        level = str(trend.trend_level or "").strip().upper()
+        if level not in TREND_LEVEL_ORDER:
+            continue
+        stock = stock_by_id.get(stock_id)
+        pool_item = pool_by_stock_id.get(stock_id)
+        items.append(
+            {
+                "rank": 0,
+                "stock_id": stock_id,
+                "stock_name": stock.stock_name if stock else None,
+                "stock_code": stock.stock_code if stock else None,
+                "status": pool_item.status if pool_item else None,
+                "trend_level": level,
+                "stock_stage": trend.stock_stage,
+                "company_position": trend.company_position,
+                "main_track": trend.main_track,
+                "priority_rank": trend.priority_rank,
+                "research_date": trend.research_date,
+            }
+        )
+    items.sort(
+        key=lambda row: (
+            TREND_LEVEL_ORDER[row["trend_level"]],
+            row["priority_rank"] if row["priority_rank"] is not None else 9999,
+            -(row["research_date"].toordinal() if row["research_date"] is not None else 0),
+            str(row["stock_name"] or ""),
+            row["stock_id"],
+        )
+    )
+    for index, row in enumerate(items[:limit], start=1):
+        row["rank"] = index
+    return items[:limit]
 
 
 def _valuation_trends(db: Session, stock_ids: list[int], stock_by_id: dict[int, Stock]) -> list[dict]:

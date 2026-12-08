@@ -914,6 +914,24 @@ export type StockDashboardLatestValuation = {
   researcher?: string | null;
 };
 
+export type StockDashboardValuationGapRanking = StockDashboardLatestValuation & {
+  rank: number;
+};
+
+export type StockDashboardStrongestTrend = {
+  rank: number;
+  stock_id: number;
+  stock_name?: string | null;
+  stock_code?: string | null;
+  status?: string | null;
+  trend_level?: string | null;
+  stock_stage?: string | null;
+  company_position?: string | null;
+  main_track?: string | null;
+  priority_rank?: number | null;
+  research_date?: string | null;
+};
+
 export type StockDashboardNoteSummary = {
   id: number;
   note_type: string;
@@ -941,6 +959,8 @@ export type StockDashboard = {
   valuation_trends: StockDashboardValuationTrend[];
   score_rankings: StockDashboardScoreRanking[];
   latest_valuations: StockDashboardLatestValuation[];
+  top_valuation_gaps: StockDashboardValuationGapRanking[];
+  strongest_trends: StockDashboardStrongestTrend[];
   hot_stocks: StockDashboardHotStock[];
   focus_stocks: StockDashboardFocusStock[];
   latest_materials: StockDashboardMaterial[];
