@@ -5808,6 +5808,17 @@ body {
   padding: 12px 18px;
 }
 
+.todo-health-cell.clickable {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.todo-health-cell.clickable:hover {
+  background: var(--ll-panel-subtle);
+}
+
 .todo-health-cell + .todo-health-cell {
   border-left: 1px solid var(--ll-border);
 }
@@ -5861,7 +5872,7 @@ body {
 
 .todo-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(400px, 1fr);
   gap: 12px;
   align-items: start;
 }
@@ -5941,11 +5952,27 @@ body {
   font-weight: 400;
 }
 
+.todo-tab-count.warning {
+  background: var(--todo-warning-bg);
+  color: var(--todo-warning);
+}
+
+.todo-tab-count.danger {
+  background: var(--todo-danger-bg);
+  color: var(--todo-danger);
+}
+
+.todo-tab-count.running {
+  background: var(--ll-accent-soft);
+  color: var(--ll-accent);
+}
+
 .todo-tabs-hint {
   align-self: center;
   margin-left: auto;
   color: var(--ll-muted);
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .todo-inbox-body {
@@ -5955,7 +5982,7 @@ body {
 
 .todo-pane {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: 240px minmax(0, 1fr);
   height: 100%;
 }
 
@@ -6192,46 +6219,60 @@ body {
 .todo-rail {
   display: flex;
   flex-direction: column;
-  gap: 10px;
   min-width: 0;
   height: calc(100vh - 290px);
   min-height: 560px;
-}
-
-/* 与左侧待办区等高，最近执行在卡片内滚动 */
-.todo-rail-card:last-child {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 120px;
-}
-
-.todo-rail-card:last-child .todo-rail-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.todo-rail-card {
-  flex: none;
   overflow: hidden;
   border: 1px solid var(--ll-border);
   border-radius: 8px;
   background: var(--ll-panel);
 }
 
-.todo-rail-card > header {
+.todo-rail-tabs {
+  gap: 14px;
+  padding: 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.todo-rail-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.todo-rail-tabs .todo-tab {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.todo-rail-body-pane {
   display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.todo-rail-subbar {
+  display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 36px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--ll-border);
-  background: var(--ll-panel-subtle);
-  color: var(--ll-text);
-  font-size: 13px;
-  font-weight: 700;
+  height: 34px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--ll-border-soft);
+  background: var(--ll-panel);
+}
+
+.todo-rail-subbar-meta {
+  color: var(--ll-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.todo-rail-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .todo-rail-header-extra {
@@ -6254,15 +6295,11 @@ body {
   color: var(--ll-accent);
 }
 
-.todo-rail-body {
-  padding: 2px 0;
-}
-
 .todo-job-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
+  gap: 12px;
+  padding: 12px 16px;
 }
 
 .todo-job-row + .todo-job-row,
@@ -6284,23 +6321,19 @@ body {
   font-weight: 600;
 }
 
-.todo-job-meta {
+.todo-job-meta,
+.todo-job-next {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 2px;
-  min-width: 0;
+  margin-top: 4px;
   color: var(--ll-muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.todo-job-next-inline {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.todo-job-next {
+  margin-top: 2px;
 }
 
 .todo-count-pill {
@@ -6330,12 +6363,6 @@ body {
   color: var(--ll-accent);
 }
 
-.todo-count-pill.neutral {
-  background: var(--ll-border-soft);
-  color: var(--ll-muted);
-  font-weight: 500;
-}
-
 .todo-status-icon {
   flex: none;
   font-size: 12px;
@@ -6357,16 +6384,30 @@ body {
   color: var(--ll-muted);
 }
 
-.todo-queue-list {
-  max-height: 148px;
-  overflow-y: auto;
+.todo-queue-subbar-idle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ll-muted);
+  font-size: 12px;
+}
+
+.todo-queue-section + .todo-queue-section {
+  border-top: 1px solid var(--ll-border);
+}
+
+.todo-queue-section-title {
+  padding: 8px 14px 4px;
+  color: var(--ll-muted);
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .todo-queue-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 12px;
+  padding: 8px 14px;
   font-size: 12px;
 }
 
@@ -6410,25 +6451,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.todo-queue-idle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  color: var(--ll-muted);
-  font-size: 12px;
-}
-
-.todo-upcoming-list {
-  display: flex;
-  flex-direction: column;
-}
-
 .todo-upcoming-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  gap: 8px;
+  padding: 8px 14px;
   font-size: 12px;
   color: var(--ll-muted);
 }
@@ -6452,13 +6479,8 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.todo-failed-list {
-  max-height: 150px;
-  overflow-y: auto;
-}
-
 .todo-failed-row {
-  padding: 9px 12px 5px;
+  padding: 11px 14px 7px;
 }
 
 .todo-failed-head {
@@ -6496,7 +6518,7 @@ body {
   font-size: 12px;
   line-height: 1.5;
   word-break: break-all;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
 }
 
@@ -6515,7 +6537,7 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 14px 12px;
+  padding: 16px 14px;
   color: var(--ll-muted);
   font-size: 12px;
 }
@@ -6523,16 +6545,16 @@ body {
 .todo-run-filters {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
 }
 
 .todo-run-filter {
-  padding: 2px 7px;
+  padding: 2px 8px;
   border: 0;
   border-radius: 4px;
   background: transparent;
   color: var(--ll-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
 }
@@ -6560,7 +6582,7 @@ body {
   flex-direction: column;
   gap: 3px;
   width: 100%;
-  padding: 7px 12px;
+  padding: 8px 14px;
   border: 0;
   background: transparent;
   text-align: left;
@@ -6575,7 +6597,7 @@ body {
 .todo-run-row-top {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
 }
 
@@ -6584,7 +6606,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-left: 18px;
+  padding-left: 19px;
   font-size: 11px;
 }
 
@@ -6639,7 +6661,7 @@ body {
 }
 
 .todo-run-detail {
-  padding: 0 12px 10px 30px;
+  padding: 0 14px 10px 32px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -6683,7 +6705,7 @@ body {
 .todo-run-detail-json pre {
   margin: 0;
   padding: 6px 8px;
-  max-height: 120px;
+  max-height: 140px;
   overflow: auto;
   border-radius: 4px;
   border: 1px solid var(--ll-border-soft);
@@ -6714,12 +6736,8 @@ body {
   }
 
   .todo-rail {
-    height: auto;
-    min-height: 0;
-  }
-
-  .todo-rail-card:last-child .todo-rail-body {
-    max-height: 420px;
+    height: 460px;
+    min-height: 420px;
   }
 
   .todo-health {

@@ -4,7 +4,7 @@ import { getWorkbenchOperations, type TodoKind, type WorkbenchOperations } from 
 import { apiErrorDetail } from "../../../api/client";
 import { runJob } from "../../../api/jobs";
 import { useAsyncData } from "../../../hooks/useAsyncData";
-import { OpsRail } from "./OpsRail";
+import { OpsRail, type OpsTabKey } from "./OpsRail";
 import { AlertsTodo, NotesTodo, ReportsTodo, SuggestionsTodo } from "./TodoKinds";
 import { backlogAge, formatTokens, minutesSince, relativeTime } from "./todoFormat";
 
@@ -35,6 +35,7 @@ const initialOperations: WorkbenchOperations = {
 export function TodoWorkbench() {
   const ops = useAsyncData(useCallback(getWorkbenchOperations, []), initialOperations);
   const [kind, setKind] = useState<TodoKind | null>(null);
+  const [opsTab, setOpsTab] = useState<OpsTabKey | null>(null);
   const [runningKey, setRunningKey] = useState<string | null>(null);
   const data = ops.data;
   const hasActive = data.health.running_jobs > 0 || data.health.queued_jobs > 0;
@@ -42,6 +43,9 @@ export function TodoWorkbench() {
 
   // 默认落到第一个有积压的页签；都清空时落到推荐词
   const activeKind: TodoKind = kind ?? todoKinds.find((item) => data.todo[item.key].count > 0)?.key ?? "suggestions";
+  // 右侧任务面板默认停在「最近执行」；有异常或排队时优先切到对应页签
+  const activeOpsTab: OpsTabKey =
+    opsTab ?? (data.failed_jobs.length > 0 ? "failed" : data.active_queue.length > 0 ? "queue" : "recent");
 
   const { refresh } = ops;
   useEffect(() => {
@@ -67,7 +71,10 @@ export function TodoWorkbench() {
 
   return (
     <div className="todo-workbench">
-      <HealthStrip data={data} />
+      <HealthStrip
+        data={data}
+        onJobCellClick={() => setOpsTab(data.health.failed_jobs > 0 ? "failed" : "queue")}
+      />
       <div className="todo-layout">
         <section className="todo-inbox">
           <nav className="todo-tabs" role="tablist">
@@ -103,13 +110,19 @@ export function TodoWorkbench() {
             )}
           </div>
         </section>
-        <OpsRail data={data} runningKey={runningKey} onRun={runOperation} />
+        <OpsRail
+          data={data}
+          activeTab={activeOpsTab}
+          onTabChange={setOpsTab}
+          runningKey={runningKey}
+          onRun={runOperation}
+        />
       </div>
     </div>
   );
 }
 
-function HealthStrip({ data }: { data: WorkbenchOperations }) {
+function HealthStrip({ data, onJobCellClick }: { data: WorkbenchOperations; onJobCellClick: () => void }) {
   const oldest = todoKinds
     .map((item) => data.todo[item.key].oldest_at)
     .filter((value): value is string => Boolean(value))
@@ -125,7 +138,7 @@ function HealthStrip({ data }: { data: WorkbenchOperations }) {
   return (
     <div className="todo-health">
       <HealthCell label="待办" value={data.todo.total} note={data.todo.total ? `最早积压 ${backlogAge(oldest)}` : "已全部处理"} tone={data.todo.total ? "warning" : undefined} />
-      <HealthCell label="任务" value={jobValue} note={jobNote} tone={jobTone} />
+      <HealthCell label="任务" value={jobValue} note={jobNote} tone={jobTone} onClick={onJobCellClick} />
       <HealthCell label="AI 今日" value={`${data.health.ai_today} 次`} note={`${formatTokens(data.health.ai_today_tokens)} tokens`} />
       <HealthCell
         label="最新资讯"
@@ -137,15 +150,35 @@ function HealthStrip({ data }: { data: WorkbenchOperations }) {
   );
 }
 
-function HealthCell({ label, value, note, tone }: { label: string; value: string | number; note: string; tone?: "success" | "warning" | "danger" | "running" }) {
-  return (
-    <div className="todo-health-cell">
+function HealthCell({
+  label,
+  value,
+  note,
+  tone,
+  onClick
+}: {
+  label: string;
+  value: string | number;
+  note: string;
+  tone?: "success" | "warning" | "danger" | "running";
+  onClick?: () => void;
+}) {
+  const content = (
+    <>
       <span className="todo-health-label">
         {tone ? <i className={`todo-health-dot ${tone}`} /> : null}
         {label}
       </span>
       <strong>{value}</strong>
       <span className="todo-health-note">{note}</span>
-    </div>
+    </>
   );
+  if (onClick) {
+    return (
+      <button type="button" className="todo-health-cell clickable" onClick={onClick}>
+        {content}
+      </button>
+    );
+  }
+  return <div className="todo-health-cell">{content}</div>;
 }

@@ -273,7 +273,7 @@ def _active_queue_items(db: Session, configs: dict[str, JobConfig]) -> tuple[lis
     return queue, active_by_job
 
 
-def _upcoming_scheduled_jobs(configs: dict[str, JobConfig], limit: int = 3) -> list[dict]:
+def _upcoming_scheduled_jobs(configs: dict[str, JobConfig], limit: int = 6) -> list[dict]:
     items = []
     for config in configs.values():
         if config.next_run_at is None:

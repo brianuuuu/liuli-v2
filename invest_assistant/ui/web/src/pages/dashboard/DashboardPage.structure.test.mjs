@@ -28,15 +28,12 @@ assert.match(page, /<ModuleTabs\s+activeKey=\{activeTab\}\s+items=\{moduleTabs\.
 assert.match(page, /title="新增"/);
 assert.match(page, /title="活跃"/);
 assert.match(page, /title="统计"/);
-// 待办页：四类待办与安卓待办同名同序，右侧为 AI 任务 / 异常任务 / 最近执行
+// 待办页：四类待办与安卓待办同名同序，右侧合并为单栏 Tab（最近执行 / 任务队列 / AI 任务 / 异常）
 assert.match(page, /activeTab === "todo"[\s\S]*<TodoWorkbench \/>/);
 assert.match(todoWorkbench, /label: "推荐词"[\s\S]*label: "报告"[\s\S]*label: "笔记"[\s\S]*label: "预警"/);
 assert.match(todoWorkbench, /getWorkbenchOperations/);
 assert.doesNotMatch(todoWorkbench, /getWorkbenchToday/);
-assert.match(opsRail, /title="AI 任务"/);
-assert.match(opsRail, /title="任务队列"/);
-assert.match(opsRail, /title="异常任务"/);
-assert.match(opsRail, /title="最近执行"/);
+assert.match(opsRail, /label: "最近执行"[\s\S]*label: "任务队列"[\s\S]*label: "AI 任务"[\s\S]*label: "异常"/);
 assert.match(opsRail, /todo-run-filters/);
 assert.match(opsRail, /todo-run-detail/);
 assert.match(todoWorkbench, /queued_jobs/);
@@ -45,7 +42,7 @@ assert.doesNotMatch(globalCss, /workbench-entry-/);
 assert.doesNotMatch(page, /title="待办队列摘要"/);
 // 最近执行只在待办页右栏展示，今日看板不重复
 assert.doesNotMatch(todaySection, /title="最近执行记录"/);
-assert.match(opsRail, /title="最近执行"/);
+assert.match(opsRail, /label: "最近执行"/);
 assert.match(todaySection, /市场与组合/);
 assert.match(todaySection, /className="workbench-market-card"/);
 assert.match(todaySection, /组合表现/);
