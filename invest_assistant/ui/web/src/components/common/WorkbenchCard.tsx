@@ -19,7 +19,6 @@ export function WorkbenchCard({
       title={title}
       extra={extra}
       className={["workbench-card", className].filter(Boolean).join(" ")}
-      styles={{ body: { padding: 16 } }}
       style={style}
     >
       {children}

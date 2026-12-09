@@ -19,7 +19,12 @@ const palettes = {
     up: "#b42318",
     fill: "#2563eb",
     fillHover: "#1d4ed8",
-    fillActive: "#1e40af"
+    fillActive: "#1e40af",
+    tableHeaderBg: "#ffffff",
+    tableHeaderColor: "#64748b",
+    tableRowHover: "#f8fafc",
+    tableRowSelected: "#eff6ff",
+    tableRowSelectedHover: "#dbeafe"
   },
   dark: {
     panel: "#161b22",
@@ -33,7 +38,12 @@ const palettes = {
     up: "#f87171",
     fill: "#1f6feb",
     fillHover: "#388bfd",
-    fillActive: "#1158c7"
+    fillActive: "#1158c7",
+    tableHeaderBg: "#1c222b",
+    tableHeaderColor: "#9aa4b2",
+    tableRowHover: "#1f2630",
+    tableRowSelected: "#1c2c40",
+    tableRowSelectedHover: "#1f324b"
   }
 };
 

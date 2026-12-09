@@ -105,7 +105,7 @@ export function OverviewSection() {
           </span>
         )
     },
-    { title: "分析日", dataIndex: "analysis_date", width: 96, render: (value) => value || "-" }
+    { title: "分析日", dataIndex: "analysis_date", width: 104, render: (value) => value || "-" }
   ];
 
   const trendColumns: ColumnsType<StockDashboardStrongestTrend> = [
@@ -130,7 +130,7 @@ export function OverviewSection() {
     },
     { title: "日线位置", dataIndex: "stock_stage", width: 88, ellipsis: true, render: (value) => value || "-" },
     { title: "主线赛道", dataIndex: "main_track", ellipsis: true, render: (value) => value || "-" },
-    { title: "研究日", dataIndex: "research_date", width: 96, render: (value) => value || "-" }
+    { title: "研究日", dataIndex: "research_date", width: 104, render: (value) => value || "-" }
   ];
 
   const hotStockColumns: ColumnsType<StockDashboardHotStock> = [

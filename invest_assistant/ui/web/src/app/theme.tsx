@@ -82,6 +82,27 @@ export function LiuliThemeProvider({ children }: { children: ReactNode }) {
               defaultActiveBg: isDark ? "rgba(68, 147, 248, 0.14)" : "#eff6ff",
               defaultActiveColor: colors.accent,
               defaultActiveBorderColor: colors.accent
+            },
+            // 表格统一到面板冷灰体系，消除深色下 antd 默认 #141414 纯黑底
+            Table: {
+              colorBgContainer: colors.panel,
+              headerBg: colors.tableHeaderBg,
+              headerColor: colors.tableHeaderColor,
+              headerSplitColor: colors.border,
+              headerSortActiveBg: isDark ? "#222933" : colors.panelSubtle,
+              headerSortHoverBg: isDark ? "#27303c" : "#f1f5f9",
+              fixedHeaderSortActiveBg: isDark ? "#222933" : colors.panelSubtle,
+              bodySortBg: isDark ? "#191f28" : colors.panelSubtle,
+              rowHoverBg: colors.tableRowHover,
+              rowSelectedBg: colors.tableRowSelected,
+              rowSelectedHoverBg: colors.tableRowSelectedHover,
+              rowExpandedBg: isDark ? "#191f28" : colors.panelSubtle,
+              footerBg: isDark ? colors.tableHeaderBg : colors.panelSubtle,
+              footerColor: colors.text2,
+              borderColor: colors.borderSoft,
+              expandIconBg: colors.panel,
+              filterDropdownBg: isDark ? colors.tableHeaderBg : colors.panel,
+              filterDropdownMenuBg: isDark ? colors.tableHeaderBg : colors.panel
             }
           }
         }}

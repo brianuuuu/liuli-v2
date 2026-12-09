@@ -24,6 +24,9 @@
   --ll-muted: #64748b;
   --ll-accent: #2563eb;
   --ll-accent-soft: #eff6ff;
+  --ll-table-header-bg: #ffffff;
+  --ll-table-row-hover: #f8fafc;
+  --ll-table-row-selected: #eff6ff;
   /* 涨跌色（红涨绿跌）：浅色用深一档保证白底对比度，深色主题换亮一档 */
   --ll-up: #b42318;
   --ll-down: #047857;
@@ -432,8 +435,49 @@ body {
   color: var(--ll-text) !important;
 }
 
-.workbench-card .ant-card-body {
+.workbench-card.ant-card > .ant-card-body {
+  padding: 16px;
   background: var(--ll-panel);
+}
+
+/* 纯表格卡片：去双框，表格铺满卡片并对齐标题左右边距 */
+.workbench-card.ant-card:has(> .ant-card-body > .ant-table-wrapper:only-child) > .ant-card-head {
+  margin-bottom: 0;
+  padding: 0 14px;
+}
+
+.workbench-card.ant-card > .ant-card-body:has(> .ant-table-wrapper:only-child) {
+  padding: 0;
+}
+
+.workbench-card.ant-card > .ant-card-body:has(> .ant-table-wrapper:only-child) > .ant-table-wrapper .ant-table,
+.workbench-card.ant-card > .ant-card-body:has(> .ant-table-wrapper:only-child) > .ant-table-wrapper .ant-table-container {
+  border: 0;
+  border-radius: 0 !important;
+}
+
+.workbench-card.ant-card > .ant-card-body:has(> .ant-table-wrapper:only-child) > .ant-table-wrapper .ant-table-content,
+.workbench-card.ant-card > .ant-card-body:has(> .ant-table-wrapper:only-child) > .ant-table-wrapper .ant-table-header,
+.workbench-card.ant-card > .ant-card-body:has(> .ant-table-wrapper:only-child) > .ant-table-wrapper .ant-table-thead > tr > th {
+  border-radius: 0 !important;
+}
+
+.workbench-card.ant-card > .ant-card-body:has(> .ant-table-wrapper:only-child) > .ant-table-wrapper .ant-table-thead > tr > th:first-child,
+.workbench-card.ant-card > .ant-card-body:has(> .ant-table-wrapper:only-child) > .ant-table-wrapper .ant-table-tbody > tr:not(.ant-table-measure-row) > td:first-child {
+  padding-left: 14px !important;
+}
+
+.workbench-card.ant-card > .ant-card-body:has(> .ant-table-wrapper:only-child) > .ant-table-wrapper .ant-table-thead > tr > th:last-child,
+.workbench-card.ant-card > .ant-card-body:has(> .ant-table-wrapper:only-child) > .ant-table-wrapper .ant-table-tbody > tr:not(.ant-table-measure-row) > td:last-child {
+  padding-right: 14px !important;
+}
+
+.workbench-card.ant-card > .ant-card-body:has(> .ant-table-wrapper:only-child) > .ant-table-wrapper:not(:has(.ant-table-pagination)):not(:has(.ant-table-summary)) .ant-table-tbody > tr:last-child > td {
+  border-bottom: 0;
+}
+
+.workbench-card.ant-card > .ant-card-body:has(> .ant-table-wrapper:only-child) > .ant-table-wrapper .ant-table-pagination {
+  margin: 10px 14px !important;
 }
 
 .market-select {
@@ -1220,7 +1264,7 @@ body {
 }
 
 .trade-review .advice-item-table.ant-table-wrapper .ant-table-tbody > tr:hover > td {
-  background: var(--ll-panel-subtle);
+  background: var(--ll-table-row-hover);
 }
 
 .advice-review-muted { color: var(--ll-muted); }
@@ -2254,7 +2298,7 @@ body {
 }
 
 .selected-dashboard-row > td {
-  background: var(--ll-accent-soft) !important;
+  background: var(--ll-table-row-selected) !important;
 }
 
 .track-change {
@@ -3836,14 +3880,13 @@ body {
 .ant-table-wrapper .ant-table {
   border: 1px solid var(--ll-border);
   border-radius: 8px;
+  background: var(--ll-panel);
   overflow: hidden;
 }
 
 .ant-table-wrapper .ant-table-thead > tr > th {
-  background: var(--ll-panel);
   border-bottom-color: var(--ll-border);
-  /* 表头是标签不是内容：灰色常规字重，不和数据行抢视线 */
-  color: var(--ll-muted);
+  /* 表头是标签不是内容：常规字重，背景与文字色由 theme.tsx Table token 统一驱动 */
   font-size: 13px !important;
   font-weight: 400 !important;
   padding: 8px 10px !important;
@@ -3870,10 +3913,6 @@ body {
 
 .ant-table-wrapper .ant-table-tbody > tr > td strong {
   font-weight: 600 !important;
-}
-
-.ant-table-wrapper .ant-table-tbody > tr:hover > td {
-  background: var(--ll-panel-subtle);
 }
 
 .track-name-link,
@@ -4011,9 +4050,12 @@ body {
 }
 
 /* 排序状态看表头箭头即可，不给排序列铺底色 */
-.stock-compare-table .ant-table-thead > tr > th.ant-table-column-sort,
-.stock-compare-table .ant-table-tbody > tr > td.ant-table-column-sort {
-  background: transparent;
+.stock-compare-table .ant-table-thead > tr > th.ant-table-column-sort:not(:hover) {
+  background: var(--ll-table-header-bg);
+}
+
+.stock-compare-table .ant-table-tbody > tr > td.ant-table-column-sort:not(.ant-table-cell-row-hover) {
+  background: var(--ll-panel);
 }
 
 /* 勾选行：很淡的底色 + 左侧细色条，和分数标记不冲突 */
@@ -5141,6 +5183,9 @@ body {
   /* 浅色的 #2563eb 在深色面板上对比度只有约 3.4:1，换 GitHub Dark 的蓝（约 6:1） */
   --ll-accent: #4493f8;
   --ll-accent-soft: rgba(68, 147, 248, 0.15);
+  --ll-table-header-bg: #1c222b;
+  --ll-table-row-hover: #1f2630;
+  --ll-table-row-selected: #1c2c40;
   --ll-up: #f87171;
   --ll-down: #34d399;
   --ll-success: #3fb950;
