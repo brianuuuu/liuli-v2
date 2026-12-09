@@ -5,7 +5,8 @@ import { listStocks, searchStocks, updateStock } from "../../../api/stocks";
 import type { Stock } from "../../../types/api";
 import { DataPanel } from "../../../components/common/DataPanel";
 import { useAsyncData } from "../../../hooks/useAsyncData";
-import { DetailRows, formatTime } from "./shared";
+import { DetailRows } from "../../../components/common/DetailRows";
+import { formatTime } from "./shared";
 
 type StockFormValues = {
   symbol?: string;

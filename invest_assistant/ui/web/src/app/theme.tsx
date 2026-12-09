@@ -62,6 +62,9 @@ export function LiuliThemeProvider({ children }: { children: ReactNode }) {
           token: {
             borderRadius: 4,
             colorPrimary: colors.accent,
+            colorBgElevated: colors.panel,
+            colorSplit: colors.border,
+            colorBgMask: isDark ? "rgba(2, 6, 14, 0.56)" : "rgba(15, 23, 42, 0.28)",
             fontFamily: FONT_FAMILY
           },
           components: {
@@ -103,6 +106,12 @@ export function LiuliThemeProvider({ children }: { children: ReactNode }) {
               expandIconBg: colors.panel,
               filterDropdownBg: isDark ? colors.tableHeaderBg : colors.panel,
               filterDropdownMenuBg: isDark ? colors.tableHeaderBg : colors.panel
+            },
+            Modal: {
+              contentBg: colors.panel,
+              headerBg: colors.panel,
+              footerBg: "transparent",
+              titleColor: colors.text
             }
           }
         }}

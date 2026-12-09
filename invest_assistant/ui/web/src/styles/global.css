@@ -33,6 +33,8 @@
   --ll-table-header-bg: #f8fafc;
   --ll-table-row-hover: #f3f6fa;
   --ll-table-row-selected: #eff6ff;
+  --ll-drawer-header-bg: #f8fafc;
+  --ll-detail-code-bg: #f8fafc;
   /* 涨跌色（红涨绿跌）：浅色用深一档保证白底对比度，深色主题换亮一档 */
   --ll-up: #b42318;
   --ll-down: #047857;
@@ -1603,17 +1605,117 @@ body {
   font-size: 13px;
 }
 
+/* ── Global Drawer surface & header (aligned with cool-slate panel system) ── */
+.ant-drawer.ant-drawer-right .ant-drawer-section {
+  border-left: 1px solid var(--ll-border);
+}
+
+.ant-drawer.ant-drawer-left .ant-drawer-section {
+  border-right: 1px solid var(--ll-border);
+}
+
+.ant-drawer .ant-drawer-section > .ant-drawer-header {
+  min-height: 46px;
+  padding: 10px 20px;
+  background: var(--ll-drawer-header-bg);
+  border-bottom-color: var(--ll-border);
+}
+
+.ant-drawer .ant-drawer-section > .ant-drawer-header .ant-drawer-title {
+  color: var(--ll-text);
+  font-size: var(--ll-fs-section);
+  font-weight: 600;
+}
+
+.ant-drawer:not(.tag-trend-drawer) .ant-drawer-section > .ant-drawer-body {
+  padding: 16px 20px;
+}
+
 .detail-list {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
 .detail-row {
   display: grid;
-  grid-template-columns: 120px 1fr;
+  grid-template-columns: 120px minmax(0, 1fr);
   gap: 12px;
+  align-items: start;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--ll-border);
+  border-bottom: 1px solid var(--ll-border-soft);
+  font-size: var(--ll-fs-body);
+  line-height: 1.5;
+}
+
+.detail-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.detail-key {
+  color: var(--ll-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--ll-fs-caption);
+  padding-top: 1px;
+  word-break: break-word;
+}
+
+.detail-value {
+  min-width: 0;
+  color: var(--ll-text);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail-value.is-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--ll-fs-caption);
+}
+
+.detail-value.is-empty {
+  color: var(--ll-muted);
+}
+
+.detail-value.is-status-ok {
+  color: var(--ll-success);
+  font-weight: 500;
+}
+
+.detail-value.is-status-danger {
+  color: var(--ll-danger);
+  font-weight: 500;
+}
+
+.detail-value.is-status-warn {
+  color: var(--ll-warn);
+  font-weight: 500;
+}
+
+.detail-status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+}
+
+.detail-json {
+  min-width: 0;
+  max-height: 220px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--ll-border);
+  border-radius: var(--ll-radius-sm);
+  background: var(--ll-detail-code-bg);
+  color: var(--ll-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--ll-fs-caption);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 /* ── DataPanel: GitHub-style toolbar + table (separate containers) ── */
@@ -5172,6 +5274,8 @@ body {
   --ll-table-header-bg: #1c222b;
   --ll-table-row-hover: #1f2630;
   --ll-table-row-selected: #1c2c40;
+  --ll-drawer-header-bg: #12171e;
+  --ll-detail-code-bg: #0d1117;
   --ll-up: #f87171;
   --ll-down: #34d399;
   --ll-success: #3fb950;

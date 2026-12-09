@@ -7,7 +7,8 @@ import type { JobConfig, JobRunLog } from "../../../types/api";
 import { EmptyAction } from "../../../components/common/EmptyAction";
 import { CountLabel } from "../../../components/common/CountLabel";
 import { useAsyncData } from "../../../hooks/useAsyncData";
-import { DetailRows, formatTime } from "./shared";
+import { DetailRows } from "../../../components/common/DetailRows";
+import { formatTime } from "./shared";
 import { JobCard } from "./JobCard";
 import { JobLogEventList, JobRequestEventList } from "./JobRunEventList";
 import {

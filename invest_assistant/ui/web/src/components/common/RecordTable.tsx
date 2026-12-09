@@ -1,7 +1,8 @@
-import { Drawer, Table, Typography } from "antd";
+import { Drawer, Table } from "antd";
 import type { TableProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useDrawerState } from "../../hooks/useDrawerState";
+import { DetailRows } from "./DetailRows";
 import { EmptyAction } from "./EmptyAction";
 
 type RecordTableProps = {
@@ -14,16 +15,6 @@ type RecordTableProps = {
   pagination?: TableProps<Record<string, unknown>>["pagination"];
   onChange?: TableProps<Record<string, unknown>>["onChange"];
 };
-
-function valueText(value: unknown) {
-  if (value === null || value === undefined || value === "") return "-";
-  if (typeof value === "object") return JSON.stringify(value);
-  const str = String(value);
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(str)) {
-    return str.replace("T", " ").slice(0, 19);
-  }
-  return str;
-}
 
 export function RecordTable({ rowKey = "id", loading, data, columns, emptyText, drawerTitle, pagination, onChange }: RecordTableProps) {
   const drawer = useDrawerState<Record<string, unknown>>();
@@ -60,16 +51,7 @@ export function RecordTable({ rowKey = "id", loading, data, columns, emptyText, 
         })}
       />
       <Drawer title={drawerTitle || "详情"} open={drawer.open} onClose={drawer.close} size={520}>
-        {drawer.record ? (
-          <div className="detail-list">
-            {Object.entries(drawer.record).map(([key, value]) => (
-              <div className="detail-row" key={key}>
-                <Typography.Text type="secondary">{key}</Typography.Text>
-                <Typography.Text>{valueText(value)}</Typography.Text>
-              </div>
-            ))}
-          </div>
-        ) : null}
+        {drawer.record ? <DetailRows record={drawer.record} /> : null}
       </Drawer>
     </>
   );

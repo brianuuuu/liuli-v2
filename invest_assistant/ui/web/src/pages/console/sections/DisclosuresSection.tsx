@@ -14,7 +14,8 @@ import type { Disclosure } from "../../../types/api";
 import { DataPanel } from "../../../components/common/DataPanel";
 import { WorkbenchCard } from "../../../components/common/WorkbenchCard";
 import { useAsyncData } from "../../../hooks/useAsyncData";
-import { DetailRows, formatTime } from "./shared";
+import { DetailRows } from "../../../components/common/DetailRows";
+import { formatTime } from "./shared";
 
 type DisclosureFormValues = {
   stock_id?: number;
