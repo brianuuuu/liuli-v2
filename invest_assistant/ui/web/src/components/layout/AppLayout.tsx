@@ -1,5 +1,5 @@
 import { MenuFoldOutlined, MenuUnfoldOutlined } from "@ant-design/icons";
-import { Button, Layout, Menu, Typography } from "antd";
+import { Button, Layout, Menu, Tooltip } from "antd";
 import { useMemo, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { primaryNavItems } from "../../app/navigation";
@@ -17,15 +17,26 @@ export function AppLayout() {
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(() => window.localStorage.getItem("liuli.sider.collapsed") === "true");
   const activeKey = activeKeyFromPath(location.pathname);
-  const menuItems = useMemo(
+
+  const mainMenuItems = useMemo(
     () =>
-      primaryNavItems.map((item) => ({
-        key: item.key,
-        icon: item.icon,
-        label: item.label
-      })),
+      primaryNavItems
+        .filter((item) => item.key !== "console")
+        .map((item) => ({ key: item.key, icon: item.icon, label: item.label })),
     []
   );
+  const bottomMenuItems = useMemo(
+    () =>
+      primaryNavItems
+        .filter((item) => item.key === "console")
+        .map((item) => ({ key: item.key, icon: item.icon, label: item.label })),
+    []
+  );
+
+  function handleMenuClick(key: string) {
+    const item = primaryNavItems.find((nav) => nav.key === key);
+    if (item) navigate(item.path);
+  }
 
   function toggleCollapsed() {
     const next = !collapsed;
@@ -33,36 +44,48 @@ export function AppLayout() {
     setCollapsed(next);
   }
 
+  const collapseButton = (
+    <Button
+      type="text"
+      className="sider-collapse-btn"
+      icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+      aria-label={collapsed ? "展开菜单" : "收起菜单"}
+      onClick={toggleCollapsed}
+    >
+      {!collapsed ? "收起菜单" : null}
+    </Button>
+  );
+
   return (
     <Layout className="app-shell">
       <Sider width={180} collapsedWidth={56} collapsed={collapsed} className="app-sider" theme="light">
         <div className="brand">
           <div className="brand-mark" aria-hidden="true">
-            <img src="/favicon.svg" alt="logo" style={{ width: '100%', height: '100%' }} />
+            <img src="/favicon.svg" alt="logo" />
           </div>
-          {!collapsed ? <div className="brand-text">
-            <Typography.Title level={4}>琉璃 Liuli</Typography.Title>
-            <Typography.Text type="secondary">洞察与决策平台</Typography.Text>
-          </div> : null}
+          {!collapsed ? <span className="brand-title">投研工作台</span> : null}
         </div>
         <Menu
           mode="inline"
+          className="sider-main-menu"
           selectedKeys={[activeKey]}
-          items={menuItems}
-          onClick={(event) => {
-            const item = primaryNavItems.find((nav) => nav.key === event.key);
-            if (item) navigate(item.path);
-          }}
+          items={mainMenuItems}
+          onClick={(event) => handleMenuClick(event.key)}
         />
-        <div className="sider-footer">
-          <Button
-            type="text"
-            size="small"
-            icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-            onClick={toggleCollapsed}
-          >
-            {!collapsed ? "收起菜单" : null}
-          </Button>
+        <div className="sider-bottom">
+          <Menu
+            mode="inline"
+            selectedKeys={[activeKey]}
+            items={bottomMenuItems}
+            onClick={(event) => handleMenuClick(event.key)}
+          />
+          {collapsed ? (
+            <Tooltip title="展开菜单" placement="right">
+              {collapseButton}
+            </Tooltip>
+          ) : (
+            collapseButton
+          )}
         </div>
       </Sider>
       <Layout>
