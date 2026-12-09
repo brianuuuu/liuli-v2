@@ -60,7 +60,7 @@ export function LiuliThemeProvider({ children }: { children: ReactNode }) {
         theme={{
           algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
           token: {
-            borderRadius: 6,
+            borderRadius: 4,
             colorPrimary: colors.accent,
             fontFamily: FONT_FAMILY
           },
@@ -76,7 +76,7 @@ export function LiuliThemeProvider({ children }: { children: ReactNode }) {
               defaultBg: isDark ? colors.panelSubtle : colors.panel,
               defaultColor: colors.text2,
               defaultBorderColor: colors.border,
-              defaultHoverBg: isDark ? "#2b313a" : colors.panelSubtle,
+              defaultHoverBg: isDark ? "#252c37" : colors.panelSubtle,
               defaultHoverColor: isDark ? colors.text : colors.accent,
               defaultHoverBorderColor: isDark ? "rgba(68, 147, 248, 0.45)" : colors.accent,
               defaultActiveBg: isDark ? "rgba(68, 147, 248, 0.14)" : "#eff6ff",

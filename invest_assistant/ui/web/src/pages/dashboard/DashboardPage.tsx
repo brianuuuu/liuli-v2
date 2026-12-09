@@ -159,30 +159,19 @@ function indexBadgeText(name?: string | null, code?: string | null) {
   return (name || code || "指").slice(0, 1);
 }
 
-function indexToneClass(name?: string | null, code?: string | null) {
-  const label = `${name || ""} ${code || ""}`;
-  if (label.includes("沪深300") || label.includes("000300")) return "hs300";
-  if (label.includes("中证500") || label.includes("000905")) return "csi500";
-  if (label.includes("科创")) return "star";
-  if (label.includes("创业")) return "growth";
-  if (label.includes("深证")) return "shenzhen";
-  return "shanghai";
-}
-
 type MetricItem = {
   key: string;
   label: string;
   value: number | string;
   loading?: boolean;
   icon?: React.ReactNode;
-  color?: string;
 };
 
-function MetricTile({ label, value, loading, icon, color }: Omit<MetricItem, "key">) {
+function MetricTile({ label, value, loading, icon }: Omit<MetricItem, "key">) {
   return (
     <div className="workbench-metric-tile-premium">
       {icon && (
-        <div className="workbench-metric-icon-wrapper" style={{ backgroundColor: `${color}12`, color: color }}>
+        <div className="workbench-metric-icon-wrapper">
           {icon}
         </div>
       )}
@@ -207,7 +196,6 @@ function MetricGroup({ title, items, columns = 3 }: { title: string; items: Metr
             value={item.value}
             loading={item.loading}
             icon={item.icon}
-            color={item.color}
           />
         ))}
       </div>
@@ -330,7 +318,7 @@ function TodayDashboardSection() {
                 {marketIndices.map((item) => (
                   <div className={`workbench-index-tile ${item.status === "failed" ? "failed" : ""}`} key={item.code}>
                     <div className="workbench-index-top">
-                      <span className={`workbench-index-icon ${indexToneClass(item.name, item.code)}`}>
+                      <span className="workbench-index-icon">
                         {indexBadgeText(item.name, item.code)}
                       </span>
                       <div className="workbench-index-head">
@@ -390,32 +378,32 @@ function TodayDashboardSection() {
           title="新增"
           columns={3}
           items={[
-            { key: "source", label: "信息流", value: todaySourceCounts.total, loading: today.loading, icon: <DatabaseOutlined />, color: "#2563eb" },
-            { key: "news", label: "新闻", value: todaySourceCounts.news, loading: today.loading, icon: <GlobalOutlined />, color: "#0891b2" },
-            { key: "announcement", label: "公告", value: todaySourceCounts.announcement, loading: today.loading, icon: <NotificationOutlined />, color: "#7c3aed" },
-            { key: "sentiment", label: "舆情", value: todaySourceCounts.sentiment, loading: today.loading, icon: <MessageOutlined />, color: "#ea580c" },
-            { key: "report", label: "研报摘要", value: todaySourceCounts.report, loading: today.loading, icon: <FileSearchOutlined />, color: "#db2777" },
-            { key: "hotword-new", label: "热词", value: today.data.new.hotwords, loading: today.loading, icon: <FireOutlined />, color: "#dc2626" }
+            { key: "source", label: "信息流", value: todaySourceCounts.total, loading: today.loading, icon: <DatabaseOutlined /> },
+            { key: "news", label: "新闻", value: todaySourceCounts.news, loading: today.loading, icon: <GlobalOutlined /> },
+            { key: "announcement", label: "公告", value: todaySourceCounts.announcement, loading: today.loading, icon: <NotificationOutlined /> },
+            { key: "sentiment", label: "舆情", value: todaySourceCounts.sentiment, loading: today.loading, icon: <MessageOutlined /> },
+            { key: "report", label: "研报摘要", value: todaySourceCounts.report, loading: today.loading, icon: <FileSearchOutlined /> },
+            { key: "hotword-new", label: "热词", value: today.data.new.hotwords, loading: today.loading, icon: <FireOutlined /> }
           ]}
         />
         <MetricGroup
           title="活跃"
           columns={2}
           items={[
-            { key: "tags", label: "标签", value: today.data.active.tags, loading: today.loading, icon: <TagOutlined />, color: "#64748b" },
-            { key: "hotwords", label: "热词", value: today.data.active.hotwords, loading: today.loading, icon: <FireOutlined />, color: "#d97706" },
-            { key: "stocks", label: "标的", value: today.data.active.stocks, loading: today.loading, icon: <AimOutlined />, color: "#4f46e5" },
-            { key: "tracks", label: "赛道", value: today.data.active.tracks, loading: today.loading, icon: <RadarChartOutlined />, color: "#059669" }
+            { key: "tags", label: "标签", value: today.data.active.tags, loading: today.loading, icon: <TagOutlined /> },
+            { key: "hotwords", label: "热词", value: today.data.active.hotwords, loading: today.loading, icon: <FireOutlined /> },
+            { key: "stocks", label: "标的", value: today.data.active.stocks, loading: today.loading, icon: <AimOutlined /> },
+            { key: "tracks", label: "赛道", value: today.data.active.tracks, loading: today.loading, icon: <RadarChartOutlined /> }
           ]}
         />
         <MetricGroup
           title="统计"
           columns={2}
           items={[
-            { key: "ai-count", label: "AI 操作", value: today.data.ai.today.toLocaleString("zh-CN"), loading: today.loading, icon: <RobotOutlined />, color: "#0284c7" },
-            { key: "ai-token", label: "Token", value: today.data.ai.today_tokens.toLocaleString("zh-CN"), loading: today.loading, icon: <ThunderboltOutlined />, color: "#8b5cf6" },
-            { key: "todo-alert", label: "未读预警", value: today.data.todo.unread_alerts, loading: today.loading, icon: <WarningOutlined />, color: "#e11d48" },
-            { key: "todo-total", label: "待办队列", value: today.data.todo.total, loading: today.loading, icon: <CarryOutOutlined />, color: "#d97706" }
+            { key: "ai-count", label: "AI 操作", value: today.data.ai.today.toLocaleString("zh-CN"), loading: today.loading, icon: <RobotOutlined /> },
+            { key: "ai-token", label: "Token", value: today.data.ai.today_tokens.toLocaleString("zh-CN"), loading: today.loading, icon: <ThunderboltOutlined /> },
+            { key: "todo-alert", label: "未读预警", value: today.data.todo.unread_alerts, loading: today.loading, icon: <WarningOutlined /> },
+            { key: "todo-total", label: "待办队列", value: today.data.todo.total, loading: today.loading, icon: <CarryOutOutlined /> }
           ]}
         />
       </div>
