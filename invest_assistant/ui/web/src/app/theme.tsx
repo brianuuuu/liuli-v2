@@ -36,6 +36,21 @@ export function LiuliThemeProvider({ children }: { children: ReactNode }) {
   const resolvedMode = mode === "system" ? systemMode : mode;
   const colors = themeColors(resolvedMode);
   const isDark = resolvedMode === "dark";
+  const inputBg = isDark ? "#0d1117" : "#ffffff";
+  const inputBorderHover = isDark ? "#384354" : "#b8c7da";
+  const inputPlaceholder = isDark ? "#6e7681" : "#94a3b8";
+  const inputActiveShadow = isDark ? "0 0 0 2px rgba(68, 147, 248, 0.18)" : "0 0 0 2px rgba(37, 99, 235, 0.14)";
+  const sharedInputTokens = {
+    colorBgContainer: inputBg,
+    colorBorder: colors.border,
+    colorText: colors.text,
+    colorTextPlaceholder: inputPlaceholder,
+    hoverBg: inputBg,
+    activeBg: colors.panel,
+    hoverBorderColor: inputBorderHover,
+    activeBorderColor: colors.accent,
+    activeShadow: inputActiveShadow
+  };
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", resolvedMode);
@@ -112,7 +127,32 @@ export function LiuliThemeProvider({ children }: { children: ReactNode }) {
               headerBg: colors.panel,
               footerBg: "transparent",
               titleColor: colors.text
-            }
+            },
+            // 输入框与选择器统一到冷蓝暗灰体系，消除深色下 antd 默认 #141414 纯黑底与 #424242 暖灰框
+            Input: {
+              ...sharedInputTokens,
+              addonBg: colors.panelSubtle
+            },
+            InputNumber: {
+              ...sharedInputTokens,
+              addonBg: colors.panelSubtle,
+              handleBg: colors.panelSubtle,
+              handleBorderColor: colors.border
+            },
+            Select: {
+              selectorBg: inputBg,
+              clearBg: inputBg,
+              colorBorder: colors.border,
+              colorText: colors.text,
+              colorTextPlaceholder: inputPlaceholder,
+              hoverBorderColor: inputBorderHover,
+              activeBorderColor: colors.accent,
+              activeOutlineColor: isDark ? "rgba(68, 147, 248, 0.18)" : "rgba(37, 99, 235, 0.14)",
+              optionActiveBg: isDark ? "#212833" : "#f1f5f9",
+              optionSelectedBg: isDark ? "#1c2c40" : "#eff6ff",
+              optionSelectedColor: colors.text
+            },
+            DatePicker: sharedInputTokens
           }
         }}
       >

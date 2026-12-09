@@ -5285,31 +5285,28 @@ body {
   background: var(--ll-bg);
 }
 
+.ant-input-affix-wrapper .ant-input-prefix,
+.ant-input-affix-wrapper .ant-input-suffix {
+  color: var(--ll-muted);
+  transition: color 0.14s ease;
+}
+
+.ant-input-affix-wrapper:focus-within .ant-input-prefix {
+  color: var(--ll-text);
+}
+
 [data-theme="dark"] .global-search .ant-input,
 [data-theme="dark"] .global-search .ant-input-affix-wrapper,
-[data-theme="dark"] .global-search.ant-input-affix-wrapper,
-[data-theme="dark"] .job-center-search .ant-input,
-[data-theme="dark"] .job-center-search.ant-input-affix-wrapper {
+[data-theme="dark"] .global-search.ant-input-affix-wrapper {
   background: #0d1117;
   border-color: var(--ll-border);
   color: var(--ll-text);
 }
 
-[data-theme="dark"] .global-search .ant-input::placeholder {
-  color: var(--ll-muted);
-}
-
-[data-theme="dark"] .global-search .ant-input-prefix,
-[data-theme="dark"] .global-search .ant-input-suffix {
-  color: var(--ll-muted);
-}
-
 [data-theme="dark"] .global-search .ant-input-affix-wrapper:hover,
 [data-theme="dark"] .global-search .ant-input-affix-wrapper:focus-within,
 [data-theme="dark"] .global-search.ant-input-affix-wrapper:hover,
-[data-theme="dark"] .global-search.ant-input-affix-wrapper:focus-within,
-[data-theme="dark"] .job-center-search.ant-input-affix-wrapper:hover,
-[data-theme="dark"] .job-center-search.ant-input-affix-wrapper:focus-within {
+[data-theme="dark"] .global-search.ant-input-affix-wrapper:focus-within {
   border-color: var(--ll-accent);
 }
 
@@ -5560,11 +5557,28 @@ body {
 }
 
 .knowledge-toolbar-tag-search {
-  width: 176px;
+  width: 168px;
+  height: 28px;
 }
 
 .knowledge-toolbar-search {
-  width: 210px;
+  width: 196px;
+}
+
+.knowledge-toolbar-tag-search .ant-input-affix-wrapper,
+.knowledge-toolbar-search.ant-input-affix-wrapper {
+  height: 28px;
+  padding: 0 9px;
+}
+
+.knowledge-notes-toolbar-right .ant-btn-sm.ant-btn-icon-only {
+  width: 28px;
+  height: 28px;
+  color: var(--ll-muted);
+}
+
+.knowledge-notes-toolbar-right .ant-btn-sm.ant-btn-icon-only:hover {
+  color: var(--ll-text);
 }
 
 .knowledge-flomo-composer {

@@ -543,14 +543,14 @@ function NotesSection() {
                   size="small"
                   allowClear
                   prefix={<TagOutlined />}
-                  placeholder="搜索标签联想"
+                  placeholder="按标签筛选"
                 />
               </AutoComplete>
               <Input
                 size="small"
                 allowClear
                 prefix={<SearchOutlined />}
-                placeholder="搜索标题或正文"
+                placeholder="搜索笔记"
                 value={keyword}
                 onChange={(event) => setKeyword(event.target.value)}
                 className="knowledge-toolbar-search"
