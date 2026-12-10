@@ -1484,13 +1484,209 @@ body {
 
 .portfolio-overview-grid {
   display: grid;
-  grid-template-columns: minmax(360px, 0.9fr) minmax(360px, 1.1fr);
+  grid-template-columns: minmax(360px, 0.92fr) minmax(360px, 1.08fr);
   gap: 10px;
   align-items: stretch;
 }
 
 .portfolio-overview-grid .workbench-card {
   margin-bottom: 0;
+}
+
+.portfolio-chart-summary {
+  font-size: var(--ll-fs-caption);
+  color: var(--ll-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.portfolio-chart-summary b {
+  color: var(--ll-text);
+  font-weight: 600;
+}
+
+.portfolio-allocation-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 310px;
+}
+
+.portfolio-allocation-list {
+  flex: 1 1 56%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.portfolio-allocation-row {
+  display: grid;
+  grid-template-columns: 8px minmax(54px, 1fr) 54px 62px;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: var(--ll-radius-sm);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.14s ease, opacity 0.14s ease;
+}
+
+.portfolio-allocation-row:hover,
+.portfolio-allocation-row.is-active {
+  background: var(--ll-table-row-hover);
+}
+
+.portfolio-allocation-row:focus-visible {
+  outline: none;
+  background: var(--ll-table-row-hover);
+  box-shadow: 0 0 0 1px var(--ll-accent);
+}
+
+.portfolio-allocation-row.is-dimmed {
+  opacity: 0.45;
+}
+
+.portfolio-allocation-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.portfolio-allocation-name {
+  font-size: 12.5px;
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portfolio-allocation-row.is-active .portfolio-allocation-name {
+  color: var(--ll-text);
+  font-weight: 600;
+}
+
+.portfolio-allocation-weight {
+  font-size: var(--ll-fs-caption);
+  font-weight: 600;
+  color: var(--ll-text);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.portfolio-allocation-value {
+  font-size: var(--ll-fs-caption);
+  color: var(--ll-muted);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.portfolio-allocation-donut {
+  position: relative;
+  flex: 0 1 43%;
+  min-width: 172px;
+  max-width: 240px;
+  margin: 0 auto;
+}
+
+.portfolio-allocation-center {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.portfolio-allocation-center-label {
+  font-size: var(--ll-fs-caption);
+  color: var(--ll-muted);
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portfolio-allocation-center-value {
+  font-family: var(--ll-font-num);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ll-text);
+  line-height: 1.25;
+  margin-top: 2px;
+}
+
+.portfolio-allocation-center-sub {
+  font-size: 11.5px;
+  color: var(--ll-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+.portfolio-allocation-center-pct {
+  font-weight: 600;
+}
+
+.portfolio-curve-extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.portfolio-range-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.portfolio-range-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ll-muted);
+  font-size: var(--ll-fs-caption);
+  line-height: 1;
+  padding: 5px 8px;
+  border-radius: var(--ll-radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.portfolio-range-btn:hover {
+  color: var(--ll-text);
+  background: var(--ll-table-row-hover);
+}
+
+.portfolio-range-btn.active {
+  color: var(--ll-accent);
+  background: var(--ll-accent-soft);
+  border-color: rgba(37, 99, 235, 0.22);
+  font-weight: 600;
+}
+
+[data-theme="dark"] .portfolio-range-btn.active {
+  border-color: rgba(68, 147, 248, 0.35);
+}
+
+@media (max-width: 560px) {
+  .portfolio-allocation-body {
+    flex-direction: column;
+  }
+
+  .portfolio-allocation-list,
+  .portfolio-allocation-donut {
+    width: 100%;
+    flex: none;
+  }
 }
 
 .portfolio-overview .metric-panel-value {

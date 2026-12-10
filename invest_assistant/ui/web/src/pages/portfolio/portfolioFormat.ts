@@ -13,9 +13,14 @@ export function pnlColor(value?: number | null) {
   return value > 0 ? "var(--ll-up)" : "var(--ll-down)";
 }
 
-/** ECharts 画在 canvas 上读不到 CSS 变量，按主题给实际色值，与 --ll-up 一致 */
+/** ECharts 画在 canvas 上读不到 CSS 变量，按主题给实际色值，与 --ll-up / --ll-down 一致 */
 export function upColorForMode(mode: "light" | "dark") {
   return themeColors(mode).up;
+}
+
+export function pnlColorForMode(mode: "light" | "dark", value?: number | null) {
+  if (value === null || value === undefined || value === 0) return themeColors(mode).muted;
+  return value > 0 ? themeColors(mode).up : themeColors(mode).down;
 }
 
 export function tooltipBackgroundColor(mode: "light" | "dark") {

@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import test from "node:test";
+import ts from "typescript";
+
+const require = createRequire(import.meta.url);
+function load(sourcePath) {
+  const source = readFileSync(new URL(sourcePath, import.meta.url), "utf8");
+  const output = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true }
+  }).outputText;
+  const module = { exports: {} };
+  new Function("require", "module", "exports", output)(require, module, module.exports);
+  return module.exports;
+}
+
+const {
+  buildAllocationModel,
+  escapeHtml,
+  filterSnapshotsByRange,
+  formatCompactWan,
+  formatSnapshotAxisDate,
+  formatWanAxisLabel,
+  snapshotRequestDays
+} = load("./portfolioOverviewChartModel.ts");
+
+test("9 只持仓不触发无意义的'其他 (1只)'折叠，按市值降序计算占比与前五大集中度", () => {
+  const rows = [
+    { type: "stock", stock_id: 2, label: "顺丰控股", market_value: 140000, weight: 0, day_pct: -0.5 },
+    { type: "stock", stock_id: 1, label: "招商银行", market_value: 200000, weight: 0, day_pct: 1.2 },
+    { type: "stock", stock_id: 3, label: "春秋航空", market_value: 120000, weight: 0 },
+    { type: "stock", stock_id: 4, label: "爱柯迪", market_value: 110000, weight: 0 },
+    { type: "stock", stock_id: 5, label: "安克创新", market_value: 90000, weight: 0 },
+    { type: "stock", stock_id: 6, label: "航天南湖", market_value: 80000, weight: 0 },
+    { type: "stock", stock_id: 7, label: "百普赛斯", market_value: 70000, weight: 0 },
+    { type: "stock", stock_id: 8, label: "万东医疗", market_value: 60000, weight: 0 },
+    { type: "stock", stock_id: 9, label: "佳驰科技", market_value: 30000, weight: 0 }
+  ];
+  const model = buildAllocationModel(rows);
+  assert.equal(model.count, 9);
+  assert.equal(model.items.length, 9);
+  assert.equal(model.items[0].label, "招商银行");
+  assert.equal(model.total, 900000);
+  assert.ok(Math.abs(model.top5Pct - (660000 / 900000) * 100) < 1e-6);
+  assert.equal(model.items.some((item) => item.isOther), false);
+});
+
+test("超过 9 只持仓时保留前 8 只并把尾部合并为'其他'且按市值加权当日涨跌", () => {
+  const rows = Array.from({ length: 11 }, (_, i) => ({
+    type: "stock",
+    stock_id: i + 1,
+    label: `标的${i + 1}`,
+    market_value: (11 - i) * 10000,
+    weight: 0,
+    day_pct: i >= 8 ? (i === 8 ? 3 : i === 9 ? 0 : -3) : 1
+  }));
+  const model = buildAllocationModel(rows);
+  assert.equal(model.count, 11);
+  assert.equal(model.items.length, 9);
+  const other = model.items[8];
+  assert.equal(other.isOther, true);
+  assert.equal(other.label, "其他 (3只)");
+  assert.equal(other.marketValue, 60000);
+  assert.equal(other.children.length, 3);
+  // (30000 * 3 + 20000 * 0 + 10000 * -3) / 60000 = 1.0%
+  assert.ok(Math.abs(other.dayPct - 1.0) < 1e-6);
+});
+
+test("市值曲线区间切换：近1/3/6月共用180天请求并按自然日切片，全部请求全量", () => {
+  assert.equal(snapshotRequestDays("1m"), 180);
+  assert.equal(snapshotRequestDays("3m"), 180);
+  assert.equal(snapshotRequestDays("6m"), 180);
+  assert.equal(snapshotRequestDays("all"), 3650);
+
+  const rows = [
+    { snapshot_date: "2026-06-25", total_value: 800000, position_market_value: 780000, cash_amount: 20000, position_count: 8 },
+    { snapshot_date: "2026-09-20", total_value: 880000, position_market_value: 860000, cash_amount: 20000, position_count: 8 },
+    { snapshot_date: "2026-11-15", total_value: 920000, position_market_value: 800000, cash_amount: 120000, position_count: 8 },
+    { snapshot_date: "2026-12-10", total_value: 940000, position_market_value: 938000, cash_amount: 2000, position_count: 9 }
+  ];
+  assert.deepEqual(
+    filterSnapshotsByRange(rows, "1m").map((item) => item.snapshot_date),
+    ["2026-11-15", "2026-12-10"]
+  );
+  assert.deepEqual(
+    filterSnapshotsByRange(rows, "3m").map((item) => item.snapshot_date),
+    ["2026-09-20", "2026-11-15", "2026-12-10"]
+  );
+  assert.equal(filterSnapshotsByRange(rows, "6m").length, 4);
+  assert.equal(filterSnapshotsByRange(rows, "all").length, 4);
+});
+
+test("横轴日期同年显示 MM-DD，跨年显示 YY-MM-DD", () => {
+  const sameYear = [
+    { snapshot_date: "2026-06-25" },
+    { snapshot_date: "2026-12-10" }
+  ];
+  assert.equal(formatSnapshotAxisDate("2026-06-25", sameYear), "06-25");
+
+  const crossYear = [
+    { snapshot_date: "2025-11-01" },
+    { snapshot_date: "2026-03-15" }
+  ];
+  assert.equal(formatSnapshotAxisDate("2025-11-01", crossYear), "25-11-01");
+  assert.equal(formatSnapshotAxisDate("2026-03-15", crossYear), "26-03-15");
+});
+
+test("金额、坐标刻度格式化与 Tooltip HTML 转义", () => {
+  assert.equal(formatCompactWan(186868), "18.69万");
+  assert.equal(formatCompactWan(520), "¥520");
+  assert.equal(formatWanAxisLabel(900000), "90万");
+  assert.equal(formatWanAxisLabel(905000), "90.5万");
+  assert.equal(escapeHtml("<script>a&b</script>"), "&lt;script&gt;a&amp;b&lt;/script&gt;");
+});

@@ -1,10 +1,8 @@
 import { DownOutlined, EllipsisOutlined, ReloadOutlined } from "@ant-design/icons";
 import { Button, Divider, Dropdown, Form, Input, InputNumber, Modal, Segmented, Select, Space, Switch, Table, Tag, Tooltip, Typography, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import type { EChartsOption } from "echarts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { moduleTabs } from "../../app/navigation";
-import { useLiuliTheme } from "../../app/theme";
 import {
   createPortfolio,
   createPortfolioCashFlow,
@@ -23,9 +21,6 @@ import {
   updatePortfolio
 } from "../../api/portfolio";
 import { searchStocks } from "../../api/stocks";
-import { ChartCard } from "../../components/charts/ChartCard";
-import { chartGridColor, chartTextColor } from "../../components/charts/chartTheme";
-import { themeColors } from "../../app/themeColors";
 import { EmptyAction } from "../../components/common/EmptyAction";
 import { CountLabel } from "../../components/common/CountLabel";
 import { PageHeader } from "../../components/common/PageHeader";
@@ -33,9 +28,11 @@ import { WorkbenchCard } from "../../components/common/WorkbenchCard";
 import { ModuleTabs } from "../../components/layout/ModuleTabs";
 import { useAsyncData } from "../../hooks/useAsyncData";
 import { PerformanceReview, type ReviewPeriod } from "./PerformanceReview";
+import { AllocationPieCard, PortfolioValueCurveCard } from "./PortfolioOverviewCharts";
 import { PortfolioScopeBar } from "./PortfolioScopeBar";
 import { TradeReview } from "./TradeReview";
-import { formatPercent, pnlColor, tooltipBackgroundColor } from "./portfolioFormat";
+import { formatPercent, pnlColor } from "./portfolioFormat";
+import { formatMoney, snapshotRequestDays, type SnapshotRangeKey } from "./portfolioOverviewChartModel";
 import { PositionChangeEditModal } from "./PositionChangeEditModal";
 import { adviceCandidateLabel, reasonTypeLabels, reasonTypeOptions } from "./positionChangeLabels";
 import type {
@@ -87,49 +84,6 @@ const flowTypeLabels: Record<string, string> = {
   trade: "调仓"
 };
 
-const lightAllocationColors = [
-  "#2563eb",
-  "#0f766e",
-  "#f59e0b",
-  "#7c3aed",
-  "#dc2626",
-  "#0891b2",
-  "#65a30d",
-  "#db2777",
-  "#475569",
-  "#ea580c",
-  "#059669",
-  "#9333ea"
-];
-
-const darkAllocationColors = [
-  "#60a5fa",
-  "#2dd4bf",
-  "#fbbf24",
-  "#a78bfa",
-  "#f87171",
-  "#22d3ee",
-  "#a3e635",
-  "#f472b6",
-  "#94a3b8",
-  "#fb923c",
-  "#34d399",
-  "#c084fc"
-];
-
-function allocationColorsForMode(mode: "light" | "dark") {
-  return mode === "dark" ? darkAllocationColors : lightAllocationColors;
-}
-
-function chartMutedTextColor(mode: "light" | "dark") {
-  return themeColors(mode).muted;
-}
-
-function formatMoney(value?: number | null) {
-  if (value === null || value === undefined) return "-";
-  return value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
 function formatDateTime(value?: string | null) {
   if (!value) return "-";
   return value.replace("T", " ").slice(0, 19);
@@ -170,9 +124,9 @@ function todayText() {
 }
 
 export function PortfolioPage() {
-  const { resolvedMode } = useLiuliTheme();
   const [activeTab, setActiveTab] = useState("portfolios");
   const [overviewPortfolioId, setOverviewPortfolioId] = useState<number | null>(null);
+  const [snapshotRange, setSnapshotRange] = useState<SnapshotRangeKey>("6m");
   const [selectedPortfolioId, setSelectedPortfolioId] = useState<number | null>(null);
   const [reviewPortfolioId, setReviewPortfolioId] = useState<number | null>(null);
   const [reviewPeriod, setReviewPeriod] = useState<ReviewPeriod>("year");
@@ -200,8 +154,9 @@ export function PortfolioPage() {
     useCallback(() => getPortfolioOverview(overviewPortfolioId), [overviewPortfolioId]),
     null
   );
+  const snapshotDays = snapshotRequestDays(snapshotRange);
   const snapshots = useAsyncData<PortfolioValueSnapshot[]>(
-    useCallback(() => listPortfolioValueSnapshots(overviewPortfolioId, 180), [overviewPortfolioId]),
+    useCallback(() => listPortfolioValueSnapshots(overviewPortfolioId, snapshotDays), [overviewPortfolioId, snapshotDays]),
     []
   );
   // 实盘持仓与调仓记录共用：null 表示所有组合
@@ -607,159 +562,6 @@ export function PortfolioPage() {
     return [columns[0], portfolioColumn, ...columns.slice(1)];
   }
 
-  function legendFormatter(data: PortfolioOverview["pie_items"]) {
-    const total = data.reduce((sum, item) => sum + item.market_value, 0);
-    const values = new Map(data.map((item) => [item.label, item.market_value]));
-    return (name: string) => {
-      const value = values.get(name);
-      if (value === undefined) return name;
-      const percent = total > 0 ? (value / total) * 100 : 0;
-      return `${name}  ${formatPercent(percent)}  ${formatMoney(value)}`;
-    };
-  }
-
-  function pieOption(data: PortfolioOverview["pie_items"]): EChartsOption {
-    const total = data.reduce((sum, item) => sum + item.market_value, 0);
-    const textColor = chartTextColor(resolvedMode);
-    const mutedColor = chartMutedTextColor(resolvedMode);
-    const panelColor = themeColors(resolvedMode).panel;
-    return {
-      color: allocationColorsForMode(resolvedMode),
-      tooltip: {
-        trigger: "item",
-        backgroundColor: tooltipBackgroundColor(resolvedMode),
-        borderColor: chartGridColor(resolvedMode),
-        textStyle: { color: textColor },
-        formatter: (params: any) => `${params.name}<br/>市值：${formatMoney(params.value)}<br/>占比：${formatPercent(params.percent)}`
-      },
-      legend: {
-        left: 4,
-        top: "middle",
-        orient: "vertical",
-        itemWidth: 12,
-        itemHeight: 8,
-        itemGap: 12,
-        formatter: legendFormatter(data),
-        textStyle: { color: textColor, width: 240, overflow: "truncate" }
-      },
-      graphic: [
-        {
-          type: "text",
-          left: "63%",
-          top: "43%",
-          style: {
-            text: "持仓市值",
-            fill: mutedColor,
-            fontSize: 12,
-            fontWeight: 500,
-            align: "center"
-          }
-        },
-        {
-          type: "text",
-          left: "63%",
-          top: "51%",
-          style: {
-            text: formatMoney(total),
-            fill: textColor,
-            fontSize: 18,
-            fontWeight: 700,
-            align: "center"
-          }
-        }
-      ],
-      series: [
-        {
-          name: "市值占比",
-          type: "pie",
-          radius: ["46%", "70%"],
-          center: ["63%", "52%"],
-          avoidLabelOverlap: true,
-          label: { show: false },
-          labelLine: { show: false },
-          itemStyle: {
-            borderColor: panelColor,
-            borderRadius: 4,
-            borderWidth: 3
-          },
-          emphasis: {
-            scale: true,
-            scaleSize: 6,
-            itemStyle: {
-              shadowBlur: 14,
-              shadowColor: resolvedMode === "dark" ? "rgba(0, 0, 0, 0.35)" : "rgba(15, 23, 42, 0.16)"
-            }
-          },
-          data: data.map((item) => ({ name: item.label, value: item.market_value }))
-        }
-      ]
-    };
-  }
-
-  function lineOption(rows: PortfolioValueSnapshot[]): EChartsOption {
-    const textColor = chartTextColor(resolvedMode);
-    const gridColor = chartGridColor(resolvedMode);
-    const dark = resolvedMode === "dark";
-    // 验证过的分类色槽 1/2，与控制台图表同一套
-    const seriesBlue = dark ? "#2f7ad0" : "#256abf";
-    const seriesOrange = dark ? "#d95926" : "#eb6834";
-    // 市值常年在一个很窄的区间里走，坐标轴贴着实际区间才看得出起伏；刻度落在整万就不带小数
-    const wanLabel = (value: number) => {
-      const wan = value / 10000;
-      return `${Math.abs(wan - Math.round(wan)) < 1e-6 ? wan.toFixed(0) : wan.toFixed(1)}万`;
-    };
-    return {
-      color: [seriesBlue, seriesOrange],
-      tooltip: {
-        trigger: "axis",
-        backgroundColor: tooltipBackgroundColor(resolvedMode),
-        borderColor: gridColor,
-        textStyle: { color: textColor },
-        axisPointer: { type: "line", lineStyle: { color: gridColor, width: 1 } },
-        valueFormatter: (value) => formatMoney(Number(value))
-      },
-      legend: {
-        top: 0,
-        itemWidth: 14,
-        itemHeight: 8,
-        textStyle: { color: textColor }
-      },
-      grid: { top: 38, left: 54, right: 18, bottom: 34 },
-      xAxis: {
-        type: "category",
-        boundaryGap: false,
-        data: rows.map((item) => item.snapshot_date),
-        axisLabel: { color: textColor },
-        axisLine: { lineStyle: { color: gridColor } },
-        axisTick: { show: false }
-      },
-      yAxis: {
-        type: "value",
-        scale: true,
-        axisLabel: { color: textColor, formatter: (value: number) => wanLabel(value) },
-        splitLine: { lineStyle: { color: gridColor } }
-      },
-      series: [
-        {
-          name: "总市值",
-          type: "line",
-          smooth: false,
-          showSymbol: false,
-          lineStyle: { width: 2, cap: "round", join: "round" },
-          data: rows.map((item) => item.total_value)
-        },
-        {
-          name: "持仓市值",
-          type: "line",
-          smooth: false,
-          showSymbol: false,
-          lineStyle: { width: 2, cap: "round", join: "round" },
-          data: rows.map((item) => item.position_market_value)
-        }
-      ]
-    };
-  }
-
   function renderMetrics(summary?: PortfolioOverview["summary"]) {
     return (
       <div className="portfolio-summary metric-grid">
@@ -787,16 +589,12 @@ export function PortfolioPage() {
         />
         {renderMetrics(data?.summary)}
         <div className="portfolio-overview-grid">
-          {data?.pie_items?.length ? (
-            <ChartCard title="标的市值占比" option={pieOption(data.pie_items)} height={320} />
-          ) : (
-            <WorkbenchCard title="标的市值占比"><EmptyAction description="暂无持仓标的数据" /></WorkbenchCard>
-          )}
-          {snapshots.data.length ? (
-            <ChartCard title="组合市值曲线" option={lineOption(snapshots.data)} height={320} />
-          ) : (
-            <WorkbenchCard title="组合市值曲线"><EmptyAction description="暂无市值快照，任务中心每日 17:00 生成后显示" /></WorkbenchCard>
-          )}
+          <AllocationPieCard items={data?.pie_items ?? []} />
+          <PortfolioValueCurveCard
+            rows={snapshots.data}
+            range={snapshotRange}
+            onRangeChange={setSnapshotRange}
+          />
         </div>
       </div>
     );
