@@ -59,16 +59,20 @@ assert.match(performance, /getPortfolioReviewPerformance/);
 assert.match(performance, /刷新收益/);
 assert.match(performance, /沪深300/);
 assert.match(performance, /收益率曲线/);
-assert.match(performance, /盈亏日历/);
+assert.match(performance, /calendarTitleForGranularity/);
 assert.match(performance, /当月/);
 assert.match(performance, /当年/);
 assert.match(performance, /有效记录以来/);
 assert.match(performance, /reviewLineOption/);
+assert.match(performance, /findMaxDrawdownWindow/);
+assert.match(performance, /findHighlightDateSpan/);
+assert.doesNotMatch(performance, /<Segmented/);
 // 曲线 2/3、盈亏日历 1/3 同一行；日历是方格，不再是单行色带
 assert.match(performance, /portfolio-performance-grid/);
-assert.match(performance, /<PnlCalendar /);
+assert.match(performance, /<PnlCalendar/);
 assert.doesNotMatch(performance, /reviewCalendarOption/);
 assert.match(calendar, /WEEKDAYS/);
+assert.match(calendar, /color-mix/);
 assert.match(performance, /portfolio-review-metrics/);
 assert.match(performance, /基准行情可能暂时不可用/);
 // 调仓复盘：指标条 → 三张统计表 → 微操报告；口径说明收进标题 ⓘ，正文不再铺说明文字

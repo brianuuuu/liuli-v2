@@ -1,5 +1,8 @@
 import { Tooltip } from "antd";
+import type { CSSProperties } from "react";
+import { useLiuliTheme } from "../../app/theme";
 import type { PortfolioReviewCalendarItem } from "../../types/api";
+import { formatSignedPct, summarizeCalendar } from "./performanceReviewModel";
 
 type Cell = { key: string; label: string; value: number | null } | null;
 
@@ -35,58 +38,92 @@ function buildCells(granularity: string, items: PortfolioReviewCalendarItem[]): 
   return { columns: 4, cells: items.map((item) => ({ key: item.key, label: item.label, value: item.return_pct ?? null })) };
 }
 
-function signedPercent(value: number) {
-  return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
+function toneClass(value: number | null | undefined) {
+  if (value === null || value === undefined) return undefined;
+  const rounded = Math.round(value * 100) / 100;
+  return rounded > 0 ? "is-up" : rounded < 0 ? "is-down" : undefined;
 }
 
-function toneClass(value: number) {
-  return value > 0 ? "is-up" : value < 0 ? "is-down" : undefined;
-}
-
-/** 红涨绿跌，按本期最大绝对值定深浅；颜色带透明度，浅色、深色主题都落在卡片底色上 */
-function cellStyle(value: number | null, maxAbs: number) {
-  if (value === null || value === 0) return undefined;
+/** 通透低饱和热力色块：直接混入主题 --ll-up / --ll-down，浅深色主题都清爽不发闷 */
+function cellStyle(value: number | null, maxAbs: number, dark: boolean): CSSProperties | undefined {
+  if (value === null) return undefined;
+  const rounded = Math.round(value * 100) / 100;
+  if (rounded === 0) return undefined;
   const strength = Math.min(1, Math.abs(value) / maxAbs);
-  const alpha = 0.14 + strength * 0.62;
+  const bgPct = Math.round(dark ? 10 + strength * 22 : 7 + strength * 16);
+  const borderPct = Math.round(dark ? 24 + strength * 28 : 20 + strength * 24);
+  const toneVar = rounded > 0 ? "var(--ll-up)" : "var(--ll-down)";
   return {
-    background: value > 0 ? `rgba(220, 38, 38, ${alpha})` : `rgba(5, 150, 105, ${alpha})`,
-    color: alpha > 0.5 ? "#fff" : undefined
+    background: `color-mix(in srgb, ${toneVar} ${bgPct}%, transparent)`,
+    borderColor: `color-mix(in srgb, ${toneVar} ${borderPct}%, transparent)`
   };
 }
 
-export function PnlCalendar({ granularity, items }: { granularity: string; items: PortfolioReviewCalendarItem[] }) {
+type PnlCalendarProps = {
+  granularity: string;
+  items: PortfolioReviewCalendarItem[];
+  activeKey?: string | null;
+  onHoverCell?: (key: string | null) => void;
+};
+
+export function PnlCalendar({ granularity, items, activeKey, onHoverCell }: PnlCalendarProps) {
+  const { resolvedMode } = useLiuliTheme();
+  const dark = resolvedMode === "dark";
   const { columns, header, cells } = buildCells(granularity, items);
-  const filled = items.map((item) => item.return_pct).filter((value): value is number => value !== null && value !== undefined);
+  const filled = items
+    .map((item) => item.return_pct)
+    .filter((value): value is number => value !== null && value !== undefined && Number.isFinite(value));
   const maxAbs = Math.max(0.01, ...filled.map((value) => Math.abs(value)));
   const unit = granularity === "day" ? "天" : granularity === "year" ? "年" : "月";
-  const up = filled.filter((value) => value > 0).length;
-  const down = filled.filter((value) => value < 0).length;
+  const stats = summarizeCalendar(items);
+
   return (
-    <div className="pnl-calendar">
+    <div className="pnl-calendar" aria-label="盈亏日历">
       {header ? (
         <div className="pnl-calendar-header" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
           {header.map((item) => <span key={item}>{item}</span>)}
         </div>
       ) : null}
       <div className={`pnl-calendar-grid pnl-calendar-grid--${granularity}`} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-        {cells.map((cell, index) =>
-          cell ? (
-            <Tooltip key={cell.key} title={cell.value === null ? `${cell.key} 无记录` : `${cell.key} 盈亏率 ${signedPercent(cell.value)}`}>
-              <div className={cell.value === null ? "pnl-calendar-cell is-empty" : "pnl-calendar-cell"} style={cellStyle(cell.value, maxAbs)}>
+        {cells.map((cell, index) => {
+          if (!cell) return <div key={`blank-${index}`} className="pnl-calendar-cell is-blank" />;
+          const hasData = cell.value !== null;
+          const isActive = hasData && activeKey === cell.key;
+          const valueTone = toneClass(cell.value);
+          const className = [
+            "pnl-calendar-cell",
+            hasData ? "is-filled" : "is-empty",
+            isActive ? "is-active" : ""
+          ].filter(Boolean).join(" ");
+          return (
+            <Tooltip
+              key={cell.key}
+              title={hasData ? `${cell.key} 盈亏率 ${formatSignedPct(cell.value)}` : `${cell.key} 无记录`}
+            >
+              <div
+                className={className}
+                style={cellStyle(cell.value, maxAbs, dark)}
+                onMouseEnter={hasData && onHoverCell ? () => onHoverCell(cell.key) : undefined}
+                onMouseLeave={hasData && onHoverCell ? () => onHoverCell(null) : undefined}
+              >
                 <span className="pnl-calendar-cell-label">{cell.label}</span>
-                {cell.value === null ? null : <span className="pnl-calendar-cell-value">{signedPercent(cell.value)}</span>}
+                {hasData ? (
+                  <span className={`pnl-calendar-cell-value${valueTone ? ` ${valueTone}` : ""}`}>
+                    {formatSignedPct(cell.value)}
+                  </span>
+                ) : null}
               </div>
             </Tooltip>
-          ) : (
-            <div key={`blank-${index}`} className="pnl-calendar-cell is-blank" />
-          )
-        )}
+          );
+        })}
       </div>
-      <div className="pnl-calendar-footer">
-        <span>盈利 <b className="is-up">{up}</b> {unit}</span>
-        <span>亏损 <b className="is-down">{down}</b> {unit}</span>
-        {filled.length ? <span>最好 <b className={toneClass(Math.max(...filled))}>{signedPercent(Math.max(...filled))}</b></span> : null}
-        {filled.length ? <span>最差 <b className={toneClass(Math.min(...filled))}>{signedPercent(Math.min(...filled))}</b></span> : null}
+      <div className="pnl-calendar-footer tabular-num">
+        <span>盈利 <b className="is-up">{stats.up}</b> {unit}</span>
+        <span>亏损 <b className="is-down">{stats.down}</b> {unit}</span>
+        {stats.flat > 0 ? <span>持平 <b>{stats.flat}</b> {unit}</span> : null}
+        {stats.winRatePct !== null ? <span>胜率 <b>{stats.winRatePct.toFixed(1)}%</b></span> : null}
+        {stats.best !== null ? <span>最好 <b className={toneClass(stats.best)}>{formatSignedPct(stats.best)}</b></span> : null}
+        {stats.worst !== null ? <span>最差 <b className={toneClass(stats.worst)}>{formatSignedPct(stats.worst)}</b></span> : null}
       </div>
     </div>
   );

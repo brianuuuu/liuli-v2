@@ -1175,7 +1175,8 @@ def _review_calendar(curve_points: list[dict], period: str) -> dict:
         bucket = buckets[key]
         start = bucket["start"]
         end = bucket["end"]
-        return_pct = 0.0 if start is None else float(end["portfolio_return_pct"] or 0) - float(start["portfolio_return_pct"] or 0)
+        base_pct = 0.0 if start is None else float(start["portfolio_return_pct"] or 0)
+        return_pct = round(float(end["portfolio_return_pct"] or 0) - base_pct, 4)
         items.append({"key": key, "label": key, "return_pct": return_pct, "value": return_pct})
     return {"granularity": granularity, "items": items}
 

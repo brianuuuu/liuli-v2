@@ -1062,23 +1062,39 @@ body {
   flex-direction: column;
   justify-content: space-between;
   padding: 4px 6px;
-  border-radius: 4px;
+  border: 1px solid var(--ll-border-soft);
+  border-radius: 5px;
   background: var(--ll-panel-subtle);
   color: var(--ll-text);
   font-variant-numeric: tabular-nums;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.pnl-calendar-cell.is-filled {
+  cursor: pointer;
+}
+
+.pnl-calendar-cell.is-active {
+  border-color: var(--ll-accent) !important;
 }
 
 .pnl-calendar-cell.is-blank {
+  border-color: transparent;
   background: transparent;
 }
 
 .pnl-calendar-cell.is-empty {
   color: var(--ll-muted);
-  opacity: 0.6;
+  opacity: 0.65;
 }
 
 .pnl-calendar-cell-label {
   font-size: 11px;
+  color: var(--ll-muted);
+}
+
+.pnl-calendar-cell.is-filled .pnl-calendar-cell-label {
+  color: inherit;
   opacity: 0.85;
 }
 
@@ -1089,6 +1105,64 @@ body {
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pnl-calendar-cell-value.is-up {
+  color: var(--ll-up);
+}
+
+.pnl-calendar-cell-value.is-down {
+  color: var(--ll-down);
+}
+
+.performance-date-range {
+  font-size: var(--ll-fs-caption);
+  color: var(--ll-muted);
+  white-space: nowrap;
+}
+
+.portfolio-scope-divider {
+  margin: 0 2px;
+  height: 16px;
+  border-inline-start-color: var(--ll-border);
+}
+
+.metric-panel-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.metric-panel-hint {
+  font-size: var(--ll-fs-micro);
+  color: var(--ll-muted);
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
+.metric-panel-unit {
+  margin-left: 4px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ll-muted);
+}
+
+.metric-panel.is-interactive {
+  cursor: help;
+  transition: border-color 0.14s ease;
+}
+
+.metric-panel.is-highlighted {
+  border-color: var(--ll-down);
+}
+
+.pnl-calendar-grid--day .pnl-calendar-cell {
+  padding: 3px 4px;
+}
+
+.pnl-calendar-grid--day .pnl-calendar-cell-value {
+  font-size: 11px;
 }
 
 /* 月、年格子大，数字放大 */
