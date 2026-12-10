@@ -1227,14 +1227,6 @@ body {
   display: none;
 }
 
-/* 微操报告表头最右端：列名居左，"显示更多"开关居右 */
-.report-note-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .report-note-toggle {
   display: inline-flex;
   align-items: center;
@@ -1242,6 +1234,117 @@ body {
   color: var(--ll-muted);
   font-size: 12px;
   font-weight: 400;
+}
+
+.advice-report-panel {
+  margin-bottom: 0;
+}
+
+.advice-report-panel .advice-report-table .ant-table-row {
+  cursor: pointer;
+}
+
+.advice-report-panel .advice-item-table .ant-table-row {
+  cursor: default;
+}
+
+.advice-report-panel .advice-report-table > .ant-spin-nested-loading > .ant-spin-container > .ant-table > .ant-table-container > .ant-table-content > table > tbody > tr:last-child > td {
+  border-bottom: 0;
+}
+
+.advice-count-active {
+  color: var(--ll-text);
+  font-weight: 600;
+}
+
+.advice-count-warn {
+  color: var(--ll-warn);
+  font-weight: 600;
+}
+
+.advice-count-muted {
+  color: var(--ll-muted);
+}
+
+.advice-count-zero {
+  color: var(--ll-muted);
+  opacity: 0.52;
+}
+
+.advice-digest {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.advice-digest-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--ll-radius-sm);
+  font-size: var(--ll-fs-caption);
+  line-height: 1.45;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.advice-digest-chip.is-add {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: var(--ll-text);
+}
+
+.advice-digest-chip.is-reduce {
+  background: var(--ll-panel);
+  border-color: var(--ll-border);
+  color: var(--ll-muted);
+}
+
+[data-theme="dark"] .advice-digest-chip.is-add {
+  background: rgba(230, 237, 243, 0.06);
+  border-color: #303846;
+  color: var(--ll-text);
+}
+
+[data-theme="dark"] .advice-digest-chip.is-reduce {
+  background: transparent;
+  border-color: #2a313d;
+  color: var(--ll-muted);
+}
+
+.advice-digest-more {
+  font-size: var(--ll-fs-caption);
+  color: var(--ll-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.advice-digest-alert {
+  font-size: var(--ll-fs-caption);
+  color: var(--ll-muted);
+}
+
+.advice-expanded-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.advice-expanded-note {
+  padding: 8px 14px;
+  font-size: var(--ll-fs-caption);
+  line-height: 1.55;
+  color: var(--ll-muted);
+  border-bottom: 1px solid var(--ll-border-soft);
+  background: var(--ll-panel-subtle);
+}
+
+.advice-expanded-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  font-size: var(--ll-fs-caption);
+  color: var(--ll-muted);
 }
 
 /* 微操报告展开区：与面板同底色，左侧细色条表示从属，不再铺大块灰底 */
@@ -1485,6 +1588,12 @@ body {
 .review-dir-pill.is-reduce {
   background: var(--ll-panel);
   border-color: var(--ll-border);
+  color: var(--ll-muted);
+}
+
+.review-dir-pill.is-neutral {
+  background: transparent;
+  border-color: var(--ll-border-soft);
   color: var(--ll-muted);
 }
 

@@ -109,3 +109,71 @@ export function riskExcess(item: AdjustAdviceItem): number | null {
   if (item.return_20d == null || item.benchmark_return_20d == null || !Number.isFinite(item.return_20d) || !Number.isFinite(item.benchmark_return_20d)) return null;
   return item.return_20d - item.benchmark_return_20d;
 }
+
+export type ReportQuickFilter = "all" | "opportunity" | "alert";
+
+export const ADVICE_REPORT_PAGE_SIZE = 20;
+
+export type ReportDigest = {
+  adjustments: { action: "add" | "reduce"; name: string }[];
+  alertNames: string[];
+  alertTotal: number;
+};
+
+export function reportSignalCounts(report: AdjustAdviceReport) {
+  let adjustCount = 0;
+  let alertCount = 0;
+  for (const item of report.items) {
+    if (directional(item)) adjustCount += 1;
+    if (alerting(item)) alertCount += 1;
+  }
+  return { adjustCount, alertCount, totalItems: report.items.length };
+}
+
+export function matchesReportFilter(report: AdjustAdviceReport, filter: ReportQuickFilter): boolean {
+  if (filter === "all") return true;
+  if (filter === "opportunity") return report.has_opportunity === true;
+  return reportSignalCounts(report).alertCount > 0;
+}
+
+/** 提炼每期报告的核心决策要点：先列调仓动作，再按严重级别优先汇总风险警示标的 */
+export function buildReportDigest(report: AdjustAdviceReport): ReportDigest {
+  const adjustments = report.items
+    .filter(directional)
+    .map((item) => ({
+      action: (item.action === "add" ? "add" : "reduce") as "add" | "reduce",
+      name: item.stock_name || item.stock_code
+    }));
+  const alerts = report.items
+    .filter(alerting)
+    .sort((a, b) => (a.risk_level === "severe" ? 0 : 1) - (b.risk_level === "severe" ? 0 : 1));
+  const alertNames: string[] = [];
+  for (const item of alerts) {
+    const label = item.stock_name || item.stock_code;
+    if (label && !alertNames.includes(label)) alertNames.push(label);
+  }
+  return { adjustments, alertNames, alertTotal: alerts.length };
+}
+
+export function summarizeAdviceReports(reports: AdjustAdviceReport[]) {
+  let opportunityCount = 0;
+  let adjustCount = 0;
+  let alertCount = 0;
+  for (const report of reports) {
+    if (report.has_opportunity === true) opportunityCount += 1;
+    const counts = reportSignalCounts(report);
+    adjustCount += counts.adjustCount;
+    alertCount += counts.alertCount;
+  }
+  return { reportCount: reports.length, opportunityCount, adjustCount, alertCount };
+}
+
+/** 仅当报告混有不同组合口径时展示"组合口径"列，单一口径不重复占列 */
+export function hasMultipleReportScopes(reports: AdjustAdviceReport[]): boolean {
+  const scopes = new Set<string>();
+  for (const report of reports) {
+    scopes.add(report.portfolio_id == null ? "all" : String(report.portfolio_id));
+    if (scopes.size > 1) return true;
+  }
+  return false;
+}

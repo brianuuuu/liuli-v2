@@ -1,9 +1,19 @@
-import { Space, Switch, Table, Tag, Tooltip, Typography } from "antd";
+import { Button, Pagination, Space, Switch, Table, Tag, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { CountLabel } from "../../components/common/CountLabel";
 import { DataPanel } from "../../components/common/DataPanel";
 import { HintTitle } from "./HintTitle";
 import { SampleCount } from "./SampleCount";
+import {
+  ADVICE_REPORT_PAGE_SIZE,
+  buildReportDigest,
+  hasMultipleReportScopes,
+  matchesReportFilter,
+  reportSignalCounts,
+  summarizeAdviceReports,
+  type ReportQuickFilter
+} from "./adviceReviewPresentation";
 import { adviceExecutionLabels } from "./positionChangeLabels";
 import type { AdjustAdviceItem, AdjustAdviceReport, AdjustAdviceReviews, AdjustAdviceWinRateRow } from "../../types/api";
 
@@ -36,17 +46,17 @@ const directionLabels: Record<string, { label: string; color?: string }> = {
   hold: { label: "维持" }
 };
 
-const actionLabels: Record<string, { label: string; color?: string }> = {
-  add: { label: "增持", color: "red" },
-  reduce: { label: "减持", color: "green" },
-  hold: { label: "维持" },
-  wait: { label: "等待" }
+const actionMeta: Record<string, { label: string; className: string }> = {
+  add: { label: "↑ 增持", className: "review-dir-pill is-add" },
+  reduce: { label: "↓ 减持", className: "review-dir-pill is-reduce" },
+  hold: { label: "维持", className: "review-dir-pill is-neutral" },
+  wait: { label: "等待", className: "review-dir-pill is-neutral" }
 };
 
-const verdictLabels: Record<string, { label: string; color?: string }> = {
-  correct: { label: "对", color: "success" },
-  wrong: { label: "错", color: "error" },
-  neutral: { label: "平" }
+const verdictMeta: Record<string, { label: string; className: string }> = {
+  correct: { label: "✓ 对", className: "review-verdict-pill is-correct" },
+  wrong: { label: "× 错", className: "review-verdict-pill is-wrong" },
+  neutral: { label: "· 平", className: "review-verdict-pill is-neutral" }
 };
 
 const riskLabels: Record<string, { label: string; color?: string }> = {
@@ -64,8 +74,20 @@ function ratio(numerator: number, denominator: number) {
 
 function formatReturn(value?: number | null) {
   if (value === null || value === undefined) return <Typography.Text type="secondary">-</Typography.Text>;
-  const color = value > 0 ? "var(--ll-up)" : value < 0 ? "var(--ll-down)" : undefined;
-  return <span style={{ color }}>{`${(value * 100).toFixed(2)}%`}</span>;
+  const roundedPct = Math.round(value * 10000) / 100;
+  if (roundedPct === 0) return <span className="tabular-num">0.00%</span>;
+  const color = roundedPct > 0 ? "var(--ll-up)" : "var(--ll-down)";
+  const sign = roundedPct > 0 ? "+" : "−";
+  return <span className="tabular-num" style={{ color }}>{`${sign}${Math.abs(roundedPct).toFixed(2)}%`}</span>;
+}
+
+function formatPrice(value: number) {
+  return value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function renderVerdictPill(value?: string | null) {
+  const meta = value ? verdictMeta[value] : undefined;
+  return meta ? <span className={meta.className}>{meta.label}</span> : <Typography.Text type="secondary">-</Typography.Text>;
 }
 
 function labelTag(map: Record<string, { label: string; color?: string }>, value?: string | null) {
@@ -149,7 +171,7 @@ export function MarketReviewTable({ data }: { data: AdjustAdviceReviews }) {
           { title: "沪深300 5日", dataIndex: "index_return_5d", width: 96, align: "right", render: formatReturn },
           { title: "20日", dataIndex: "index_return_20d", width: 80, align: "right", render: formatReturn },
           { title: "60日", dataIndex: "index_return_60d", width: 80, align: "right", render: formatReturn },
-          { title: "对错", dataIndex: "verdict", width: 64, align: "center", render: (value) => labelTag(verdictLabels, value) }
+          { title: "对错", dataIndex: "verdict", width: 70, align: "center", render: renderVerdictPill }
         ]}
       />
       {stats.length ? (
@@ -180,7 +202,7 @@ const itemColumns: ColumnsType<AdjustAdviceItem> = [
   {
     title: "标的",
     key: "stock",
-    width: 150,
+    width: 146,
     render: (_, row) => (
       <span className="advice-stock">
         {row.stock_name}
@@ -188,20 +210,46 @@ const itemColumns: ColumnsType<AdjustAdviceItem> = [
       </span>
     )
   },
-  { title: "方向", dataIndex: "action", width: 64, align: "center", render: (value: string) => labelTag(actionLabels, value) },
-  { title: "推荐", dataIndex: "rating", width: 90, align: "center", render: (value?: number | null) => (value ? <span className="advice-rating">{"★".repeat(value) + "☆".repeat(5 - value)}</span> : "-") },
-  { title: "数量", dataIndex: "quantity", width: 72, align: "right", render: (value?: number | null) => (value ?? "-") },
+  {
+    title: "方向",
+    dataIndex: "action",
+    width: 78,
+    align: "center",
+    render: (value: string) => {
+      const meta = actionMeta[value];
+      return meta ? <span className={meta.className}>{meta.label}</span> : <Typography.Text type="secondary">-</Typography.Text>;
+    }
+  },
+  {
+    title: "推荐",
+    dataIndex: "rating",
+    width: 84,
+    align: "center",
+    render: (value?: number | null) => (value ? <span className="advice-rating">{"★".repeat(value) + "☆".repeat(5 - value)}</span> : "-")
+  },
+  {
+    title: "数量",
+    dataIndex: "quantity",
+    width: 70,
+    align: "right",
+    render: (value?: number | null) => (value != null ? <span className="tabular-num">{value.toLocaleString("zh-CN")}</span> : <Typography.Text type="secondary">-</Typography.Text>)
+  },
   {
     title: "价格区间",
     key: "price",
     width: 120,
     align: "right",
-    render: (_, row) => (row.price_low !== null && row.price_low !== undefined ? `${row.price_low} — ${row.price_high}` : "-")
+    render: (_, row) =>
+      row.price_low !== null && row.price_low !== undefined && row.price_high !== null && row.price_high !== undefined ? (
+        <span className="tabular-num">{`${formatPrice(row.price_low)} — ${formatPrice(row.price_high)}`}</span>
+      ) : (
+        <Typography.Text type="secondary">-</Typography.Text>
+      )
   },
   {
     title: "触及",
     dataIndex: "trigger_status",
-    width: 64,
+    width: 62,
     align: "center",
     onCell: evalLead,
     render: (value: string | null | undefined, row) =>
@@ -211,22 +259,22 @@ const itemColumns: ColumnsType<AdjustAdviceItem> = [
         (value && triggerLabels[value]) || "-"
       )
   },
-  { title: "明确采纳", dataIndex: "execution_status", width: 86, align: "center", onCell: evalRest, render: (value?: string | null) => (value && adviceExecutionLabels[value]) || "-" },
-  { title: "5日", dataIndex: "return_5d", width: 76, align: "right", onCell: evalRest, render: formatReturn },
-  { title: "20日", dataIndex: "return_20d", width: 76, align: "right", onCell: evalRest, render: formatReturn },
-  { title: "60日", dataIndex: "return_60d", width: 76, align: "right", onCell: evalRest, render: formatReturn },
+  { title: "明确采纳", dataIndex: "execution_status", width: 82, align: "center", onCell: evalRest, render: (value?: string | null) => (value && adviceExecutionLabels[value]) || "-" },
+  { title: "5日", dataIndex: "return_5d", width: 74, align: "right", onCell: evalRest, render: formatReturn },
+  { title: "20日", dataIndex: "return_20d", width: 74, align: "right", onCell: evalRest, render: formatReturn },
+  { title: "60日", dataIndex: "return_60d", width: 74, align: "right", onCell: evalRest, render: formatReturn },
   {
     title: <HintTitle title="对错" hint={signalStatsHint} />,
     dataIndex: "verdict",
-    width: 72,
+    width: 70,
     align: "center",
     onCell: evalRest,
-    render: (value?: string | null) => labelTag(verdictLabels, value)
+    render: renderVerdictPill
   },
   {
     title: "风险",
     key: "risk",
-    width: 100,
+    width: 96,
     align: "center",
     render: (_, row) =>
       riskLabels[row.risk_level] ? (
@@ -253,75 +301,252 @@ const itemColumns: ColumnsType<AdjustAdviceItem> = [
   }
 ];
 
-// "显示更多"开关放在本表表头最右端（连续性说明列），控制展开明细是否列出维持、等待
-const buildReportColumns = (showQuiet: boolean, onShowQuietChange: (value: boolean) => void): ColumnsType<AdjustAdviceReport> => [
-  { title: "适用交易日", dataIndex: "target_trade_date", width: 116 },
-  { title: "研究员", key: "researcher", width: 150, render: (_, row) => row.researcher_name || row.researcher_code || "未标注" },
-  { title: "组合口径", key: "scope", width: 112, render: (_, row) => row.portfolio_id == null ? "全部组合合计" : row.portfolio_name || "组合已删除" },
-  { title: "日K截止", dataIndex: "data_as_of_date", width: 116 },
-  {
-    title: "微操机会",
-    dataIndex: "has_opportunity",
-    width: 88,
-    align: "center",
-    // 三种状态同宽，列内上下对齐；只有"有"带底色
-    render: (value?: boolean | null) =>
-      value === true ? <span className="opportunity-badge is-yes">有</span>
-        : value === false ? <span className="opportunity-badge is-no">无</span>
-          : <span className="opportunity-badge is-no">待定</span>
-  },
-  { title: "调整", key: "advice", width: 64, align: "right", render: (_, row) => row.items.filter((item) => item.action === "add" || item.action === "reduce").length },
-  { title: "警示", key: "alert", width: 64, align: "right", render: (_, row) => row.items.filter((item) => item.risk_level === "warning" || item.risk_level === "severe").length },
-  { title: "持仓数", key: "count", width: 72, align: "right", render: (_, row) => row.items.length },
-  {
-    title: (
-      <span className="report-note-head">
-        <span>连续性说明</span>
-        <Tooltip title="展开明细时也列出维持、等待的持仓">
-          <span className="report-note-toggle">
-            显示更多
-            <Switch size="small" checked={showQuiet} onChange={onShowQuietChange} />
-          </span>
-        </Tooltip>
-      </span>
-    ),
-    dataIndex: "continuity_note",
-    ellipsis: { showTitle: false },
-    // 次要信息用次要文字色，别比方向、数量更抢眼
-    render: (value?: string | null) => <Typography.Text type="secondary">{value || "-"}</Typography.Text>
+function renderReportDigest(report: AdjustAdviceReport) {
+  const digest = buildReportDigest(report);
+  const shownAdjustments = digest.adjustments.slice(0, 3);
+  const hiddenAdjustments = digest.adjustments.length - shownAdjustments.length;
+  const hasAny = digest.adjustments.length > 0 || digest.alertTotal > 0;
+  if (!hasAny) {
+    return <span className="advice-count-zero">无操作建议</span>;
   }
-];
+  const alertPreview = digest.alertNames.slice(0, 2).join("、");
+  const alertSuffix = digest.alertNames.length > 2 ? ` 等${digest.alertNames.length}只` : "";
+  return (
+    <span className="advice-digest">
+      {shownAdjustments.map((item, idx) => (
+        <span key={`${item.action}-${item.name}-${idx}`} className={`advice-digest-chip ${item.action === "add" ? "is-add" : "is-reduce"}`}>
+          {item.action === "add" ? "↑" : "↓"} {item.name}
+        </span>
+      ))}
+      {hiddenAdjustments > 0 ? <span className="advice-digest-more">+{hiddenAdjustments}</span> : null}
+      {digest.alertTotal > 0 ? (
+        <span className="advice-digest-alert">
+          警示 {alertPreview}
+          {alertSuffix}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
-/** 微操报告：逐期明细，展开看每只持仓的建议与事后评估。放在数据面板里，表格样式与调仓来源表一致 */
+function buildReportColumns(showScope: boolean): ColumnsType<AdjustAdviceReport> {
+  const cols: ColumnsType<AdjustAdviceReport> = [
+    {
+      title: "适用交易日",
+      dataIndex: "target_trade_date",
+      width: 108,
+      render: (value: string, row) => (
+        <Tooltip title={row.data_as_of_date ? `日K截止 ${row.data_as_of_date}` : undefined}>
+          <span className="position-change-date">{value}</span>
+        </Tooltip>
+      )
+    },
+    {
+      title: "研究员",
+      key: "researcher",
+      width: 140,
+      render: (_, row) => row.researcher_name || row.researcher_code || "未标注"
+    }
+  ];
+  if (showScope) {
+    cols.push({
+      title: "组合口径",
+      key: "scope",
+      width: 112,
+      render: (_, row) => (row.portfolio_id == null ? "全部组合合计" : row.portfolio_name || "组合已删除")
+    });
+  }
+  cols.push(
+    {
+      title: "微操机会",
+      dataIndex: "has_opportunity",
+      width: 82,
+      align: "center",
+      // 三种状态同宽，列内上下对齐；只有"有"带底色
+      render: (value?: boolean | null) =>
+        value === true ? <span className="opportunity-badge is-yes">有</span>
+          : value === false ? <span className="opportunity-badge is-no">无</span>
+            : <span className="opportunity-badge is-no">待定</span>
+    },
+    {
+      title: "调整",
+      key: "advice",
+      width: 60,
+      align: "right",
+      render: (_, row) => {
+        const count = reportSignalCounts(row).adjustCount;
+        return <span className={count > 0 ? "advice-count-active tabular-num" : "advice-count-zero tabular-num"}>{count}</span>;
+      }
+    },
+    {
+      title: "警示",
+      key: "alert",
+      width: 60,
+      align: "right",
+      render: (_, row) => {
+        const count = reportSignalCounts(row).alertCount;
+        return <span className={count > 0 ? "advice-count-warn tabular-num" : "advice-count-zero tabular-num"}>{count}</span>;
+      }
+    },
+    {
+      title: "持仓",
+      key: "count",
+      width: 60,
+      align: "right",
+      render: (_, row) => <span className="advice-count-muted tabular-num">{row.items.length}</span>
+    },
+    {
+      title: "本期要点",
+      key: "digest",
+      render: (_, row) => renderReportDigest(row)
+    }
+  );
+  return cols;
+}
+
+/** 微操报告：逐期明细，整行可展开查看持仓建议与完整连续性说明；采用与调仓来源表一致的单行一体化底栏 */
 export function AdviceReportList({ data, loading }: { data: AdjustAdviceReviews; loading: boolean }) {
   const [showQuiet, setShowQuiet] = useState(false);
-  const reportColumns = useMemo(() => buildReportColumns(showQuiet, setShowQuiet), [showQuiet]);
+  const [quickFilter, setQuickFilter] = useState<ReportQuickFilter>("all");
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setPage(1);
+  }, [quickFilter]);
+
+  const allReports = data.reports;
+  const showScope = useMemo(() => hasMultipleReportScopes(allReports), [allReports]);
+  const reportColumns = useMemo(() => buildReportColumns(showScope), [showScope]);
+
+  const filterCounts = useMemo(
+    () => ({
+      all: allReports.length,
+      opportunity: allReports.filter((row) => matchesReportFilter(row, "opportunity")).length,
+      alert: allReports.filter((row) => matchesReportFilter(row, "alert")).length
+    }),
+    [allReports]
+  );
+
+  const filteredReports = useMemo(
+    () => (quickFilter === "all" ? allReports : allReports.filter((row) => matchesReportFilter(row, quickFilter))),
+    [allReports, quickFilter]
+  );
+
+  const summary = useMemo(() => summarizeAdviceReports(filteredReports), [filteredReports]);
+  const totalCount = filteredReports.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / ADVICE_REPORT_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * ADVICE_REPORT_PAGE_SIZE;
+  const pageRows = filteredReports.slice(startIdx, startIdx + ADVICE_REPORT_PAGE_SIZE);
+
+  const filterOptions: { key: ReportQuickFilter; label: string; count: number }[] = [
+    { key: "all", label: "全部报告", count: filterCounts.all },
+    { key: "opportunity", label: "有机会", count: filterCounts.opportunity },
+    { key: "alert", label: "有警示", count: filterCounts.alert }
+  ];
+
   return (
     <DataPanel>
-      <Table
-        rowKey="id"
-        size="small"
-        className="advice-report-table"
-        loading={loading}
-        columns={reportColumns}
-        dataSource={data.reports}
-        pagination={{ defaultPageSize: 10, showSizeChanger: false }}
-        locale={{ emptyText: "暂无微操报告" }}
-        expandable={{
-          expandedRowRender: (report) => (
-            <Table
-              rowKey="id"
-              size="small"
-              className="advice-item-table"
-              columns={itemColumns}
-              dataSource={showQuiet ? report.items : report.items.filter(hasSignal)}
-              pagination={false}
-              scroll={{ x: 1300 }}
-              locale={{ emptyText: "本期没有调仓建议和风险警示" }}
-            />
-          )
-        }}
-      />
+      <section className="tabbed-table-panel advice-report-panel">
+        <div className="data-panel-toolbar tabbed-table-toolbar">
+          <Space size={4} className="toolbar-status-buttons">
+            {filterOptions.map((item) => (
+              <Button
+                key={item.key}
+                size="small"
+                className={quickFilter === item.key ? "toolbar-filter-button active" : "toolbar-filter-button"}
+                onClick={() => setQuickFilter(item.key)}
+              >
+                <CountLabel label={item.label} count={item.count} />
+              </Button>
+            ))}
+          </Space>
+          <Space size={8} className="tabbed-table-actions">
+            <Tooltip title="展开明细时也列出维持、等待的持仓">
+              <span className="report-note-toggle">
+                显示更多
+                <Switch size="small" checked={showQuiet} onChange={setShowQuiet} />
+              </span>
+            </Tooltip>
+          </Space>
+        </div>
+        <Table
+          rowKey="id"
+          size="small"
+          className="advice-report-table"
+          loading={loading}
+          columns={reportColumns}
+          dataSource={pageRows}
+          pagination={false}
+          locale={{ emptyText: quickFilter !== "all" && allReports.length > 0 ? "当前筛选下暂无微操报告" : "暂无微操报告" }}
+          expandable={{
+            expandRowByClick: true,
+            expandedRowRender: (report) => {
+              const visibleItems = showQuiet ? report.items : report.items.filter(hasSignal);
+              return (
+                <div className="advice-expanded-body">
+                  {report.continuity_note?.trim() ? (
+                    <div className="advice-expanded-note">{report.continuity_note}</div>
+                  ) : null}
+                  {visibleItems.length > 0 ? (
+                    <Table
+                      rowKey="id"
+                      size="small"
+                      className="advice-item-table"
+                      columns={itemColumns}
+                      dataSource={visibleItems}
+                      pagination={false}
+                      scroll={{ x: 1160 }}
+                    />
+                  ) : (
+                    <div className="advice-expanded-empty">
+                      <span>本期没有调仓建议和风险警示</span>
+                      {!showQuiet && report.items.length > 0 ? (
+                        <Button type="link" size="small" onClick={() => setShowQuiet(true)}>
+                          显示全部 {report.items.length} 只持仓
+                        </Button>
+                      ) : null}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+          }}
+        />
+        {totalCount > 0 ? (
+          <div className="position-change-footer">
+            <div className="position-change-footer-summary tabular-num">
+              <span>
+                共 <b>{summary.reportCount}</b> 份报告
+              </span>
+              <span>
+                微操机会 <b>{summary.opportunityCount}</b> 份
+              </span>
+              <span>
+                调整 <b>{summary.adjustCount}</b> 条
+              </span>
+              <span>
+                警示 <b>{summary.alertCount}</b> 条
+              </span>
+            </div>
+            {totalPages > 1 ? (
+              <div className="position-change-footer-pager tabular-num">
+                <span className="position-change-footer-range">
+                  第 {startIdx + 1}–{Math.min(startIdx + ADVICE_REPORT_PAGE_SIZE, totalCount)} 份，共 {totalCount} 份
+                </span>
+                <Pagination
+                  size="small"
+                  current={safePage}
+                  pageSize={ADVICE_REPORT_PAGE_SIZE}
+                  total={totalCount}
+                  showSizeChanger={false}
+                  onChange={setPage}
+                />
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
     </DataPanel>
   );
 }

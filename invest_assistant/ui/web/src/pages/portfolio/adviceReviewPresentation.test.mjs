@@ -6,7 +6,16 @@ import ts from "typescript";
 const output = ts.transpileModule(readFileSync(new URL("./adviceReviewPresentation.ts", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 }
 }).outputText;
-const { buildAdviceReviewGroups, directionEffect, riskExcess } = await import(`data:text/javascript;base64,${Buffer.from(output).toString("base64")}`);
+const {
+  ADVICE_REPORT_PAGE_SIZE,
+  buildAdviceReviewGroups,
+  buildReportDigest,
+  directionEffect,
+  hasMultipleReportScopes,
+  matchesReportFilter,
+  riskExcess,
+  summarizeAdviceReports
+} = await import(`data:text/javascript;base64,${Buffer.from(output).toString("base64")}`);
 
 const item = (id, overrides = {}) => ({
   id, stock_id: 1, stock_code: "002352", stock_name: "顺丰控股", action: "reduce",
@@ -102,4 +111,35 @@ test("方向效果与超额收益正确处理减持、零和缺失值", () => {
   assert.equal(directionEffect(item(1, { return_20d: null })), null);
   assert.equal(riskExcess(item(1, { return_20d: -0.02, benchmark_return_20d: 0.02 })), -0.04);
   assert.equal(riskExcess(item(1)), null);
+});
+
+test("微操报告要点提炼：调仓动作和严重优先的警示标的，且单口径自动隐藏组合列", () => {
+  assert.equal(ADVICE_REPORT_PAGE_SIZE, 20);
+  const r1 = report(1, [
+    item(1, { stock_name: "安克创新", action: "add", risk_level: "none" }),
+    item(2, { stock_name: "航天南湖", action: "hold", risk_level: "warning" }),
+    item(3, { stock_name: "百普赛斯", action: "hold", risk_level: "severe" })
+  ], { has_opportunity: true, portfolio_id: null });
+  const r2 = report(2, [
+    item(4, { stock_name: "招商银行", action: "hold", risk_level: "none" })
+  ], { has_opportunity: false, portfolio_id: null });
+
+  const digest = buildReportDigest(r1);
+  assert.deepEqual(digest.adjustments, [{ action: "add", name: "安克创新" }]);
+  assert.deepEqual(digest.alertNames, ["百普赛斯", "航天南湖"]);
+  assert.equal(digest.alertTotal, 2);
+
+  assert.equal(matchesReportFilter(r1, "opportunity"), true);
+  assert.equal(matchesReportFilter(r1, "alert"), true);
+  assert.equal(matchesReportFilter(r2, "opportunity"), false);
+  assert.equal(matchesReportFilter(r2, "alert"), false);
+
+  assert.deepEqual(summarizeAdviceReports([r1, r2]), {
+    reportCount: 2,
+    opportunityCount: 1,
+    adjustCount: 1,
+    alertCount: 2
+  });
+  assert.equal(hasMultipleReportScopes([r1, r2]), false);
+  assert.equal(hasMultipleReportScopes([r1, report(3, [], { portfolio_id: 2 })]), true);
 });
