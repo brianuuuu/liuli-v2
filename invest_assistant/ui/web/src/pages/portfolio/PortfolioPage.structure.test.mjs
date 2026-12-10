@@ -76,7 +76,7 @@ assert.match(page, /<TradeReview/);
 assert.match(tradeReview, /getAdjustAdviceReviews/);
 assert.match(tradeReview, /getPositionChangeReview/);
 assert.match(tradeReview, /review-kpi-strip/);
-// 三张统计表合成一张卡、分段切换；调仓来源逐笔展示标的、股数、金额、20 日影响，每页 10 条
+// 三张统计表合成一张卡、分段切换；调仓来源逐笔展示标的、股数、金额、20 日影响，默认每页 20 条、单行底栏整合汇总与分页
 assert.match(tradeReview, /className="tabbed-table-panel"/);
 assert.match(tradeReview, /tabbed-table-toolbar/);
 assert.match(tradeReview, /toolbar-filter-button active/);
@@ -86,7 +86,8 @@ assert.match(tradeReview, /label: "AI建议"/);
 assert.match(tradeReview, /label: "AI警示"/);
 assert.doesNotMatch(tradeReview, /trade-review-grid/);
 assert.match(positionChange, /flatMap\(\(row\) => row\.changes\)/);
-assert.match(positionChange, /defaultPageSize: 10/);
+assert.match(positionChange, /POSITION_CHANGE_PAGE_SIZE = 20/);
+assert.match(positionChange, /position-change-footer/);
 assert.match(positionChange, /impact_20d/);
 assert.match(positionChange, /quantity_delta/);
 assert.doesNotMatch(positionChange, /expandedRowRender/);

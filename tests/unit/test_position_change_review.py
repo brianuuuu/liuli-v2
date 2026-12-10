@@ -245,6 +245,17 @@ def test_review_end_date_does_not_cap_the_trade_evaluation(monkeypatch):
     assert detail["effect_to_date"] == 0.2 and detail["effect_20d"] == 0.2
 
 
+def test_review_detail_includes_change_note_when_present(monkeypatch):
+    item = change(price=100)
+    item.note = "回踩支撑位加仓"
+    _, rows = run_review(monkeypatch, [item], [110, 115], {(1, T): 110})
+    assert rows["add"]["changes"][0]["note"] == "回踩支撑位加仓"
+
+    plain = change(price=100)
+    _, plain_rows = run_review(monkeypatch, [plain], [110, 115], {(1, T): 110})
+    assert plain_rows["add"]["changes"][0]["note"] is None
+
+
 def test_review_route_forwards_date_range_and_reports_invalid_range(monkeypatch):
     from fastapi import HTTPException
     from invest_assistant.modules.portfolio import router

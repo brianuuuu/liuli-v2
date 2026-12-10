@@ -1239,6 +1239,7 @@ export type PositionChangeReviewDetail = {
   verdict?: "correct" | "wrong" | "neutral" | null;
   advice_item_id?: number | null;
   advice_target_trade_date?: string | null;
+  note?: string | null;
 };
 
 export type PositionChangeReview = {

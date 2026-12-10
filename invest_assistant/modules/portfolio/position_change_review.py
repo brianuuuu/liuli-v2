@@ -227,6 +227,7 @@ def _change_detail(
         "advice_target_trade_date": brief["target_trade_date"] if brief else None,
         "researcher_code": brief.get("researcher_code") if brief else None,
         "researcher_name": brief.get("researcher_name") if brief else None,
+        "note": getattr(change, "note", None),
     }
 
 

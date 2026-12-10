@@ -17,7 +17,14 @@ import {
 import { AdviceStatsReview } from "./AdviceStatsReview";
 import { HintTitle } from "./HintTitle";
 import { PortfolioScopeBar } from "./PortfolioScopeBar";
-import { PositionChangeTable, initialPositionChangeReview, positionChangeHint, sourceWinRate } from "./PositionChangeReview";
+import {
+  PositionChangeTable,
+  SOURCE_FILTER_OPTIONS,
+  initialPositionChangeReview,
+  positionChangeHint,
+  sourceWinRate,
+  type SourceFilterKey
+} from "./PositionChangeReview";
 import { PositionChangeDateFilter } from "./PositionChangeDateFilter";
 import { buildPositionChangeReviewRange, positionChangeReviewRangeParams } from "./positionChangeReviewRange";
 
@@ -68,6 +75,9 @@ export function TradeReview({ portfolioId, portfolioOptions, onPortfolioChange }
   const personalRate = sourceWinRate(changeReviewData.rows, "personal");
   const kpis = adviceKpis(adviceData);
   const [statsView, setStatsView] = useState<StatsView>("changes");
+  const [sourceFilter, setSourceFilter] = useState<SourceFilterKey>("all");
+  const effectiveSourceFilter: SourceFilterKey = researcherCode ? "all" : sourceFilter;
+  const showPortfolioInChanges = portfolioId === null && portfolioOptions.length > 1;
   // 分段上的数字：调仓来源为调仓笔数，另两段为已评估样本数，切换前就知道有没有数据
   const changeCount = changeReviewData.rows.reduce((sum, row) => sum + row.change_count, 0);
   const signalSamples = adviceData.signal_stats.by_signal.reduce((sum, row) => sum + row.samples, 0);
@@ -150,10 +160,33 @@ export function TradeReview({ portfolioId, portfolioOptions, onPortfolioChange }
             ))}
           </Space>
           <Space size={8} className="tabbed-table-actions">
+            {statsView === "changes" && !researcherCode ? (
+              <div className="position-change-source-filters" role="group" aria-label="来源筛选">
+                {SOURCE_FILTER_OPTIONS.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={sourceFilter === item.key ? "position-change-filter-btn active" : "position-change-filter-btn"}
+                    aria-pressed={sourceFilter === item.key}
+                    onClick={() => setSourceFilter(item.key)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <HintTitle title={null} hint={statsHint} />
           </Space>
         </div>
-        {statsView === "changes" ? <PositionChangeTable key={changeReviewKey} data={changeReviewData} loading={snapshot.loading} /> : null}
+        {statsView === "changes" ? (
+          <PositionChangeTable
+            key={changeReviewKey}
+            data={changeReviewData}
+            loading={snapshot.loading}
+            showPortfolio={showPortfolioInChanges}
+            sourceFilter={effectiveSourceFilter}
+          />
+        ) : null}
         {statsView === "signals" || statsView === "risks" ? (
           <AdviceStatsReview key={`${changeReviewKey}:${statsView}`} kind={statsView === "signals" ? "signal" : "risk"} data={adviceData} loading={snapshot.loading} />
         ) : null}
