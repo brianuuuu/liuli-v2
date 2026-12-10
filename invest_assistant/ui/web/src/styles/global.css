@@ -1889,6 +1889,37 @@ body {
   color: var(--ll-muted);
 }
 
+.status-kpi-row {
+  margin-bottom: 12px;
+}
+
+.status-metric-card {
+  height: 100%;
+  margin-bottom: 0;
+}
+
+.status-card-unit {
+  margin-left: 4px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ll-muted);
+}
+
+.status-usage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 0 2px;
+}
+
+.status-usage-heading {
+  font-size: var(--ll-fs-body);
+  font-weight: 600;
+  color: var(--ll-text);
+}
+
 .portfolio-overview-grid {
   display: grid;
   grid-template-columns: minmax(360px, 0.92fr) minmax(360px, 1.08fr);

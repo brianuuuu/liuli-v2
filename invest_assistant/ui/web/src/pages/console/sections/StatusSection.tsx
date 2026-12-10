@@ -1,7 +1,7 @@
 import { Col, Row, Statistic } from "antd";
 import type { EChartsOption } from "echarts";
 import type { ReactNode } from "react";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { getAiLogDailyUsage, getDataSources, getSystemStatus } from "../../../api/console";
 import { useLiuliTheme } from "../../../app/theme";
 import { ChartCard } from "../../../components/charts/ChartCard";
@@ -10,7 +10,8 @@ import { themeColors } from "../../../app/themeColors";
 import { WorkbenchCard } from "../../../components/common/WorkbenchCard";
 import { useAsyncData } from "../../../hooks/useAsyncData";
 
-const USAGE_DAYS = 14;
+const USAGE_DAY_OPTIONS = [7, 14, 30] as const;
+type UsageDays = (typeof USAGE_DAY_OPTIONS)[number];
 
 const HEALTH_TEXT: Record<string, string> = {
   ok: "正常",
@@ -46,18 +47,20 @@ type TooltipRow = { color: string; seriesName: string; value: number; axisValue:
 
 export function StatusSection() {
   const { resolvedMode } = useLiuliTheme();
+  const [usageDays, setUsageDays] = useState<UsageDays>(14);
   const status = useAsyncData(useCallback(getSystemStatus, []), {
     api: "unknown",
     database: "unknown",
     mcp: { status: "unknown", clients: 0, enabled_clients: 0, tools: 0, debug_log: "unknown" }
   });
   const dataSources = useAsyncData(useCallback(getDataSources, []), []);
-  const usage = useAsyncData(useCallback(() => getAiLogDailyUsage(USAGE_DAYS), []), []);
+  const usage = useAsyncData(useCallback(() => getAiLogDailyUsage(usageDays), [usageDays]), []);
 
   const mcp = status.data.mcp;
   const days = usage.data;
   const totalTokens = days.reduce((sum, item) => sum + item.total_tokens, 0);
   const totalRequests = days.reduce((sum, item) => sum + item.requests, 0);
+  const totalSourceRecords = dataSources.data.reduce((sum, item) => sum + Number(item.record_count || 0), 0);
 
   const dark = resolvedMode === "dark";
   const gridLine = chartGridColor(resolvedMode);
@@ -73,10 +76,13 @@ export function StatusSection() {
   const seriesOrange = dark ? "#d95926" : "#eb6834";
   const refLine = dark ? "rgba(255,255,255,0.22)" : "rgba(15,23,42,0.18)";
   const avgTokens = days.length ? Math.round(totalTokens / days.length) : 0;
+  const avgRequests = days.length ? Math.round(totalRequests / days.length) : 0;
 
   // 提示框跟随主题，暗色下不再是白底
   const tooltipBase = useMemo(
     () => ({
+      appendToBody: true,
+      confine: true,
       backgroundColor: dark ? colors.panelSubtle : colors.panel,
       borderColor: colors.border,
       borderWidth: 1,
@@ -84,7 +90,7 @@ export function StatusSection() {
       textStyle: { color: strongText, fontSize: 12 },
       extraCssText: `border-radius:7px;box-shadow:0 6px 20px ${dark ? "rgba(0,0,0,0.45)" : "rgba(15,23,42,0.10)"};`
     }),
-    [dark, strongText]
+    [dark, strongText, colors.panelSubtle, colors.panel, colors.border]
   );
 
   // 数值是主角、系列名是配角；系列用一小段线标识而不是实心色块
@@ -98,21 +104,21 @@ export function StatusSection() {
       const row = (color: string, name: string, value: number) =>
         `<div style="display:flex;align-items:center;line-height:22px">${key(color)}` +
         `<span style="color:${axisText}">${name}</span>` +
-        `<span style="margin-left:auto;padding-left:24px;font-weight:600;color:${strongText}">${value.toLocaleString("zh-CN")}</span></div>`;
+        `<span style="margin-left:auto;padding-left:24px;font-weight:600;font-variant-numeric:tabular-nums;color:${strongText}">${value.toLocaleString("zh-CN")}</span></div>`;
       const total = list.reduce((sum, item) => sum + Number(item.value || 0), 0);
       return (
         `<div style="min-width:150px">` +
-        `<div style="color:${axisText};margin-bottom:2px">${list[0].axisValue}</div>` +
+        `<div style="color:${axisText};margin-bottom:2px;font-variant-numeric:tabular-nums">${list[0].axisValue}</div>` +
         list.map((item) => row(item.color, item.seriesName, Number(item.value || 0))).join("") +
         (withTotal
           ? `<div style="display:flex;line-height:22px;margin-top:4px;padding-top:4px;border-top:1px solid ${divider}">` +
             `<span style="color:${axisText}">合计</span>` +
-            `<span style="margin-left:auto;padding-left:24px;font-weight:600;color:${strongText}">${total.toLocaleString("zh-CN")}</span></div>`
+            `<span style="margin-left:auto;padding-left:24px;font-weight:600;font-variant-numeric:tabular-nums;color:${strongText}">${total.toLocaleString("zh-CN")}</span></div>`
           : "") +
         `</div>`
       );
     },
-    [axisText, strongText, dark]
+    [axisText, strongText, colors.border]
   );
 
   const xAxisBase = useMemo(
@@ -121,7 +127,7 @@ export function StatusSection() {
       data: days.map((item) => item.date.slice(5)),
       axisLine: { lineStyle: { color: gridLine } },
       axisTick: { show: false },
-      axisLabel: { color: axisText, fontSize: 10, margin: 10 }
+      axisLabel: { color: axisText, fontSize: 10, margin: 10, hideOverlap: true }
     }),
     [days, axisText, gridLine]
   );
@@ -138,6 +144,38 @@ export function StatusSection() {
     [gridLine]
   );
 
+  const markLineLabelBase = useMemo(
+    () => ({
+      position: "insideEndTop" as const,
+      color: axisText,
+      fontSize: 10,
+      backgroundColor: surface,
+      borderColor: gridLine,
+      borderWidth: 1,
+      borderRadius: 3,
+      padding: [2, 5],
+      distance: 4
+    }),
+    [axisText, surface, gridLine]
+  );
+
+  const buildAvgMarkLine = useCallback(
+    (value: number, formatter: string) =>
+      value > 0
+        ? {
+            silent: true,
+            symbol: "none",
+            lineStyle: { color: refLine, type: "dashed" as const, width: 1 },
+            label: { ...markLineLabelBase, formatter },
+            data: [{ yAxis: value }]
+          }
+        : undefined,
+    [refLine, markLineLabelBase]
+  );
+
+  // 按已返回的数据点数决定柱宽/点径，切换天数时不会先用旧数据闪缩一次
+  const dense = days.length > 14;
+
   const tokenOption = useMemo<EChartsOption>(
     () => ({
       xAxis: xAxisBase,
@@ -145,14 +183,15 @@ export function StatusSection() {
         ...yAxisBase,
         axisLabel: { color: axisText, fontSize: 10, formatter: (value: number) => compactNumber(value) }
       },
-      grid: { top: 42, left: 8, right: 12, bottom: 4, containLabel: true },
+      grid: { top: 38, left: 8, right: 12, bottom: 4, containLabel: true },
       legend: {
-        top: 2,
+        top: 0,
         left: 0,
         itemWidth: 8,
         itemHeight: 8,
         itemGap: 14,
         icon: "roundRect",
+        itemStyle: { borderWidth: 0 },
         textStyle: { color: axisText, fontSize: 11 },
         data: ["输入 token", "输出 token"]
       },
@@ -170,33 +209,22 @@ export function StatusSection() {
           name: "输入 token",
           type: "bar",
           stack: "token",
-          barMaxWidth: 18,
-          barCategoryGap: "42%",
+          barMaxWidth: dense ? 10 : 18,
+          barCategoryGap: dense ? "36%" : "42%",
           // 下段方头，顶部圆角留给堆叠最上面那段；1px 底色描边与上段拼出 2px 缝
           itemStyle: { color: seriesBlue, borderColor: surface, borderWidth: 1 },
           emphasis: { itemStyle: { opacity: 0.85 } },
           data: days.map((item) => item.prompt_tokens || null),
-          markLine: {
-            silent: true,
-            symbol: "none",
-            lineStyle: { color: refLine, type: "dashed" as const, width: 1 },
-            label: {
-              position: "insideEndTop" as const,
-              color: axisText,
-              fontSize: 10,
-              formatter: `日均 ${compactNumber(avgTokens)}`
-            },
-            data: [{ yAxis: avgTokens }]
-          }
+          markLine: buildAvgMarkLine(avgTokens, `日均 ${compactNumber(avgTokens)}`)
         },
         {
           name: "输出 token",
           type: "bar",
           stack: "token",
-          barMaxWidth: 18,
-          // 输出量只占几个百分点，保底 5px 才不会被描边吃掉成一条毛刺
-          barMinHeight: 5,
-          itemStyle: { color: seriesOrange, borderColor: surface, borderWidth: 1, borderRadius: [4, 4, 0, 0] },
+          barMaxWidth: dense ? 10 : 18,
+          // 输出量只占几个百分点，保底 4px 扣掉 1px 描边仍有清晰色块，且不显厚重
+          barMinHeight: 4,
+          itemStyle: { color: seriesOrange, borderColor: surface, borderWidth: 1, borderRadius: [3, 3, 0, 0] },
           emphasis: { itemStyle: { opacity: 0.85 } },
           data: days.map((item) => item.completion_tokens || null)
         }
@@ -210,11 +238,12 @@ export function StatusSection() {
       seriesOrange,
       surface,
       days,
+      dense,
       tooltipBase,
       renderTooltip,
       dark,
-      refLine,
-      avgTokens
+      avgTokens,
+      buildAvgMarkLine
     ]
   );
 
@@ -222,7 +251,20 @@ export function StatusSection() {
     () => ({
       xAxis: xAxisBase,
       yAxis: { ...yAxisBase, axisLabel: { color: axisText, fontSize: 10 } },
-      grid: { top: 18, left: 8, right: 12, bottom: 4, containLabel: true },
+      // 与左图共用同一顶部留白和图例行，保证两张并排图的顶格网格线完全对齐
+      grid: { top: 38, left: 8, right: 12, bottom: 4, containLabel: true },
+      legend: {
+        top: 0,
+        left: 0,
+        selectedMode: false,
+        itemWidth: 12,
+        itemHeight: 3,
+        icon: "roundRect",
+        // 避免继承折线端点的 2px 底色描边，把 3px 高的图例条吃掉
+        itemStyle: { borderWidth: 0 },
+        textStyle: { color: axisText, fontSize: 11 },
+        data: ["调用次数"]
+      },
       tooltip: {
         ...tooltipBase,
         trigger: "axis",
@@ -235,7 +277,7 @@ export function StatusSection() {
           type: "line",
           smooth: false,
           symbol: "circle",
-          symbolSize: 8,
+          symbolSize: dense ? 5 : 7,
           lineStyle: { color: seriesBlue, width: 2, cap: "round", join: "round" },
           // 端点带 2px 底色描环，交叠处仍然清晰
           itemStyle: { color: seriesBlue, borderColor: surface, borderWidth: 2 },
@@ -252,40 +294,54 @@ export function StatusSection() {
               ]
             }
           },
+          markLine: buildAvgMarkLine(avgRequests, `日均 ${avgRequests} 次`),
           data: days.map((item) => item.requests)
         }
       ]
     }),
-    [xAxisBase, yAxisBase, axisText, gridLine, seriesBlue, seriesBlueRgb, surface, days, tooltipBase, renderTooltip, dark]
+    [
+      xAxisBase,
+      yAxisBase,
+      axisText,
+      gridLine,
+      seriesBlue,
+      seriesBlueRgb,
+      surface,
+      days,
+      dense,
+      tooltipBase,
+      renderTooltip,
+      dark,
+      avgRequests,
+      buildAvgMarkLine
+    ]
   );
 
   return (
     <>
-      <Row gutter={[12, 12]}>
+      <Row gutter={[12, 12]} className="status-kpi-row">
         <Col span={6}>
-          <WorkbenchCard>
+          <WorkbenchCard className="status-metric-card">
             <Statistic
               title="接口服务"
               value={HEALTH_TEXT[status.data.api] || status.data.api}
               valueStyle={{ color: healthColor(status.data.api) }}
               loading={status.loading}
             />
-            <CardNote>后端 API 可用性</CardNote>
           </WorkbenchCard>
         </Col>
         <Col span={6}>
-          <WorkbenchCard>
+          <WorkbenchCard className="status-metric-card">
             <Statistic
               title="数据库"
               value={HEALTH_TEXT[status.data.database] || status.data.database}
               valueStyle={{ color: healthColor(status.data.database) }}
               loading={status.loading}
             />
-            <CardNote>连接探测 SELECT 1</CardNote>
           </WorkbenchCard>
         </Col>
         <Col span={6}>
-          <WorkbenchCard>
+          <WorkbenchCard className="status-metric-card">
             <Statistic
               title="MCP 服务"
               value={MCP_TEXT[mcp.status] || mcp.status}
@@ -298,19 +354,42 @@ export function StatusSection() {
           </WorkbenchCard>
         </Col>
         <Col span={6}>
-          <WorkbenchCard>
-            <Statistic title="数据源" value={dataSources.data.length} suffix="个" loading={dataSources.loading} />
-            <CardNote>已接入的行情与资讯采集源</CardNote>
+          <WorkbenchCard className="status-metric-card">
+            <Statistic
+              title="数据源"
+              value={dataSources.data.length}
+              suffix={<span className="status-card-unit">个</span>}
+              loading={dataSources.loading}
+            />
+            {totalSourceRecords > 0 ? (
+              <CardNote>累计 {totalSourceRecords.toLocaleString("zh-CN")} 条记录</CardNote>
+            ) : null}
           </WorkbenchCard>
         </Col>
       </Row>
+      <div className="status-usage-bar">
+        <span className="status-usage-heading">AI 用量趋势</span>
+        <div className="portfolio-range-group" role="group" aria-label="AI 用量统计天数">
+          {USAGE_DAY_OPTIONS.map((d) => (
+            <button
+              key={d}
+              type="button"
+              className={usageDays === d ? "portfolio-range-btn active" : "portfolio-range-btn"}
+              aria-pressed={usageDays === d}
+              onClick={() => setUsageDays(d)}
+            >
+              近 {d} 天
+            </button>
+          ))}
+        </div>
+      </div>
       <Row gutter={[12, 12]}>
         <Col span={12}>
           <ChartCard
-            title={`近 ${USAGE_DAYS} 天 Token 用量`}
+            title={`近 ${usageDays} 天 Token 用量`}
             extra={
-              <span style={{ fontSize: 12, color: "var(--ll-muted)" }}>
-                合计 {totalTokens.toLocaleString("zh-CN")}
+              <span className="portfolio-chart-summary">
+                合计 <b>{totalTokens.toLocaleString("zh-CN")}</b>
               </span>
             }
             option={tokenOption}
@@ -319,10 +398,10 @@ export function StatusSection() {
         </Col>
         <Col span={12}>
           <ChartCard
-            title={`近 ${USAGE_DAYS} 天 AI 调用次数`}
+            title={`近 ${usageDays} 天 AI 调用次数`}
             extra={
-              <span style={{ fontSize: 12, color: "var(--ll-muted)" }}>
-                合计 {totalRequests.toLocaleString("zh-CN")} 次
+              <span className="portfolio-chart-summary">
+                合计 <b>{totalRequests.toLocaleString("zh-CN")}</b> 次
               </span>
             }
             option={requestOption}
