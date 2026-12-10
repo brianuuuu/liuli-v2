@@ -32,7 +32,9 @@ import { AllocationPieCard, PortfolioValueCurveCard } from "./PortfolioOverviewC
 import { PortfolioScopeBar } from "./PortfolioScopeBar";
 import { TradeReview } from "./TradeReview";
 import { formatPercent, pnlColor } from "./portfolioFormat";
-import { formatMoney, snapshotRequestDays, type SnapshotRangeKey } from "./portfolioOverviewChartModel";
+import { formatSignedPct } from "./performanceReviewModel";
+import { formatMoney, formatSignedMoney, snapshotRequestDays, type SnapshotRangeKey } from "./portfolioOverviewChartModel";
+import { findLatestQuoteTime, formatCompactQuoteTime, isQuoteStale, summarizePositions } from "./positionTableModel";
 import { PositionChangeEditModal } from "./PositionChangeEditModal";
 import { adviceCandidateLabel, reasonTypeLabels, reasonTypeOptions } from "./positionChangeLabels";
 import type {
@@ -374,9 +376,11 @@ export function PortfolioPage() {
   }
 
   // 占比的分母是总资产（持仓市值 + 现金），与当日涨跌幅口径一致
+  const positionsList = dashboard.data?.positions ?? [];
   const positionTotalAssets = Number(dashboard.data?.summary.market_value ?? 0) + Number(dashboard.data?.summary.cash_amount ?? 0);
-  // 行情比本页最新一条落后 30 分钟以上时突出显示，提示这只的价格可能没刷新到
-  const latestQuoteMs = Math.max(0, ...(dashboard.data?.positions ?? []).map((item) => (item.quote_time ? Date.parse(item.quote_time) : 0)));
+  const positionSummary = summarizePositions(positionsList, positionTotalAssets);
+  // 同一交易日 15:00 后均视为最终收盘价，避免盘后刷新把 15:00 收盘价误标滞后
+  const latestQuoteTime = findLatestQuoteTime(positionsList);
   const positionColumns: ColumnsType<PortfolioPosition> = [
     {
       title: "标的",
@@ -389,38 +393,51 @@ export function PortfolioPage() {
         </span>
       )
     },
-    { title: "股数", dataIndex: "quantity", width: 96, align: "right", render: formatShares },
+    { title: "股数", dataIndex: "quantity", width: 92, align: "right", render: (value) => <span className="tabular-num">{formatShares(value)}</span> },
     {
       title: "现价",
       dataIndex: "current_price",
-      width: 96,
+      width: 92,
       align: "right",
       // 只有非实时行情才标出来，实时行情是常态不必每行写来源
       render: (value: number | null | undefined, record) =>
         value === null || value === undefined ? <Typography.Text type="secondary">-</Typography.Text> : record.price_source && record.price_source.includes("realtime") ? (
-          formatMoney(value)
+          <span className="tabular-num">{formatMoney(value)}</span>
         ) : (
           <Tooltip title={`非实时行情${record.price_source ? `：${record.price_source}` : "：未刷新过行情"}`}>
-            <span className="estimated-price">{formatMoney(value)}</span>
+            <span className="estimated-price tabular-num">{formatMoney(value)}</span>
           </Tooltip>
         )
     },
     {
       title: "市值",
       dataIndex: "market_value",
-      width: 120,
+      width: 122,
       align: "right",
       defaultSortOrder: "descend",
       sorter: (a, b) => Number(a.market_value ?? 0) - Number(b.market_value ?? 0),
-      render: formatMoney
+      render: (value) => <span className="tabular-num">{formatMoney(value)}</span>
     },
     {
       title: <Tooltip title="市值 / 总资产（持仓市值 + 现金）">占比</Tooltip>,
       key: "weight",
-      width: 84,
+      width: 92,
       align: "right",
       sorter: (a, b) => Number(a.market_value ?? 0) - Number(b.market_value ?? 0),
-      render: (_, record) => (positionTotalAssets > 0 ? formatPercent((Number(record.market_value ?? 0) / positionTotalAssets) * 100) : "-")
+      render: (_, record) => {
+        if (positionTotalAssets <= 0) return "-";
+        const mv = Number(record.market_value ?? 0);
+        const weightPct = (mv / positionTotalAssets) * 100;
+        const barPct = positionSummary.maxMarketValue > 0 ? Math.max(4, Math.min(100, (mv / positionSummary.maxMarketValue) * 100)) : 0;
+        return (
+          <div className="position-weight-cell tabular-num">
+            <span>{formatPercent(weightPct)}</span>
+            <span className="position-weight-track" aria-hidden="true">
+              <span className="position-weight-bar" style={{ width: `${barPct.toFixed(1)}%` }} />
+            </span>
+          </div>
+        );
+      }
     },
     {
       title: "当日盈亏",
@@ -428,28 +445,29 @@ export function PortfolioPage() {
       width: 112,
       align: "right",
       sorter: (a, b) => Number(a.day_pnl ?? 0) - Number(b.day_pnl ?? 0),
-      render: (value?: number | null) => <Typography.Text style={{ color: pnlColor(value) }}>{formatMoney(value)}</Typography.Text>
+      render: (value?: number | null) => <span className="tabular-num" style={{ color: pnlColor(value) }}>{formatSignedMoney(value)}</span>
     },
     {
       title: "当日涨跌幅",
       dataIndex: "day_pct",
-      width: 112,
+      width: 108,
       align: "right",
       sorter: (a, b) => Number(a.day_pct ?? 0) - Number(b.day_pct ?? 0),
-      render: (value?: number | null) => <Typography.Text style={{ color: pnlColor(value) }}>{formatPercent(value)}</Typography.Text>
+      render: (value?: number | null) => <span className="tabular-num" style={{ color: pnlColor(value) }}>{formatSignedPct(value)}</span>
     },
     {
       title: "更新时间",
       dataIndex: "quote_time",
-      width: 132,
+      width: 98,
+      align: "right",
       render: (value?: string | null) => {
-        const stale = value && latestQuoteMs && latestQuoteMs - Date.parse(value) > 30 * 60 * 1000;
-        return stale ? (
-          <Tooltip title="比其他持仓的行情落后 30 分钟以上，可能没刷新到">
-            <span className="record-time is-stale">{formatRecordTime(value)}</span>
+        const fullTime = formatRecordTime(value);
+        const compactTime = formatCompactQuoteTime(value, latestQuoteTime);
+        const stale = isQuoteStale(value, latestQuoteTime);
+        return (
+          <Tooltip title={stale ? `${fullTime} · 行情落后最新报价，可能未刷新到` : fullTime !== "-" ? fullTime : undefined}>
+            <span className={stale ? "record-time is-stale" : "record-time"}>{compactTime}</span>
           </Tooltip>
-        ) : (
-          <span className="record-time">{formatRecordTime(value)}</span>
         );
       }
     },
@@ -457,12 +475,14 @@ export function PortfolioPage() {
       // 删除持仓是低频的危险操作，收进行尾菜单，不在每行铺一个红字
       title: "操作",
       key: "actions",
-      width: 96,
+      width: 92,
+      align: "right",
       render: (_, record) => (
         <Space size={2}>
           <Button size="small" type="link" onClick={() => openEditPosition(record)}>调整</Button>
           <Dropdown
             trigger={["click"]}
+            placement="bottomRight"
             menu={{
               items: [{ key: "delete", label: "删除持仓", danger: true }],
               onClick: () => confirmRemovePosition(record)
@@ -556,8 +576,8 @@ export function PortfolioPage() {
     const portfolioColumn: ColumnsType<T>[number] = {
       title: "组合",
       dataIndex: "portfolio_id",
-      width: 110,
-      render: (value: number) => <span style={{ whiteSpace: "nowrap" }}>{portfolioNames.get(value) || value}</span>
+      width: 108,
+      render: (value: number) => <span className="position-portfolio-name">{portfolioNames.get(value) || value}</span>
     };
     return [columns[0], portfolioColumn, ...columns.slice(1)];
   }
@@ -671,16 +691,16 @@ export function PortfolioPage() {
         />
         {/* 总资产 = 持仓市值 + 现金；当日盈亏和涨跌幅按总资产算，名称与组合看板一致 */}
         <div className="portfolio-summary metric-grid">
-          <div className="metric-panel"><div className="metric-panel-label">总资产</div><div className="metric-panel-value">{formatMoney(totalAssets)}</div></div>
-          <div className="metric-panel"><div className="metric-panel-label">持仓市值</div><div className="metric-panel-value">{formatMoney(summary?.market_value)}</div></div>
-          <div className="metric-panel"><div className="metric-panel-label">现金余额</div><div className="metric-panel-value">{formatMoney(summary?.cash_amount)}</div></div>
+          <div className="metric-panel"><div className="metric-panel-label">总资产</div><div className="metric-panel-value tabular-num">{formatMoney(totalAssets)}</div></div>
+          <div className="metric-panel"><div className="metric-panel-label">持仓市值</div><div className="metric-panel-value tabular-num">{formatMoney(summary?.market_value)}</div></div>
+          <div className="metric-panel"><div className="metric-panel-label">现金余额</div><div className="metric-panel-value tabular-num">{formatMoney(summary?.cash_amount)}</div></div>
           <div className="metric-panel">
             <div className="metric-panel-label">当日盈亏</div>
-            <div className="metric-panel-value" style={{ color: pnlColor(summary?.day_pnl) }}>{formatMoney(summary?.day_pnl)}</div>
-            <div className="metric-panel-sub" style={{ color: pnlColor(summary?.day_pct) }}>{formatPercent(summary?.day_pct)}</div>
+            <div className="metric-panel-value tabular-num" style={{ color: pnlColor(summary?.day_pnl) }}>{formatSignedMoney(summary?.day_pnl)}</div>
+            <div className="metric-panel-sub tabular-num" style={{ color: pnlColor(summary?.day_pct) }}>{formatSignedPct(summary?.day_pct)}</div>
           </div>
         </div>
-        <section className="tabbed-table-panel">
+        <section className="tabbed-table-panel positions-table-panel">
           <div className="data-panel-toolbar tabbed-table-toolbar">
             <span className="tabbed-table-title">持仓 <b>{positions.length}</b> 只</span>
             {totalAssets ? (
@@ -706,12 +726,34 @@ export function PortfolioPage() {
           <Table
             rowKey="id"
             size="small"
+            className="positions-table"
             loading={dashboard.loading}
             dataSource={positions}
             columns={withPortfolioColumn(positionColumns)}
+            showSorterTooltip={false}
             locale={{ emptyText: "暂无实盘持仓，请新增持仓" }}
             pagination={false}
           />
+          {positions.length > 0 ? (
+            <div className="position-change-footer">
+              <div className="position-change-footer-summary tabular-num">
+                <span>红盘 <b style={{ color: "var(--ll-up)" }}>{positionSummary.upCount}</b> 只</span>
+                <span>绿盘 <b style={{ color: "var(--ll-down)" }}>{positionSummary.downCount}</b> 只</span>
+                {positionSummary.flatCount > 0 ? <span>平盘 <b>{positionSummary.flatCount}</b> 只</span> : null}
+                <span>
+                  持仓合计 <b>{formatMoney(positionSummary.totalMarketValue)}</b>
+                  {positionSummary.positionRatioPct !== null ? (
+                    <span className="position-change-footer-eval">（仓位 {positionSummary.positionRatioPct.toFixed(2)}%）</span>
+                  ) : null}
+                </span>
+                {positionSummary.totalDayPnl !== null ? (
+                  <span>
+                    当日盈亏 <b style={{ color: pnlColor(positionSummary.totalDayPnl) }}>{formatSignedMoney(positionSummary.totalDayPnl)}</b>
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
         </section>
       </div>
     );

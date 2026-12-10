@@ -178,6 +178,10 @@ assert.match(page, /组合管理 <DownOutlined/);
 assert.doesNotMatch(page, /现金 <DownOutlined/);
 assert.match(page, /separator=\{<Divider vertical \/>\}/);
 assert.match(page, /className="positions-brief"/);
+assert.match(page, /position-weight-bar/);
+assert.match(page, /isQuoteStale/);
+assert.match(page, /placement="bottomRight"/);
+assert.match(page, /showSorterTooltip=\{false\}/);
 assert.match(page, /前五大/);
 assert.match(page, /最大单只/);
 // 调仓记录每行可编辑：日期、价格、来源、关联建议、理由；股数和标的不可改

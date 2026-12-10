@@ -188,7 +188,9 @@ export function formatSignedPercent(value?: number | null): string {
 
 export function formatSignedMoney(value?: number | null): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "-";
-  return `${value > 0 ? "+" : value < 0 ? "−" : ""}${formatMoney(Math.abs(value))}`;
+  const roundedCents = Math.round(Math.abs(value) * 100);
+  if (roundedCents === 0) return "0.00";
+  return `${value > 0 ? "+" : "−"}${formatMoney(roundedCents / 100)}`;
 }
 
 export function escapeHtml(text: string): string {
