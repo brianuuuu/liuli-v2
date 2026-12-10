@@ -81,6 +81,15 @@ export type WorkbenchMarketRefresh = {
   jobs: WorkbenchRunRequest[];
 };
 
+export type WorkbenchTodayReport = {
+  id: number;
+  title: string;
+  source_module: string;
+  report_type: string;
+  created_at?: string | null;
+  publish_time?: string | null;
+};
+
 export type TodoKind = "suggestions" | "reports" | "notes" | "alerts";
 
 export type TodoSummary = { count: number; oldest_at?: string | null };
@@ -159,6 +168,11 @@ export type WorkbenchToday = {
     items: WorkbenchMarketIndex[];
   };
   portfolio_today: WorkbenchPortfolioToday;
+  today_reports?: {
+    items: WorkbenchTodayReport[];
+    total: number;
+    since?: string | null;
+  };
   market_refresh: WorkbenchMarketRefresh;
   source_stats: {
     total: number;

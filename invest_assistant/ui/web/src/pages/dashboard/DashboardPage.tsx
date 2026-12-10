@@ -5,7 +5,6 @@ import {
   GlobalOutlined,
   NotificationOutlined,
   MessageOutlined,
-  FileSearchOutlined,
   FireOutlined,
   TagOutlined,
   AimOutlined,
@@ -51,6 +50,11 @@ const initialWorkbenchToday = {
     day_pct: null,
     latest_quote_time: null
   },
+  today_reports: {
+    items: [],
+    total: 0,
+    since: null
+  },
   market_refresh: {
     status: "idle",
     last_requested_at: null,
@@ -83,20 +87,6 @@ const initialWorkbenchToday = {
     unread_alerts: 0,
     total: 0
   }
-};
-
-const sourceTypeGroups = {
-  news: ["news"],
-  announcement: ["announcement", "financial"],
-  sentiment: ["sentiment"],
-  report: ["research", "research_report", "report", "report_summary"]
-};
-
-const reportTypeLabels: Record<string, string> = {
-  news: "新闻",
-  announcement: "公告",
-  sentiment: "舆情",
-  report: "研报摘要"
 };
 
 function formatTime(value?: string | null) {
@@ -210,6 +200,7 @@ function TodayDashboardSection() {
   const [marketPolling, setMarketPolling] = useState(false);
 
   const todaySourceCounts = today.data.source_stats;
+  const todayReportCount = today.data.today_reports?.total ?? 0;
   const marketIndices = today.data.market_indices.items;
   const portfolioToday = today.data.portfolio_today;
   const marketRefresh = today.data.market_refresh;
@@ -256,13 +247,18 @@ function TodayDashboardSection() {
   }
 
   const sourceChartOption = useMemo((): EChartsOption => {
-    const labels = Object.keys(sourceTypeGroups) as Array<keyof typeof sourceTypeGroups>;
+    const items = [
+      { label: "新闻", value: todaySourceCounts.news },
+      { label: "公告", value: todaySourceCounts.announcement },
+      { label: "舆情", value: todaySourceCounts.sentiment },
+      { label: "报告", value: todayReportCount }
+    ];
     return {
       tooltip: { trigger: "axis" },
       grid: { left: 32, right: 18, top: 20, bottom: 32 },
       xAxis: {
         type: "category",
-        data: labels.map((key) => reportTypeLabels[key]),
+        data: items.map((item) => item.label),
         axisLabel: { color: chartTextColor(resolvedMode) },
         axisLine: { lineStyle: { color: chartGridColor(resolvedMode) } }
       },
@@ -276,12 +272,12 @@ function TodayDashboardSection() {
         {
           type: "bar",
           barWidth: 34,
-          data: labels.map((key) => todaySourceCounts[key]),
+          data: items.map((item) => item.value),
           itemStyle: { color: themeColors(resolvedMode).accent, borderRadius: [4, 4, 0, 0] }
         }
       ]
     };
-  }, [resolvedMode, todaySourceCounts]);
+  }, [resolvedMode, todaySourceCounts, todayReportCount]);
 
   return (
     <div className="workbench-dashboard">
@@ -382,7 +378,7 @@ function TodayDashboardSection() {
             { key: "news", label: "新闻", value: todaySourceCounts.news, loading: today.loading, icon: <GlobalOutlined /> },
             { key: "announcement", label: "公告", value: todaySourceCounts.announcement, loading: today.loading, icon: <NotificationOutlined /> },
             { key: "sentiment", label: "舆情", value: todaySourceCounts.sentiment, loading: today.loading, icon: <MessageOutlined /> },
-            { key: "report", label: "研报摘要", value: todaySourceCounts.report, loading: today.loading, icon: <FileSearchOutlined /> },
+            { key: "report", label: "报告", value: todayReportCount, loading: today.loading, icon: <FileTextOutlined /> },
             { key: "hotword-new", label: "热词", value: today.data.new.hotwords, loading: today.loading, icon: <FireOutlined /> }
           ]}
         />

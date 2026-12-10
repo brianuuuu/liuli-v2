@@ -28,6 +28,10 @@ assert.match(page, /<ModuleTabs\s+activeKey=\{activeTab\}\s+items=\{moduleTabs\.
 assert.match(page, /title="新增"/);
 assert.match(page, /title="活跃"/);
 assert.match(page, /title="统计"/);
+assert.match(todaySection, /today_reports\?\.total/);
+assert.match(todaySection, /key: "report", label: "报告", value: todayReportCount/);
+assert.match(todaySection, /\{\s*label: "报告", value: todayReportCount\s*\}/);
+assert.doesNotMatch(todaySection, /研报摘要/);
 // 待办页：四类待办与安卓待办同名同序，右侧合并为单栏 Tab（最近执行 / 任务队列 / AI 任务 / 异常）
 assert.match(page, /activeTab === "todo"[\s\S]*<TodoWorkbench \/>/);
 assert.match(todoWorkbench, /label: "推荐词"[\s\S]*label: "报告"[\s\S]*label: "笔记"[\s\S]*label: "预警"/);
