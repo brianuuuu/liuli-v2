@@ -1,4 +1,4 @@
-import { Button, Modal, Space, Table, Tag, Tooltip, Typography } from "antd";
+import { Button, Modal, Space, Switch, Table, Tag, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { EChartsOption } from "echarts";
 import ReactECharts from "echarts-for-react";
@@ -53,7 +53,7 @@ function formatScore(value?: number | null) {
 
 function renderDimensionScore(value?: number | null) {
   const tone = value == null ? "" : Number(value) >= STRONG_SCORE ? " is-strong" : Number(value) <= WEAK_SCORE ? " is-weak" : "";
-  return <span className={`stock-compare-score-value${tone}`}>{formatScore(value)}</span>;
+  return <span className={`stock-compare-score-value track-dim-score${tone}`}>{formatScore(value)}</span>;
 }
 
 /** 未研究的赛道排在最后，不论升序降序 */
@@ -79,6 +79,7 @@ export function CompareSection() {
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [selectedKeys, setSelectedKeys] = useState<React.Key[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [showMore, setShowMore] = useState(false);
 
   const statusButtons = useMemo(() => {
     const counts = comparison.data.reduce((acc, item) => {
@@ -127,105 +128,141 @@ export function CompareSection() {
     };
   }
 
-  const columns: ColumnsType<TrackComparisonItem> = [
-    {
-      title: "赛道",
-      dataIndex: "name",
-      fixed: "left",
-      width: 130,
-      render: (value, record) => <Link className="track-name-link" to={`/track-discovery/tracks/${record.track_id}`}>{value}</Link>
-    },
-    { title: "状态", dataIndex: "status", width: 80, render: (value) => <StatusTag status={value} /> },
-    ...TRACK_CYCLES.map(({ cycle, label, window }) => ({
-      title: <Tooltip title={window}>{label}</Tooltip>, key: cycle, width: 84,
-      render: (_: unknown, record: TrackComparisonItem) => (
-        <CycleJudgmentCell
-          view={record.cycle_views?.[cycle]}
-          latestSnapshotId={record.snapshot_id}
-          latestResearchDate={record.research_date}
-          compact
-        />
-      )
-    })),
-    // 综合分、评级、热度档位分三列：赛道卡上的合并角标适合卡片，在对比表里分不清各自含义，排序也只按综合分
-    {
-      title: "综合分",
-      dataIndex: "overall_score",
-      width: 108,
-      align: "right",
-      sorter: scoreSorter("overall_score"),
-      defaultSortOrder: "descend",
-      render: (value: number | null, record) => value == null ? <Tag>暂无评分</Tag> : (
-        <span className="track-score-inline">
-          <span className="stock-compare-score-value strong">{formatScore(value)}</span>
-          <ScoreSource
-            source={record.score_source}
+  const columns = useMemo<ColumnsType<TrackComparisonItem>>(() => {
+    const base: ColumnsType<TrackComparisonItem> = [
+      {
+        title: "赛道",
+        dataIndex: "name",
+        fixed: "left",
+        width: 118,
+        ellipsis: true,
+        render: (value, record) => (
+          <Link className="track-name-link" to={`/track-discovery/tracks/${record.track_id}`}>
+            {value}
+          </Link>
+        )
+      },
+      { title: "状态", dataIndex: "status", width: 70, render: (value) => <StatusTag status={value} compact /> },
+      ...TRACK_CYCLES.map(({ cycle, label, window }) => ({
+        title: <Tooltip title={window}>{label}</Tooltip>,
+        key: cycle,
+        width: 62,
+        align: "center" as const,
+        render: (_: unknown, record: TrackComparisonItem) => (
+          <CycleJudgmentCell
+            view={record.cycle_views?.[cycle]}
             latestSnapshotId={record.snapshot_id}
             latestResearchDate={record.research_date}
             compact
           />
-        </span>
-      )
-    },
-    {
-      title: <Tooltip title="按综合分分档：S/A 优先研究、B 持续跟踪、C/D 降低关注">评级</Tooltip>,
-      dataIndex: "track_grade",
-      width: 64,
-      align: "center",
-      render: (value?: string | null) => (value ? <Tag color={gradeTagColor(value)}>{value}</Tag> : "-")
-    },
-    {
-      title: <Tooltip title="研究员对市场关注的分档，T0 最高；不是实时资金流或资讯热度">关注档位</Tooltip>,
-      dataIndex: "heat_tier",
-      width: 84,
-      align: "center",
-      render: (value?: string | null) => (value ? <Tag color={heatTierTagColor(value)}>{value}</Tag> : "-")
-    },
-    ...SCORE_DIMENSIONS.map((dimension) => ({
-      title: dimension.label,
-      dataIndex: dimension.key as string,
-      // 表头字数 × 14px + 排序图标 + 内边距，再窄就折成两行
-      width: dimension.label.length > 4 ? 120 : 106,
-      align: "right" as const,
-      sorter: scoreSorter(dimension.key),
-      render: (value: number | null) => renderDimensionScore(value)
-    })),
-    {
-      title: "产业 / 市场阶段",
-      key: "phase",
-      width: 120,
-      render: (_, record) => `${industryPhaseLabel(record.industry_phase)} / ${marketPhaseLabel(record.market_phase)}`
-    },
-    { title: "主导周期", dataIndex: "headline_cycle", width: 80, render: (value) => cycleLabel(value) },
-    {
-      title: <Tooltip title="赛道绑定标签的 7 日资讯热度合计，与研究员的市场关注评分不同">资讯热度</Tooltip>,
-      dataIndex: "current_heat",
-      width: 106,
-      align: "right",
-      sorter: (a, b) => a.current_heat - b.current_heat,
-      render: (value: number) => (value ? value.toFixed(1) : <Typography.Text type="secondary">0</Typography.Text>)
-    },
-    {
-      title: "最新研究",
-      dataIndex: "research_date",
-      width: 120,
-      sorter: (a, b) => String(a.research_date || "").localeCompare(String(b.research_date || "")),
-      render: (value?: string | null) =>
-        !value ? (
-          <Typography.Text type="secondary">待研究</Typography.Text>
-        ) : isStale(value) ? (
-          <Tooltip title={`超过 ${STALE_DAYS} 天未更新研究`}>
-            <Typography.Text type="secondary">{value}</Typography.Text>
-          </Tooltip>
-        ) : (
-          value
         )
-    },
-    {
-      title: "验证日期", key: "verification", width: 118,
-      render: (_, record) => <VerificationDate date={record.next_verification_date} note={record.next_verification} compact />
-    }
-  ];
+      })),
+      // 综合分、评级、热度档位分三列：赛道卡上的合并角标适合卡片，在对比表里分不清各自含义，排序也只按综合分
+      {
+        title: "综合分",
+        dataIndex: "overall_score",
+        width: 82,
+        align: "right",
+        sorter: scoreSorter("overall_score"),
+        defaultSortOrder: "descend",
+        render: (value: number | null, record) =>
+          value == null ? (
+            <Tag>暂无评分</Tag>
+          ) : (
+            <span className="track-score-inline">
+              <span className="stock-compare-score-value strong">{formatScore(value)}</span>
+              <ScoreSource
+                source={record.score_source}
+                latestSnapshotId={record.snapshot_id}
+                latestResearchDate={record.research_date}
+                compact
+              />
+            </span>
+          )
+      },
+      {
+        title: <Tooltip title="按综合分分档：S/A 优先研究、B 持续跟踪、C/D 降低关注">评级</Tooltip>,
+        dataIndex: "track_grade",
+        width: 52,
+        align: "center",
+        render: (value?: string | null) => (value ? <Tag color={gradeTagColor(value)}>{value}</Tag> : "-")
+      },
+      {
+        title: <Tooltip title="研究员对市场关注的分档，T0 最高；不是实时资金流或资讯热度">关注档位</Tooltip>,
+        dataIndex: "heat_tier",
+        width: 74,
+        align: "center",
+        className: "track-compare-group-end",
+        render: (value?: string | null) => (value ? <Tag color={heatTierTagColor(value)}>{value}</Tag> : "-")
+      },
+      ...SCORE_DIMENSIONS.map((dimension) => ({
+        title: dimension.label,
+        dataIndex: dimension.key as string,
+        width: dimension.label.length > 4 ? 102 : 90,
+        align: "right" as const,
+        sorter: scoreSorter(dimension.key),
+        render: (value: number | null) => renderDimensionScore(value)
+      }))
+    ];
+
+    if (!showMore) return base;
+    return [
+      ...base,
+      {
+        title: "产业 / 市场阶段",
+        key: "phase",
+        width: 118,
+        className: "track-compare-group-start",
+        render: (_, record) => `${industryPhaseLabel(record.industry_phase)} / ${marketPhaseLabel(record.market_phase)}`
+      },
+      {
+        title: "主导周期",
+        dataIndex: "headline_cycle",
+        width: 74,
+        align: "center",
+        render: (value) => cycleLabel(value)
+      },
+      {
+        title: <Tooltip title="赛道绑定标签的 7 日资讯热度合计，与研究员的市场关注评分不同">资讯热度</Tooltip>,
+        dataIndex: "current_heat",
+        width: 90,
+        align: "right",
+        sorter: (a, b) => a.current_heat - b.current_heat,
+        render: (value: number) =>
+          value ? (
+            <span className="stock-compare-score-value">{value.toFixed(1)}</span>
+          ) : (
+            <Typography.Text type="secondary">0</Typography.Text>
+          )
+      },
+      {
+        title: "最新研究",
+        dataIndex: "research_date",
+        width: 100,
+        align: "right",
+        sorter: (a, b) => String(a.research_date || "").localeCompare(String(b.research_date || "")),
+        render: (value?: string | null) =>
+          !value ? (
+            <Typography.Text type="secondary">待研究</Typography.Text>
+          ) : isStale(value) ? (
+            <Tooltip title={`超过 ${STALE_DAYS} 天未更新研究`}>
+              <Typography.Text type="secondary" className="track-date-cell">{value}</Typography.Text>
+            </Tooltip>
+          ) : (
+            <span className="track-date-cell">{value}</span>
+          )
+      },
+      {
+        title: "验证日期",
+        key: "verification",
+        width: 90,
+        align: "right",
+        render: (_, record) => (
+          <VerificationDate date={record.next_verification_date} note={record.next_verification} compact />
+        )
+      }
+    ];
+  }, [showMore]);
 
   return (
     <DataPanel
@@ -244,6 +281,18 @@ export function CompareSection() {
             ))}
           </Space>
           <div className="data-panel-toolbar-spacer" />
+          {selectedKeys.length > 0 ? (
+            <span className="track-compare-picked">
+              已选 {selectedKeys.length}/{MAX_COMPARE}
+              <Button size="small" type="link" onClick={() => setSelectedKeys([])}>清空</Button>
+            </span>
+          ) : null}
+          <Tooltip title="展开产业/市场阶段、主导周期、资讯热度、最新研究与验证日期">
+            <span className="report-note-toggle">
+              显示更多
+              <Switch size="small" checked={showMore} onChange={setShowMore} />
+            </span>
+          </Tooltip>
           <Tooltip title={selected.length < 2 ? `勾选 2–${MAX_COMPARE} 个已研究的赛道后叠加对比` : undefined}>
             <Button size="small" type="primary" ghost disabled={selected.length < 2} onClick={() => setCompareOpen(true)}>
               <CountLabel label="对比雷达" count={selected.length || null} />
@@ -256,11 +305,12 @@ export function CompareSection() {
       <Table
         rowKey="track_id"
         size="small"
-        className="stock-compare-table"
+        className="stock-compare-table track-compact-table track-compare-table"
         loading={comparison.loading}
         dataSource={rows}
         columns={columns}
         rowSelection={{
+          columnWidth: 42,
           selectedRowKeys: selectedKeys,
           onChange: setSelectedKeys,
           // 未研究的没有分数不能比；满 MAX_COMPARE 个后其余行不可勾
@@ -269,7 +319,7 @@ export function CompareSection() {
           })
         }}
         pagination={{ defaultPageSize: 20, showSizeChanger: false, hideOnSinglePage: true }}
-        scroll={{ x: 1960 }}
+        scroll={{ x: showMore ? 1650 : 1176 }}
         locale={{ emptyText: <EmptyAction description="暂无赛道，先在赛道库新建赛道" /> }}
       />
       <Modal

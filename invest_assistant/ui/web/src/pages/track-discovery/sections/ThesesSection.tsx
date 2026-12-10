@@ -1,13 +1,24 @@
-import { Button, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tooltip, message } from "antd";
+import { EllipsisOutlined, SearchOutlined } from "@ant-design/icons";
+import { Button, Dropdown, Form, Input, Modal, Select, Space, Switch, Table, Tooltip, message } from "antd";
+import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { changeTrackStatus, createTrack, deleteTrack, listTracks, updateTrack } from "../../../api/trackDiscovery";
+import { CountLabel } from "../../../components/common/CountLabel";
 import { EmptyAction } from "../../../components/common/EmptyAction";
 import { DataPanel } from "../../../components/common/DataPanel";
 import { useAsyncData } from "../../../hooks/useAsyncData";
 import type { Track } from "../../../types/api";
-import { ARCHIVED_STATUS, confidenceOptions, formatTime, industryPhaseLabel, marketPhaseLabel, StatusTag, thesisStatusOptions, TrackGradeTags } from "./shared";
+import {
+  ARCHIVED_STATUS,
+  confidenceLabel,
+  industryPhaseLabel,
+  marketPhaseLabel,
+  StatusTag,
+  thesisStatusOptions,
+  TrackGradeTags
+} from "./shared";
 import { CycleJudgmentCell, ScoreSource, VerificationDate } from "../TrackResearchCells";
 import { TRACK_CYCLES } from "../trackTrendPresentation";
 
@@ -17,8 +28,19 @@ type TrackFormValues = {
   status: string;
 };
 
+function nullableScoreSorter(a: Track, b: Track, order?: "ascend" | "descend" | null) {
+  const left = a.overall_score;
+  const right = b.overall_score;
+  if (left == null && right == null) return 0;
+  if (left == null) return order === "ascend" ? 1 : -1;
+  if (right == null) return order === "ascend" ? -1 : 1;
+  return Number(left) - Number(right);
+}
+
 export function TracksSection() {
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
+  const [keyword, setKeyword] = useState("");
+  const [showMore, setShowMore] = useState(false);
   // 归档等同软删除：后端默认不返回，只有切到"归档"这个回收站视图才单独去取。
   const archivedView = statusFilter === ARCHIVED_STATUS;
   const tracks = useAsyncData(
@@ -30,12 +52,32 @@ export function TracksSection() {
   const [statusOpen, setStatusOpen] = useState<Track | null>(null);
   const [form] = Form.useForm<TrackFormValues>();
   const [statusForm] = Form.useForm<{ new_status: string; reason?: string }>();
-  const statusButtons = [{ value: undefined, label: "全部" }, ...thesisStatusOptions];
 
-  const rows = useMemo(
-    () => tracks.data.filter((item) => !statusFilter || item.status === statusFilter),
-    [tracks.data, statusFilter]
-  );
+  const statusButtons = useMemo(() => {
+    const counts = archivedView
+      ? ({ [ARCHIVED_STATUS]: tracks.loading ? undefined : tracks.data.length } as Record<string, number | undefined>)
+      : tracks.data.reduce((acc, item) => {
+          acc[item.status] = (acc[item.status] || 0) + 1;
+          return acc;
+        }, {} as Record<string, number | undefined>);
+    return [
+      { value: undefined as string | undefined, label: "全部", count: archivedView ? null : tracks.data.length },
+      ...thesisStatusOptions.map((opt) => ({
+        value: opt.value,
+        label: opt.label,
+        count: counts[opt.value] ?? null
+      }))
+    ];
+  }, [archivedView, tracks.data, tracks.loading]);
+
+  const rows = useMemo(() => {
+    const q = keyword.trim().toLowerCase();
+    return tracks.data.filter((item) => {
+      if (statusFilter && item.status !== statusFilter) return false;
+      if (!q) return true;
+      return item.name.toLowerCase().includes(q) || (item.current_view || "").toLowerCase().includes(q);
+    });
+  }, [tracks.data, statusFilter, keyword]);
 
   useEffect(() => {
     if (!open) return;
@@ -97,79 +139,193 @@ export function TracksSection() {
     await tracks.refresh();
   }
 
-  async function archive(record: Track) {
+  const refreshTracks = tracks.refresh;
+
+  const archive = useCallback(async (record: Track) => {
     await changeTrackStatus(record.id, ARCHIVED_STATUS, "archive from web");
     message.success("赛道已归档");
-    await tracks.refresh();
-  }
+    await refreshTracks();
+  }, [refreshTracks]);
 
-  async function remove(record: Track) {
+  const remove = useCallback(async (record: Track) => {
     try {
       await deleteTrack(record.id);
       message.success("候选赛道已删除");
-      await tracks.refresh();
+      await refreshTracks();
     } catch (error) {
       const detail = (error as { response?: { data?: { detail?: string } } }).response?.data?.detail;
       message.error(detail || "候选赛道删除失败");
     }
-  }
+  }, [refreshTracks]);
 
-  const columns: ColumnsType<Track> = [
-    { title: "赛道", dataIndex: "name", render: (value, record) => <Link className="track-name-link" to={`/track-discovery/tracks/${record.id}`}>{value}</Link> },
-    { title: "状态", dataIndex: "status", width: 110, render: (value) => <StatusTag status={value} /> },
-    ...TRACK_CYCLES.map(({ cycle, label, window }) => ({
-      title: <Tooltip title={window}>{label}</Tooltip>, key: cycle, width: 84,
-      render: (_: unknown, record: Track) => (
-        <CycleJudgmentCell
-          view={record.cycle_views?.[cycle]}
-          latestSnapshotId={record.latest_snapshot_id}
-          latestResearchDate={record.research_date}
-          compact
-        />
-      )
-    })),
-    {
-      title: "六维评级 / 关注",
-      key: "score",
-      width: 164,
-      render: (_, record) => (
-        <span className="track-grade-inline">
-          <TrackGradeTags grade={record.track_grade} tier={record.heat_tier} score={record.overall_score} />
-          <ScoreSource
-            source={record.score_source}
+  const confirmArchive = useCallback((record: Track) => {
+    Modal.confirm({
+      title: `归档赛道「${record.name}」？`,
+      okText: "归档",
+      okType: "danger",
+      cancelText: "取消",
+      onOk: () => archive(record)
+    });
+  }, [archive]);
+
+  const confirmRemove = useCallback((record: Track) => {
+    Modal.confirm({
+      title: `物理删除候选赛道「${record.name}」？`,
+      okText: "删除",
+      okType: "danger",
+      cancelText: "取消",
+      onOk: () => remove(record)
+    });
+  }, [remove]);
+
+  const columns = useMemo<ColumnsType<Track>>(() => {
+    const base: ColumnsType<Track> = [
+      {
+        title: "赛道",
+        dataIndex: "name",
+        width: 126,
+        fixed: "left",
+        ellipsis: true,
+        render: (value: string, record) => (
+          <Link className="track-name-link" to={`/track-discovery/tracks/${record.id}`}>
+            {value}
+          </Link>
+        )
+      },
+      {
+        title: "状态",
+        dataIndex: "status",
+        width: 72,
+        render: (value) => <StatusTag status={value} compact />
+      },
+      ...TRACK_CYCLES.map(({ cycle, label, window }) => ({
+        title: <Tooltip title={window}>{label}</Tooltip>,
+        key: cycle,
+        width: 64,
+        align: "center" as const,
+        render: (_: unknown, record: Track) => (
+          <CycleJudgmentCell
+            view={record.cycle_views?.[cycle]}
             latestSnapshotId={record.latest_snapshot_id}
             latestResearchDate={record.research_date}
             compact
           />
-        </span>
-      )
-    },
-    { title: "产业阶段", dataIndex: "industry_phase", width: 100, render: (value) => industryPhaseLabel(value) },
-    { title: "市场阶段", dataIndex: "market_phase", width: 100, render: (value) => marketPhaseLabel(value) },
-    { title: "置信", dataIndex: "confidence_level", width: 90, render: (value) => value || "-" },
-    { title: "当前判断", dataIndex: "current_view", ellipsis: true, render: (value) => value || "-" },
-    { title: "最新研究", dataIndex: "research_date", width: 104, render: (value) => value || "-" },
-    { title: "验证日期", key: "verification", width: 118, render: (_, record) => <VerificationDate date={record.next_verification_date} note={record.next_verification} compact /> },
-    {
-      title: "操作",
-      width: 230,
-      render: (_, record) => (
-        <Space>
-          <Button size="small" onClick={() => openEdit(record)}>编辑</Button>
-          <Button size="small" onClick={() => openStatus(record)}>状态</Button>
-          {record.status === "candidate" ? (
-            <Popconfirm title="物理删除这个候选赛道？" okText="删除" cancelText="取消" onConfirm={() => remove(record)}>
-              <Button size="small" danger>删除</Button>
-            </Popconfirm>
+        )
+      })),
+      {
+        title: "六维评级 / 关注",
+        key: "score",
+        width: 146,
+        sorter: nullableScoreSorter,
+        render: (_, record) => (
+          <span className="track-grade-inline">
+            <TrackGradeTags grade={record.track_grade} tier={record.heat_tier} score={record.overall_score} />
+            <ScoreSource
+              source={record.score_source}
+              latestSnapshotId={record.latest_snapshot_id}
+              latestResearchDate={record.research_date}
+              compact
+            />
+          </span>
+        )
+      },
+      {
+        title: "产业 / 市场",
+        key: "phase",
+        width: 112,
+        render: (_, record) => {
+          const ind = industryPhaseLabel(record.industry_phase);
+          const mkt = marketPhaseLabel(record.market_phase);
+          if (ind === "-" && mkt === "-") return <span className="track-cell-empty">—</span>;
+          return <span className="track-phase-pair">{ind} / {mkt}</span>;
+        }
+      },
+      {
+        title: "当前判断",
+        dataIndex: "current_view",
+        ellipsis: { showTitle: false },
+        render: (value?: string | null) =>
+          value ? (
+            <Tooltip title={value} placement="topLeft">
+              <span className="track-view-ellipsis">{value}</span>
+            </Tooltip>
           ) : (
-            <Popconfirm title="归档这个赛道？" okText="归档" cancelText="取消" onConfirm={() => archive(record)}>
-              <Button size="small" danger disabled={record.status === ARCHIVED_STATUS}>归档</Button>
-            </Popconfirm>
-          )}
-        </Space>
-      )
-    }
-  ];
+            <span className="track-cell-empty">—</span>
+          )
+      }
+    ];
+
+    const extraCols: ColumnsType<Track> = showMore
+      ? [
+          {
+            title: "置信",
+            dataIndex: "confidence_level",
+            width: 58,
+            align: "center",
+            render: (value) => {
+              const text = confidenceLabel(value);
+              return text === "-" ? <span className="track-cell-empty">—</span> : text;
+            }
+          },
+          {
+            title: "最新研究",
+            dataIndex: "research_date",
+            width: 98,
+            align: "right",
+            sorter: (a, b) => String(a.research_date || "").localeCompare(String(b.research_date || "")),
+            render: (value) => <span className="track-date-cell">{value || "—"}</span>
+          },
+          {
+            title: "验证日期",
+            key: "verification",
+            width: 90,
+            align: "right",
+            sorter: (a, b) =>
+              String(a.next_verification_date || "9999").localeCompare(String(b.next_verification_date || "9999")),
+            render: (_, record) => (
+              <VerificationDate date={record.next_verification_date} note={record.next_verification} compact />
+            )
+          }
+        ]
+      : [];
+
+    const actionCol: ColumnsType<Track>[number] = {
+      title: "操作",
+      key: "actions",
+      width: 92,
+      align: "right",
+      fixed: "right",
+      render: (_, record) => {
+        const menuItems: MenuProps["items"] = [
+          { key: "status", label: "变更状态" },
+          record.status === "candidate"
+            ? { key: "delete", label: "删除赛道", danger: true }
+            : { key: "archive", label: "归档赛道", danger: true, disabled: record.status === ARCHIVED_STATUS }
+        ];
+        return (
+          <Space size={2}>
+            <Button size="small" type="link" onClick={() => openEdit(record)}>编辑</Button>
+            <Dropdown
+              trigger={["click"]}
+              placement="bottomRight"
+              menu={{
+                items: menuItems,
+                onClick: ({ key }) => {
+                  if (key === "status") openStatus(record);
+                  if (key === "delete") confirmRemove(record);
+                  if (key === "archive") confirmArchive(record);
+                }
+              }}
+            >
+              <Button size="small" type="text" aria-label="更多操作" icon={<EllipsisOutlined />} />
+            </Dropdown>
+          </Space>
+        );
+      }
+    };
+
+    return [...base, ...extraCols, actionCol];
+  }, [showMore, confirmArchive, confirmRemove]);
 
   return (
     <>
@@ -184,11 +340,26 @@ export function TracksSection() {
                   className={statusFilter === item.value ? "toolbar-filter-button active" : "toolbar-filter-button"}
                   onClick={() => setStatusFilter(item.value)}
                 >
-                  {item.label}
+                  <CountLabel label={item.label} count={item.count} />
                 </Button>
               ))}
             </Space>
             <div className="data-panel-toolbar-spacer" />
+            <Input
+              allowClear
+              size="small"
+              prefix={<SearchOutlined />}
+              placeholder="搜索赛道"
+              value={keyword}
+              onChange={(event) => setKeyword(event.target.value)}
+              style={{ width: 156 }}
+            />
+            <Tooltip title="展开置信度、最新研究日期与验证日期">
+              <span className="report-note-toggle">
+                显示更多
+                <Switch size="small" checked={showMore} onChange={setShowMore} />
+              </span>
+            </Tooltip>
             <Button size="small" type="primary" onClick={openCreate}>新增赛道</Button>
           </>
         }
@@ -196,12 +367,13 @@ export function TracksSection() {
         <Table
           rowKey="id"
           size="small"
+          className="track-compact-table"
           loading={tracks.loading}
           dataSource={rows}
           columns={columns}
-          scroll={{ x: 1480 }}
-          pagination={{ defaultPageSize: 10, showSizeChanger: true }}
-          locale={{ emptyText: <EmptyAction description="暂无已跟踪赛道" /> }}
+          scroll={{ x: showMore ? 1260 : 980 }}
+          pagination={{ defaultPageSize: 20, showSizeChanger: true, hideOnSinglePage: true }}
+          locale={{ emptyText: <EmptyAction description={keyword.trim() ? "未找到匹配赛道" : "暂无已跟踪赛道"} /> }}
         />
       </DataPanel>
 

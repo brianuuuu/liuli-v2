@@ -101,19 +101,30 @@ export function TrackGradeTags({
 }
 
 export const confidenceOptions = [
-  { value: "low", label: "low" },
-  { value: "medium", label: "medium" },
-  { value: "high", label: "high" }
+  { value: "low", label: "低" },
+  { value: "medium", label: "中" },
+  { value: "high", label: "高" }
 ];
+
+export const confidenceLabel = (value?: string | null) => optionLabel(confidenceOptions, value);
 
 export function formatTime(value?: string | null) {
   if (!value) return "-";
   return value.replace("T", " ").slice(0, 19);
 }
 
-export function StatusTag({ status }: { status?: string | null }) {
-  const color = status === "active" ? "green" : status === ARCHIVED_STATUS ? "default" : "blue";
+export function StatusTag({ status, compact = false }: { status?: string | null; compact?: boolean }) {
   const label = thesisStatusOptions.find((item) => item.value === status)?.label || status || "未知";
+  if (compact) {
+    const tone = status === "active" ? "active" : status === ARCHIVED_STATUS ? "archived" : "candidate";
+    return (
+      <span className={`track-status-dot is-${tone}`}>
+        <i aria-hidden="true" />
+        <span>{label}</span>
+      </span>
+    );
+  }
+  const color = status === "active" ? "green" : status === ARCHIVED_STATUS ? "default" : "blue";
   return <Tag color={color}>{label}</Tag>;
 }
 

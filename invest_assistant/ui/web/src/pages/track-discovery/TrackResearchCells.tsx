@@ -83,13 +83,28 @@ export function VerificationDate({
   compact?: boolean;
 }) {
   const status = verificationStatus(date);
-  if (!status) return null;
-  const label = status === "overdue" ? "已到期" : status === "due" ? "今日验证" : "待验证";
+  if (!status) return compact ? <span className="track-cell-empty">—</span> : null;
+  const fullLabel = status === "overdue" ? "已到期" : status === "due" ? "今日验证" : "待验证";
+  const shortLabel = status === "overdue" ? "到期" : "今日";
+  const tipTitle = note ? `${fullLabel} · ${date} · ${note}` : `${fullLabel} · ${date}`;
+  if (compact && status === "upcoming") {
+    return (
+      <Tooltip title={tipTitle}>
+        <span className="track-verification-date is-compact">
+          <small className="is-plain">{shortResearchDate(date)}</small>
+        </span>
+      </Tooltip>
+    );
+  }
   return (
-    <Tooltip title={note || "验证事项未填写"}>
+    <Tooltip title={tipTitle}>
       <span className={compact ? "track-verification-date is-compact" : "track-verification-date"}>
-        <Tag color={status === "overdue" ? "orange" : status === "due" ? "gold" : undefined}>{label}</Tag>
-        <small>{compact ? shortResearchDate(date) : date}</small>
+        <Tag color={status === "overdue" ? "orange" : status === "due" ? "gold" : undefined}>
+          {compact ? shortLabel : fullLabel}
+        </Tag>
+        <small className={status === "overdue" ? "is-overdue" : status === "due" ? "is-due" : undefined}>
+          {compact ? shortResearchDate(date) : date}
+        </small>
       </span>
     </Tooltip>
   );

@@ -2545,16 +2545,19 @@ body {
   opacity: 0.7;
 }
 
-.data-panel-toolbar .toolbar-filter-button {
+.data-panel-toolbar .toolbar-filter-button,
+.track-card-controls .toolbar-filter-button {
   min-width: 46px;
   padding-inline: 10px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
   color: var(--ll-muted);
+  box-shadow: none;
 }
 
-.data-panel-toolbar .toolbar-filter-button:hover {
+.data-panel-toolbar .toolbar-filter-button:hover,
+.track-card-controls .toolbar-filter-button:hover {
   background: var(--ll-panel-subtle);
   color: var(--ll-text);
 }
@@ -2562,19 +2565,25 @@ body {
 /* 未选中的按钮点过之后不留 antd 的聚焦 / 悬停描边，免得看着像被选中 */
 .data-panel-toolbar .toolbar-filter-button:not(.active):hover,
 .data-panel-toolbar .toolbar-filter-button:not(.active):focus,
-.data-panel-toolbar .toolbar-filter-button:not(.active):focus-visible {
+.data-panel-toolbar .toolbar-filter-button:not(.active):focus-visible,
+.track-card-controls .toolbar-filter-button:not(.active):hover,
+.track-card-controls .toolbar-filter-button:not(.active):focus,
+.track-card-controls .toolbar-filter-button:not(.active):focus-visible {
   border-color: transparent !important;
   box-shadow: none;
   outline: none;
 }
 
-.data-panel-toolbar .toolbar-filter-button:not(.active):focus:not(:hover) {
+.data-panel-toolbar .toolbar-filter-button:not(.active):focus:not(:hover),
+.track-card-controls .toolbar-filter-button:not(.active):focus:not(:hover) {
   background: transparent;
   color: var(--ll-muted) !important;
 }
 
 .data-panel-toolbar .toolbar-filter-button.active,
-.data-panel-toolbar .toolbar-filter-button.active:hover {
+.data-panel-toolbar .toolbar-filter-button.active:hover,
+.track-card-controls .toolbar-filter-button.active,
+.track-card-controls .toolbar-filter-button.active:hover {
   border-color: var(--ll-border-soft);
   background: var(--ll-accent-soft);
   color: var(--ll-accent);
@@ -3035,6 +3044,15 @@ body {
   min-width: 0;
 }
 
+.track-dashboard-ranking-card .ant-card-head-wrapper {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.track-dashboard-ranking-card .ant-card-extra {
+  padding: 6px 0;
+}
+
 .track-dashboard-grid.secondary {
   grid-template-columns: minmax(0, 0.95fr) minmax(520px, 1.05fr);
 }
@@ -3048,12 +3066,18 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.track-change.is-flat {
+  opacity: 0.45;
+}
+
 .track-change.up {
   color: var(--ll-up);
+  font-weight: 500;
 }
 
 .track-change.down {
   color: var(--ll-down);
+  font-weight: 500;
 }
 
 .track-focus-grid {
@@ -4116,6 +4140,200 @@ body {
 .track-cycle-label { margin-bottom: 8px; font-weight: 600; }
 .track-cycle-label small { color: var(--ll-muted); font-size: 12px; font-weight: 400; }
 
+.track-verification-date small.is-plain { font-size: 12px; color: var(--ll-muted); }
+.track-verification-date small.is-overdue { color: var(--ll-warn); font-weight: 600; }
+.track-verification-date small.is-due { color: var(--ll-warn); }
+
+.track-card-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 10px;
+}
+
+.track-card-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--ll-border);
+}
+
+.track-status-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ll-text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.track-status-dot i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.track-status-dot.is-active i { background: var(--ll-success); }
+.track-status-dot.is-candidate { color: var(--ll-accent); }
+.track-status-dot.is-candidate i { background: var(--ll-accent); }
+.track-status-dot.is-archived { color: var(--ll-muted); }
+.track-status-dot.is-archived i { background: var(--ll-muted); }
+
+.track-cell-empty {
+  color: var(--ll-muted);
+  opacity: 0.5;
+}
+
+.track-rank-num {
+  color: var(--ll-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.track-rank-num.is-top {
+  color: var(--ll-text);
+  font-weight: 600;
+}
+
+.track-heat-cell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 56px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.track-heat-bar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ll-accent) 13%, transparent);
+  pointer-events: none;
+}
+
+.track-heat-val {
+  position: relative;
+  z-index: 1;
+  color: var(--ll-text);
+  font-weight: 500;
+}
+
+.track-material-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.track-material-total {
+  color: var(--ll-text);
+}
+
+.track-material-total.is-pending {
+  font-weight: 600;
+}
+
+.track-pending-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--ll-warn) 32%, transparent);
+  background: color-mix(in srgb, var(--ll-warn) 14%, transparent);
+  color: var(--ll-warn);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.track-date-cell {
+  color: var(--ll-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.track-phase-pair {
+  color: var(--ll-muted);
+  white-space: nowrap;
+}
+
+.track-view-ellipsis {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ll-text);
+}
+
+.track-compact-table .ant-table-thead > tr > th {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.track-compact-table .ant-table-thead > tr > th,
+.track-compact-table .ant-table-tbody > tr:not(.ant-table-measure-row) > td {
+  padding-inline: 7px !important;
+}
+
+.track-compact-table .ant-table-thead > tr > th:first-child,
+.track-compact-table .ant-table-tbody > tr:not(.ant-table-measure-row) > td:first-child {
+  padding-left: 14px !important;
+}
+
+.track-compact-table .ant-table-thead > tr > th:last-child,
+.track-compact-table .ant-table-tbody > tr:not(.ant-table-measure-row) > td:last-child {
+  padding-right: 14px !important;
+}
+
+.track-compare-table .ant-table-thead > tr > th.track-compare-group-end,
+.track-compare-table .ant-table-tbody > tr:not(.ant-table-measure-row) > td.track-compare-group-end {
+  border-right: 1px solid var(--ll-border);
+}
+
+.track-compare-table .ant-table-thead > tr > th.track-compare-group-start,
+.track-compare-table .ant-table-tbody > tr:not(.ant-table-measure-row) > td.track-compare-group-start {
+  border-left: 1px solid var(--ll-border);
+}
+
+.track-dim-score {
+  display: inline-block;
+  min-width: 34px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  text-align: right;
+}
+
+.track-dim-score.is-strong {
+  background: color-mix(in srgb, var(--ll-accent) 12%, transparent);
+}
+
+.track-dim-score.is-weak {
+  background: color-mix(in srgb, var(--ll-warn) 14%, transparent);
+}
+
+.track-compare-picked {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ll-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.track-compare-picked .ant-btn-link {
+  height: auto;
+  padding-inline: 4px;
+  font-size: 12px;
+}
+
 /* 六维评分：左边雷达看形状，右边条形读具体分数，两个一起才读得出"均衡还是单项突出" */
 .track-score-profile {
   display: grid;
@@ -4665,10 +4883,14 @@ body {
   font-weight: 600 !important;
 }
 
-.track-name-link,
+.track-name-link {
+  color: var(--ll-text);
+  text-decoration: none;
+}
+
 .track-name-link:hover,
 .track-name-link:focus-visible {
-  color: var(--ll-text);
+  color: var(--ll-accent);
   text-decoration: none;
 }
 
