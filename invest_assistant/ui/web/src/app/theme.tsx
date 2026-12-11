@@ -83,11 +83,12 @@ export function LiuliThemeProvider({ children }: { children: ReactNode }) {
             fontFamily: FONT_FAMILY
           },
           components: {
-            // 实心主按钮用沉一档的蓝，次级按钮对齐面板色系，统一去掉 antd 默认底部投影
+            // 实心主按钮对齐品牌蓝色阶（深色压低饱和与明度），次级按钮对齐面板色系，统一去掉 antd 默认底部投影
             Button: {
               colorPrimary: colors.fill,
               colorPrimaryHover: colors.fillHover,
               colorPrimaryActive: colors.fillActive,
+              primaryColor: colors.fillText,
               primaryShadow: "none",
               defaultShadow: "none",
               dangerShadow: "none",
