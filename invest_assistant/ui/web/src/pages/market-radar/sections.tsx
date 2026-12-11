@@ -7,8 +7,14 @@ import { RankingsSection } from "./sections/RankingsSection";
 import { SourcesSection } from "./sections/SourcesSection";
 import { TagsSection } from "./sections/TagsSection";
 
-export function MarketRadarSections({ activeTab }: { activeTab: string }) {
-  if (activeTab === "overview") return <OverviewSection />;
+export function MarketRadarSections({
+  activeTab,
+  onNavigateTab
+}: {
+  activeTab: string;
+  onNavigateTab?: (tab: string) => void;
+}) {
+  if (activeTab === "overview") return <OverviewSection onNavigateTab={onNavigateTab} />;
   if (activeTab === "rankings") return <RankingsSection />;
   if (activeTab === "sources") return <SourcesSection />;
   if (activeTab === "flashes") return <FlashSection />;

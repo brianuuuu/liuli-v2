@@ -197,11 +197,22 @@ export async function syncFutuMarketFlashes(limit = 100): Promise<JobRunRequest>
   return response.data;
 }
 
+const inFlightRankings = new Map<string, Promise<TagHeat[]>>();
+
 export async function listRankings(type: RankingType, window: RankingWindow = "24h"): Promise<TagHeat[]> {
-  const response = await apiClient.get<TagHeat[]>("/api/market-radar/rankings", {
-    params: { type, window }
-  });
-  return response.data;
+  const key = `${type}:${window}`;
+  const existing = inFlightRankings.get(key);
+  if (existing) return existing;
+  const request = apiClient
+    .get<TagHeat[]>("/api/market-radar/rankings", {
+      params: { type, window }
+    })
+    .then((response) => response.data)
+    .finally(() => {
+      inFlightRankings.delete(key);
+    });
+  inFlightRankings.set(key, request);
+  return request;
 }
 
 export async function getStockTrackGraph(window: RankingWindow = "24h"): Promise<MarketGraph> {

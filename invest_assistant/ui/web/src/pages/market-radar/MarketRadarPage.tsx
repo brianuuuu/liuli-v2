@@ -10,7 +10,7 @@ export function MarketRadarPage() {
     <>
       <PageHeader title="市场雷达" description="信号 / 热度 / 关系" />
       <ModuleTabs activeKey={activeTab} items={moduleTabs["market-radar"]} onChange={setActiveTab} />
-      <MarketRadarSections activeTab={activeTab} />
+      <MarketRadarSections activeTab={activeTab} onNavigateTab={setActiveTab} />
     </>
   );
 }
