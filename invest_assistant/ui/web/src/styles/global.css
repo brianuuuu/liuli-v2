@@ -4475,8 +4475,31 @@ body {
 .track-grade-inline,
 .track-score-inline { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .track-score-inline { justify-content: flex-end; }
-.track-research-cell .ant-tag,
 .track-verification-date .ant-tag { margin-inline-end: 0; }
+.track-cycle-direction {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.track-research-cell.is-compact .track-cycle-direction {
+  font-size: 12px;
+}
+.track-cycle-direction.is-positive {
+  color: var(--ll-up);
+  font-weight: 500;
+}
+.track-cycle-direction.is-negative {
+  color: var(--ll-down);
+  font-weight: 500;
+}
+.track-cycle-direction.is-neutral {
+  color: var(--ll-muted);
+}
+.track-cycle-direction.is-uncertain {
+  color: var(--ll-muted);
+  opacity: 0.74;
+}
 .track-research-cell small,
 .track-verification-date small,
 .track-score-source { color: var(--ll-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }

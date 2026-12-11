@@ -3,7 +3,6 @@ import type { TrackCycleView, TrackCycleViews, TrackResearchSource } from "../..
 import { buildCycleCells, isHistoricalResearchSource, scoreSourceText, shortResearchDate, verificationStatus } from "./trackTrendPresentation";
 
 const directionLabels = { positive: "向好", neutral: "中性", negative: "承压", uncertain: "待验证" };
-const directionColors = { positive: "red", neutral: "default", negative: "green", uncertain: "gold" };
 const confidenceLabels = { high: "高", medium: "中", low: "低" };
 
 function sourceDescription(source: TrackResearchSource) {
@@ -21,7 +20,7 @@ export function CycleJudgmentCell({
   latestResearchDate?: string | null;
   compact?: boolean;
 }) {
-  if (!view) return <Typography.Text type="secondary">未覆盖</Typography.Text>;
+  if (!view) return compact ? <span className="track-cell-empty">—</span> : <Typography.Text type="secondary">未覆盖</Typography.Text>;
   const historical = isHistoricalResearchSource(view, latestSnapshotId, latestResearchDate);
   return (
     <Tooltip trigger={["hover", "focus"]} title={<>
@@ -30,7 +29,7 @@ export function CycleJudgmentCell({
       <div>{sourceDescription(view)}</div>
     </>}>
       <span className={compact ? "track-research-cell is-compact" : "track-research-cell"} tabIndex={0}>
-        <Tag color={directionColors[view.direction]}>{directionLabels[view.direction]}</Tag>
+        <span className={`track-cycle-direction is-${view.direction}`}>{directionLabels[view.direction]}</span>
         {!compact ? <small>{view.research_date}</small> : historical ? <small>{shortResearchDate(view.research_date)}</small> : null}
       </span>
     </Tooltip>
