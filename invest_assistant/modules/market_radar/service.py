@@ -2,7 +2,7 @@ from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from json import dumps
 
-from sqlalchemy import and_, delete, distinct, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from invest_assistant.modules.basic.system_config.service import get_runtime_state, set_runtime_state
@@ -51,16 +51,27 @@ TREND_RANGES = {
 TREND_MAX_POINTS = 200
 
 RANK_CHANGE_BASELINES = {
-    "24h": timedelta(hours=1),
+    "24h": timedelta(days=1),
     "7d": timedelta(days=1),
     "30d": timedelta(days=7),
 }
 
 RANK_CHANGE_REFERENCE_TOLERANCES = {
-    "24h": timedelta(hours=3),
+    "24h": timedelta(hours=12),
     "7d": timedelta(hours=36),
     "30d": timedelta(days=10),
 }
+
+# 热度半衰期（小时）：时间越近权重越高，消除大面积整数同分与窗口过期断崖
+HEAT_HALF_LIFE_HOURS = {
+    "24h": 8.0,
+    "7d": 72.0,
+    "30d": 240.0,
+}
+
+# 重要快讯或公告/财报/研报类高价值信息权重加乘
+HIGH_WEIGHT_SOURCE_TYPES = {"announcement", "financial", "report", "research", "research_report"}
+HIGH_WEIGHT_MULTIPLIER = 1.5
 
 EXTRACT_TAGS_STATE_NAMESPACE = "job.market_radar.extract_tags"
 EXTRACT_TAGS_SOURCE_ITEM_CURSOR_KEY = "source_item_last_id"
@@ -870,22 +881,68 @@ def extract_tags(db: Session, batch_limit: int | str | None = DEFAULT_EXTRACT_TA
     )
 
 
+def _seconds_between(later: datetime, earlier: datetime) -> float:
+    """计算两个时间点相差秒数：双带时区按绝对时刻相减；SQLite 丢时区时按同口径墙钟时间相减。"""
+    if later.tzinfo is not None and earlier.tzinfo is not None:
+        return (later - earlier).total_seconds()
+    return (later.replace(tzinfo=None) - earlier.replace(tzinfo=None)).total_seconds()
+
+
+def _item_heat_contribution(
+    elapsed_hours: float,
+    half_life_hours: float,
+    source_type: str | None,
+    is_important: bool,
+) -> float:
+    weight = HIGH_WEIGHT_MULTIPLIER if (is_important or (source_type or "") in HIGH_WEIGHT_SOURCE_TYPES) else 1.0
+    decay = 0.5 ** (max(0.0, elapsed_hours) / half_life_hours)
+    return weight * decay
+
+
 def aggregate_heat(db: Session, now: datetime | None = None) -> JobResult:
     now = now or utc_now()
+    max_delta = max(WINDOWS.values())
+    raw_rows = _heat_event_rows_between(db, now - max_delta, now)
+    window_hours = {window: delta.total_seconds() / 3600.0 for window, delta in WINDOWS.items()}
+
+    buckets: dict[str, dict[int, dict]] = {window: {} for window in WINDOWS}
+    for tag_id_raw, source_item_id_raw, publish_time, created_at, source_type, is_important in raw_rows:
+        tag_id = int(tag_id_raw)
+        source_item_id = int(source_item_id_raw)
+        if publish_time is not None and _seconds_between(now, publish_time) >= 0:
+            effective_time = publish_time
+        else:
+            effective_time = created_at or now
+        elapsed_hours = _seconds_between(now, effective_time) / 3600.0
+        if elapsed_hours < 0:
+            continue
+        for window, max_hours in window_hours.items():
+            if elapsed_hours > max_hours:
+                continue
+            entry = buckets[window].get(tag_id)
+            if entry is None:
+                entry = {"trigger_count": 0, "source_ids": set(), "score": 0.0}
+                buckets[window][tag_id] = entry
+            entry["trigger_count"] += 1
+            entry["source_ids"].add(source_item_id)
+            entry["score"] += _item_heat_contribution(
+                elapsed_hours,
+                HEAT_HALF_LIFE_HOURS[window],
+                source_type,
+                bool(is_important),
+            )
+
     inserted = 0
-    for window, delta in WINDOWS.items():
-        since = now - delta
+    for window in WINDOWS:
         db.execute(delete(TagHeatSnapshot).where(TagHeatSnapshot.window_type == window, TagHeatSnapshot.stat_time == now))
-        current_rows = _heat_rows_between(db, since, now)
-        sorted_rows = sorted(
-            current_rows,
-            key=lambda row: (-_heat_score(int(row[1]), int(row[2])), int(row[0])),
+        sorted_items = sorted(
+            buckets[window].items(),
+            key=lambda pair: (-round(pair[1]["score"], 2), -pair[1]["trigger_count"], pair[0]),
         )
-        for idx, row in enumerate(sorted_rows, start=1):
-            tag_id = int(row[0])
-            trigger_count = int(row[1])
-            source_count = int(row[2])
-            heat_score = _heat_score(trigger_count, source_count)
+        for idx, (tag_id, stats) in enumerate(sorted_items, start=1):
+            trigger_count = int(stats["trigger_count"])
+            source_count = len(stats["source_ids"])
+            heat_score = round(float(stats["score"]), 2)
             db.add(
                 TagHeatSnapshot(
                     tag_id=tag_id,
@@ -916,17 +973,19 @@ def _effective_time_between(start_at: datetime, end_at: datetime):
     )
 
 
-def _heat_rows_between(db: Session, start_at: datetime, end_at: datetime):
+def _heat_event_rows_between(db: Session, start_at: datetime, end_at: datetime):
     return db.execute(
-        select(SourceTag.tag_id, func.count(SourceTag.id), func.count(distinct(SourceTag.source_item_id)))
+        select(
+            SourceTag.tag_id,
+            SourceTag.source_item_id,
+            SourceItem.publish_time,
+            SourceItem.created_at,
+            SourceItem.source_type,
+            SourceItem.is_important,
+        )
         .join(SourceItem, SourceItem.id == SourceTag.source_item_id)
         .where(_effective_time_between(start_at, end_at))
-        .group_by(SourceTag.tag_id)
     ).all()
-
-
-def _heat_score(trigger_count: int, source_count: int) -> float:
-    return float(trigger_count)
 
 
 def aggregate_edges(db: Session, now: datetime | None = None) -> JobResult:
@@ -1019,13 +1078,13 @@ def latest_rankings(db: Session, tag_type: str, window: str, latest_stat: dateti
     )
     if tag_type != "all":
         stmt = stmt.where(Tag.type == tag_type)
+    if window == "24h":
+        stmt = stmt.where(TagHeatSnapshot.trigger_count >= 2)
     stmt = stmt.order_by(TagHeatSnapshot.rank_no.asc())
     rows = db.execute(stmt).all()
     result = []
     current_ranks = _rank_no_by_tag_for_rows(rows, tag_type)
     for snapshot, tag in rows:
-        if window == "24h" and int(snapshot.trigger_count or 0) < 2:
-            continue
         current_rank_no = current_ranks[int(snapshot.tag_id)]
         snapshot_data = _snapshot_dict(snapshot)
         snapshot_data["rank_no"] = current_rank_no
@@ -1102,6 +1161,8 @@ def _rank_no_by_tag_for_snapshot(db: Session, window: str, stat_time: datetime, 
     )
     if tag_type != "all":
         stmt = stmt.join(Tag, Tag.id == TagHeatSnapshot.tag_id).where(Tag.type == tag_type)
+    if window == "24h":
+        stmt = stmt.where(TagHeatSnapshot.trigger_count >= 2)
     rows = list(db.execute(stmt.order_by(TagHeatSnapshot.rank_no.asc())))
     if tag_type == "all":
         return {int(tag_id): int(rank_no) for tag_id, rank_no in rows}

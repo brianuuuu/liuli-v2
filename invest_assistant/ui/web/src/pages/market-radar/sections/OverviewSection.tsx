@@ -10,16 +10,19 @@ import { TagTrendDrawer } from "./TagTrendDrawer";
 import {
   coolingTopRows,
   formatCurrentRank,
+  formatRankJourney,
   formatRankMovement,
   rankMovementClass,
+  rankVelocityScore,
   risingTopRows,
   risingTypes,
   risingWindows,
+  type HeatDirection,
   type RisingRankingType,
   type RisingRankingWindow
 } from "./overviewRisingRankings";
 
-type RisingRankingGroup = {
+type RawRankingGroup = {
   type: RisingRankingType;
   rows: TagHeat[];
 };
@@ -29,76 +32,12 @@ type SelectedTag = {
   window: RisingRankingWindow;
 };
 
-function loadMovementGroups(
-  window: RisingRankingWindow,
-  pickRows: (rows: TagHeat[]) => TagHeat[]
-): Promise<RisingRankingGroup[]> {
+function loadWindowRankings(window: RisingRankingWindow): Promise<RawRankingGroup[]> {
   return Promise.all(
     risingTypes.map(async (type) => ({
       type: type.value,
-      rows: pickRows(await listRankings(type.value, window))
+      rows: await listRankings(type.value, window)
     }))
-  );
-}
-
-type HeatMovementBoardProps = {
-  title: string;
-  direction: "up" | "down";
-  activeWindow: RisingRankingWindow;
-  rowsByType: Map<RisingRankingType, TagHeat[]>;
-  loading: boolean;
-  emptyDescription: string;
-  onWindowChange: (value: RisingRankingWindow) => void;
-  onSelectTag: (item: TagHeat, window: RisingRankingWindow) => void;
-};
-
-function HeatMovementBoard({
-  title,
-  direction,
-  activeWindow,
-  rowsByType,
-  loading,
-  emptyDescription,
-  onWindowChange,
-  onSelectTag
-}: HeatMovementBoardProps) {
-  return (
-    <WorkbenchCard
-      title={
-        <span className="heat-board-title">
-          <i className={`heat-board-dot is-${direction}`} aria-hidden="true" />
-          <span>{title}</span>
-        </span>
-      }
-      extra={
-        <Space size={4} className="toolbar-status-buttons heat-board-segmented">
-          {risingWindows.map((item) => (
-            <Button
-              key={item.value}
-              size="small"
-              className={activeWindow === item.value ? "toolbar-filter-button active" : "toolbar-filter-button"}
-              onClick={() => onWindowChange(item.value)}
-            >
-              {item.label}
-            </Button>
-          ))}
-        </Space>
-      }
-    >
-      <div className="market-rising-card-body">
-        {risingTypes.map((type) => (
-          <RisingRankingList
-            key={type.value}
-            title={type.label}
-            direction={direction}
-            rows={rowsByType.get(type.value) || []}
-            loading={loading}
-            emptyDescription={emptyDescription}
-            onSelect={(item) => onSelectTag(item, activeWindow)}
-          />
-        ))}
-      </div>
-    </WorkbenchCard>
   );
 }
 
@@ -106,20 +45,22 @@ function RisingRankingList({
   title,
   direction,
   rows,
+  totalPoolSize,
   loading,
   emptyDescription,
   onSelect
 }: {
   title: string;
-  direction: "up" | "down";
+  direction: HeatDirection;
   rows: TagHeat[];
+  totalPoolSize: number;
   loading: boolean;
   emptyDescription: string;
   onSelect: (item: TagHeat) => void;
 }) {
-  const maxDelta = useMemo(
-    () => Math.max(...rows.map((item) => Math.abs(Number(item.rank_change || 0))), 1),
-    [rows]
+  const maxVelocity = useMemo(
+    () => Math.max(...rows.map((item) => rankVelocityScore(item, totalPoolSize)), 0.1),
+    [rows, totalPoolSize]
   );
 
   return (
@@ -131,8 +72,9 @@ function RisingRankingList({
       {rows.length ? (
         <div className="market-rising-list-rows">
           {rows.map((item, index) => {
-            const delta = Math.abs(Number(item.rank_change || 0));
-            const barPct = delta > 0 ? Math.max(16, Math.round((delta / maxDelta) * 100)) : 0;
+            const isNew = item.rank_movement === "new";
+            const velocity = rankVelocityScore(item, totalPoolSize);
+            const barPct = velocity > 0 ? Math.max(16, Math.round((velocity / maxVelocity) * 100)) : 0;
             const rankPath =
               item.previous_rank_no && item.rank_no
                 ? `第 ${item.previous_rank_no} 名 → 第 ${item.rank_no} 名`
@@ -144,7 +86,7 @@ function RisingRankingList({
                 title={
                   <>
                     <div>{tagName(item)} · {rankPath}</div>
-                    <div>热度 {Number(item.heat_score || 0).toFixed(1)} · 命中 {Number(item.trigger_count || 0)} 次</div>
+                    <div>加权热度 {Number(item.heat_score || 0).toFixed(1)} · 命中 {Number(item.trigger_count || 0)} 条</div>
                   </>
                 }
               >
@@ -158,18 +100,25 @@ function RisingRankingList({
                       {index + 1}
                     </span>
                     <span className="market-rising-name">{tagName(item)}</span>
-                    <span className="market-rising-name-rank">{formatCurrentRank(item)}</span>
+                    <span className="market-rising-name-rank">{formatRankJourney(item)}</span>
                   </span>
-                  <strong className={`track-change ${rankMovementClass(item)}`}>
-                    {barPct > 0 ? (
-                      <span
-                        className={`market-rising-move-bar is-${direction}`}
-                        style={{ width: `${barPct}%` }}
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                    <span className="market-rising-move-text">{formatRankMovement(item)}</span>
-                  </strong>
+                  <span className="market-rising-right">
+                    <span className="market-rising-heat">热度 {Number(item.heat_score || 0).toFixed(1)}</span>
+                    {isNew ? (
+                      <span className="market-rising-new-tag">{formatRankMovement(item)}</span>
+                    ) : (
+                      <strong className={`track-change ${rankMovementClass(item)}`}>
+                        {barPct > 0 ? (
+                          <span
+                            className={`market-rising-move-bar is-${direction}`}
+                            style={{ width: `${barPct}%` }}
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                        <span className="market-rising-move-text">{formatRankMovement(item)}</span>
+                      </strong>
+                    )}
+                  </span>
                 </button>
               </Tooltip>
             );
@@ -183,22 +132,19 @@ function RisingRankingList({
 }
 
 export function OverviewSection({ onNavigateTab }: { onNavigateTab?: (tab: string) => void }) {
-  const [activeRisingWindow, setActiveRisingWindow] = useState<RisingRankingWindow>("7d");
-  const [activeCoolingWindow, setActiveCoolingWindow] = useState<RisingRankingWindow>("7d");
+  const [direction, setDirection] = useState<HeatDirection>("up");
+  const [activeWindow, setActiveWindow] = useState<RisingRankingWindow>("7d");
   const [selectedTag, setSelectedTag] = useState<SelectedTag | null>(null);
+
   const overview = useAsyncData(useCallback(getMarketOverview, []), {
     source_items: 0,
     tags: 0,
     active_tags: 0,
     ai_tag_suggestions: 0
   });
-  const risingRankings = useAsyncData(
-    useCallback(() => loadMovementGroups(activeRisingWindow, risingTopRows), [activeRisingWindow]),
-    [] as RisingRankingGroup[]
-  );
-  const coolingRankings = useAsyncData(
-    useCallback(() => loadMovementGroups(activeCoolingWindow, coolingTopRows), [activeCoolingWindow]),
-    [] as RisingRankingGroup[]
+  const windowRankings = useAsyncData(
+    useCallback(() => loadWindowRankings(activeWindow), [activeWindow]),
+    [] as RawRankingGroup[]
   );
   const pendingSuggestions = useAsyncData(useCallback(() => listAiTagSuggestions("pending", { limit: 1, offset: 0 }), []), {
     items: [],
@@ -208,29 +154,39 @@ export function OverviewSection({ onNavigateTab }: { onNavigateTab?: (tab: strin
     has_more: false
   });
 
-  const risingGroupByType = useMemo(
-    () => new Map(risingRankings.data.map((item) => [item.type, item.rows])),
-    [risingRankings.data]
+  const rowsByType = useMemo(() => {
+    const picker = direction === "up" ? risingTopRows : coolingTopRows;
+    return new Map(windowRankings.data.map((group) => [group.type, picker(group.rows)]));
+  }, [windowRankings.data, direction]);
+
+  const poolSizeByType = useMemo(
+    () => new Map(windowRankings.data.map((group) => [group.type, group.rows.length])),
+    [windowRankings.data]
   );
-  const coolingGroupByType = useMemo(
-    () => new Map(coolingRankings.data.map((item) => [item.type, item.rows])),
-    [coolingRankings.data]
+
+  const latestStat = useMemo(
+    () =>
+      windowRankings.data
+        .flatMap((group) => group.rows)
+        .map((item) => item.stat_time)
+        .sort()
+        .at(-1),
+    [windowRankings.data]
   );
-  const latestStat = [...risingRankings.data, ...coolingRankings.data]
-    .flatMap((item) => item.rows)
-    .map((item) => item.stat_time)
-    .sort()
-    .at(-1);
   const latestStatText = latestStat ? formatTime(latestStat).slice(5, 16) : "-";
   const activeTagCount = overview.data.active_tags;
   const pendingSuggestionCount =
     pendingSuggestions.loading || pendingSuggestions.error
       ? overview.data.ai_tag_suggestions
       : pendingSuggestions.data.total;
+  const activeWindowMeta = risingWindows.find((item) => item.value === activeWindow) || risingWindows[0];
 
-  const handleSelectTag = useCallback((item: TagHeat, window: RisingRankingWindow) => {
-    setSelectedTag({ item, window });
-  }, []);
+  const handleSelectTag = useCallback(
+    (item: TagHeat) => {
+      setSelectedTag({ item, window: activeWindow });
+    },
+    [activeWindow]
+  );
 
   function kpiButtonProps(tab: string) {
     if (!onNavigateTab) return undefined;
@@ -282,35 +238,71 @@ export function OverviewSection({ onNavigateTab }: { onNavigateTab?: (tab: strin
               <Statistic
                 title="最新统计"
                 value={latestStatText}
-                loading={risingRankings.loading || coolingRankings.loading}
+                loading={windowRankings.loading}
               />
             </WorkbenchCard>
           </div>
         </Col>
       </Row>
 
-      <div className="market-overview-grid">
-        <HeatMovementBoard
-          title="热度升温榜"
-          direction="up"
-          activeWindow={activeRisingWindow}
-          rowsByType={risingGroupByType}
-          loading={risingRankings.loading}
-          emptyDescription="暂无升温数据"
-          onWindowChange={setActiveRisingWindow}
-          onSelectTag={handleSelectTag}
-        />
-        <HeatMovementBoard
-          title="热度降温榜"
-          direction="down"
-          activeWindow={activeCoolingWindow}
-          rowsByType={coolingGroupByType}
-          loading={coolingRankings.loading}
-          emptyDescription="暂无降温数据"
-          onWindowChange={setActiveCoolingWindow}
-          onSelectTag={handleSelectTag}
-        />
-      </div>
+      <WorkbenchCard
+        className="heat-movement-card"
+        title={
+          <div className="heat-board-head">
+            <span>热度异动榜</span>
+            <div className="heat-direction-switch" role="group" aria-label="异动方向">
+              <button
+                type="button"
+                className={direction === "up" ? "heat-direction-btn is-up active" : "heat-direction-btn is-up"}
+                aria-pressed={direction === "up"}
+                onClick={() => setDirection("up")}
+              >
+                <i className="heat-board-dot is-up" aria-hidden="true" />
+                <span>升温</span>
+              </button>
+              <button
+                type="button"
+                className={direction === "down" ? "heat-direction-btn is-down active" : "heat-direction-btn is-down"}
+                aria-pressed={direction === "down"}
+                onClick={() => setDirection("down")}
+              >
+                <i className="heat-board-dot is-down" aria-hidden="true" />
+                <span>降温</span>
+              </button>
+            </div>
+            <span className="heat-board-subtitle">{activeWindowMeta.baselineLabel}</span>
+          </div>
+        }
+        extra={
+          <Space size={4} className="toolbar-status-buttons heat-board-segmented">
+            {risingWindows.map((item) => (
+              <Button
+                key={item.value}
+                size="small"
+                className={activeWindow === item.value ? "toolbar-filter-button active" : "toolbar-filter-button"}
+                onClick={() => setActiveWindow(item.value)}
+              >
+                {item.label}
+              </Button>
+            ))}
+          </Space>
+        }
+      >
+        <div className="market-rising-card-body">
+          {risingTypes.map((type) => (
+            <RisingRankingList
+              key={type.value}
+              title={type.label}
+              direction={direction}
+              rows={rowsByType.get(type.value) || []}
+              totalPoolSize={poolSizeByType.get(type.value) || 0}
+              loading={windowRankings.loading}
+              emptyDescription={direction === "up" ? "暂无升温数据" : "暂无降温数据"}
+              onSelect={handleSelectTag}
+            />
+          ))}
+        </div>
+      </WorkbenchCard>
 
       <TagTrendDrawer
         open={Boolean(selectedTag)}

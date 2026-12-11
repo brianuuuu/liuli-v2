@@ -2,12 +2,12 @@ import type { RankingType, RankingWindow } from "../../../api/marketRadar";
 import type { TagHeat } from "../../../types/api";
 
 export type RisingRankingType = Exclude<RankingType, "all">;
-export type RisingRankingWindow = Extract<RankingWindow, "24h" | "7d" | "30d">;
+export type RisingRankingWindow = Extract<RankingWindow, "7d" | "30d">;
+export type HeatDirection = "up" | "down";
 
-export const risingWindows: { value: RisingRankingWindow; label: string }[] = [
-  { value: "24h", label: "最近24小时" },
-  { value: "7d", label: "最近7天" },
-  { value: "30d", label: "最近30天" }
+export const risingWindows: { value: RisingRankingWindow; label: string; baselineLabel: string }[] = [
+  { value: "7d", label: "最近7天", baselineLabel: "较 1 天前排名" },
+  { value: "30d", label: "最近30天", baselineLabel: "较 7 天前排名" }
 ];
 
 export const risingTypes: { value: RisingRankingType; label: string }[] = [
@@ -16,37 +16,87 @@ export const risingTypes: { value: RisingRankingType; label: string }[] = [
   { value: "stock", label: "标的" }
 ];
 
+// 对数跃迁平滑常数：避免高位微小变动失真，同时让「第 18→6 名」稳压尾部「第 232→137 名」
+const RANK_SMOOTH_K = 5;
+const DENSE_POOL_THRESHOLD = 60;
+const RISING_ACTIVE_MAX_RANK = 80;
+const NEW_BURST_MAX_RANK = 40;
+const COOLING_ACTIVE_PREV_MAX_RANK = 80;
+const MIN_DENSE_ACTIVITY = 3;
+
+function inferPreviousRank(item: Pick<TagHeat, "rank_no" | "previous_rank_no" | "rank_change">): number | null {
+  if (item.previous_rank_no != null && Number(item.previous_rank_no) > 0) {
+    return Number(item.previous_rank_no);
+  }
+  const curr = Number(item.rank_no || 0);
+  const change = Number(item.rank_change || 0);
+  if (curr > 0 && change !== 0) {
+    return Math.max(1, curr + change);
+  }
+  return null;
+}
+
+function itemActivity(item: Pick<TagHeat, "trigger_count" | "heat_score">): number {
+  return Math.max(Number(item.trigger_count || 0), Number(item.heat_score || 0));
+}
+
+export function rankVelocityScore(
+  item: Pick<TagHeat, "rank_no" | "previous_rank_no" | "rank_change" | "rank_movement">,
+  totalRows = 60
+): number {
+  const curr = Math.max(1, Number(item.rank_no || 1));
+  if (item.rank_movement === "new") {
+    const virtualPrev = Math.min(Math.max(totalRows, curr) + 1, Math.max(curr + 15, 65));
+    return Math.log((virtualPrev + RANK_SMOOTH_K) / (curr + RANK_SMOOTH_K));
+  }
+  const change = Number(item.rank_change || 0);
+  const prev = inferPreviousRank(item);
+  if (!prev || change === 0) return 0;
+  if (change > 0) return Math.log((prev + RANK_SMOOTH_K) / (curr + RANK_SMOOTH_K));
+  return Math.log((curr + RANK_SMOOTH_K) / (prev + RANK_SMOOTH_K));
+}
+
+function compareByVelocity(a: TagHeat, b: TagHeat, totalRows: number): number {
+  const diffVelocity = rankVelocityScore(b, totalRows) - rankVelocityScore(a, totalRows);
+  if (Math.abs(diffVelocity) > 1e-9) return diffVelocity;
+  const byHeat = Number(b.heat_score || 0) - Number(a.heat_score || 0);
+  if (byHeat !== 0) return byHeat;
+  const byRank = Number(a.rank_no || 0) - Number(b.rank_no || 0);
+  if (byRank !== 0) return byRank;
+  return Number(a.id || 0) - Number(b.id || 0);
+}
+
 export function risingTopRows(rows: TagHeat[], limit = 10): TagHeat[] {
+  const totalRows = rows.length;
+  const densePool = totalRows > DENSE_POOL_THRESHOLD;
   return [...rows]
-    .filter((item) => item.rank_movement === "up" || item.rank_movement === "new")
-    .sort((a, b) => {
-      const aNew = a.rank_movement === "new" ? 1 : 0;
-      const bNew = b.rank_movement === "new" ? 1 : 0;
-      const byNew = aNew - bNew;
-      if (byNew !== 0) return byNew;
-      const byChange = Number(b.rank_change || 0) - Number(a.rank_change || 0);
-      if (byChange !== 0) return byChange;
-      const byHeat = Number(b.heat_score || 0) - Number(a.heat_score || 0);
-      if (byHeat !== 0) return byHeat;
-      const byRank = Number(a.rank_no || 0) - Number(b.rank_no || 0);
-      if (byRank !== 0) return byRank;
-      return Number(a.id || 0) - Number(b.id || 0);
+    .filter((item) => {
+      const curr = Number(item.rank_no || 0);
+      if (item.rank_movement === "up" && Number(item.rank_change || 0) > 0) {
+        if (!densePool) return true;
+        return curr > 0 && curr <= RISING_ACTIVE_MAX_RANK && itemActivity(item) >= MIN_DENSE_ACTIVITY;
+      }
+      if (item.rank_movement === "new") {
+        if (!densePool) return true;
+        return curr > 0 && curr <= NEW_BURST_MAX_RANK && itemActivity(item) >= MIN_DENSE_ACTIVITY;
+      }
+      return false;
     })
+    .sort((a, b) => compareByVelocity(a, b, totalRows))
     .slice(0, limit);
 }
 
 export function coolingTopRows(rows: TagHeat[], limit = 10): TagHeat[] {
+  const totalRows = rows.length;
+  const densePool = totalRows > DENSE_POOL_THRESHOLD;
   return [...rows]
-    .filter((item) => item.rank_movement === "down" && Number(item.rank_change || 0) < 0)
-    .sort((a, b) => {
-      const byChange = Number(a.rank_change || 0) - Number(b.rank_change || 0);
-      if (byChange !== 0) return byChange;
-      const byHeat = Number(b.heat_score || 0) - Number(a.heat_score || 0);
-      if (byHeat !== 0) return byHeat;
-      const byRank = Number(a.rank_no || 0) - Number(b.rank_no || 0);
-      if (byRank !== 0) return byRank;
-      return Number(a.id || 0) - Number(b.id || 0);
+    .filter((item) => {
+      if (item.rank_movement !== "down" || Number(item.rank_change || 0) >= 0) return false;
+      if (!densePool) return true;
+      const prev = inferPreviousRank(item);
+      return prev !== null && prev <= COOLING_ACTIVE_PREV_MAX_RANK;
     })
+    .sort((a, b) => compareByVelocity(a, b, totalRows))
     .slice(0, limit);
 }
 
@@ -60,6 +110,13 @@ export function formatRankMovement(value: Pick<TagHeat, "rank_change" | "rank_mo
 export function formatCurrentRank(value: Pick<TagHeat, "rank_no">): string {
   const rank = Number(value.rank_no || 0);
   return rank > 0 ? `第 ${rank} 名` : "";
+}
+
+export function formatRankJourney(value: Pick<TagHeat, "rank_no" | "previous_rank_no">): string {
+  const curr = Number(value.rank_no || 0);
+  const prev = Number(value.previous_rank_no || 0);
+  if (prev > 0 && curr > 0) return `#${prev}→#${curr}`;
+  return formatCurrentRank(value);
 }
 
 export function rankMovementClass(value: Pick<TagHeat, "rank_change" | "rank_movement">): string {

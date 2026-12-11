@@ -161,6 +161,9 @@ def get_dashboard(db: Session) -> dict:
     def latest_heat(track_id: int, window: str) -> float:
         return round(float(latest_heat_by_track_window.get((track_id, window), {}).get("heat_score") or 0), 2)
 
+    def latest_trigger_count(track_id: int, window: str) -> int:
+        return int(latest_heat_by_track_window.get((track_id, window), {}).get("trigger_count") or 0)
+
     rank_changes_by_track_window = _dashboard_rank_changes_by_track_window(db, track_ids, latest_stat_by_window)
 
     def latest_rank_change(track_id: int, window: str) -> int | None:
@@ -197,7 +200,7 @@ def get_dashboard(db: Session) -> dict:
                 "track_id": track.id,
                 "track_name": track.name,
                 "status": track.status,
-                "current_heat": latest_heat(track.id, TRACK_HEAT_WINDOW),
+                "current_heat": latest_trigger_count(track.id, TRACK_HEAT_WINDOW),
                 "today_material_count": int(material_count.get("total", 0)),
                 "confirmed_material_count": int(material_count.get("confirmed", 0)),
                 "processed_material_count": int(material_count.get("processed", 0)),
@@ -385,6 +388,7 @@ def _dashboard_latest_heat_by_track_window(
             TrackTagRelation.track_id,
             TagHeatSnapshot.window_type,
             func.sum(TagHeatSnapshot.heat_score).label("heat_score"),
+            func.sum(TagHeatSnapshot.trigger_count).label("trigger_count"),
         )
         .select_from(TrackTagRelation)
         .join(TagHeatSnapshot, TagHeatSnapshot.tag_id == TrackTagRelation.tag_id)
@@ -398,8 +402,9 @@ def _dashboard_latest_heat_by_track_window(
     return {
         (int(track_id), str(window)): {
             "heat_score": float(heat_score or 0),
+            "trigger_count": int(trigger_count or 0),
         }
-        for track_id, window, heat_score in rows
+        for track_id, window, heat_score, trigger_count in rows
     }
 
 

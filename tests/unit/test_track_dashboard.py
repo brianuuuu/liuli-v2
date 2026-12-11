@@ -220,8 +220,8 @@ def test_track_dashboard_warming_summary_uses_7d_rank_change_by_default():
             TrackTagRelation(track_id=other_track.id, tag_id=other_tag.id, status="active"),
         ]
     )
-    add_heat(db, tag.id, "24h", now - timedelta(hours=1), 8, 2)
-    add_heat(db, other_tag.id, "24h", now - timedelta(hours=1), 12, 1)
+    add_heat(db, tag.id, "24h", now - timedelta(days=1), 8, 2)
+    add_heat(db, other_tag.id, "24h", now - timedelta(days=1), 12, 1)
     add_heat(db, tag.id, "24h", now, 10, 1)
     add_heat(db, other_tag.id, "24h", now, 6, 2)
     add_heat(db, tag.id, "7d", now - timedelta(days=1), 9, 1)
@@ -237,21 +237,25 @@ def test_track_dashboard_warming_summary_uses_7d_rank_change_by_default():
     assert dashboard["summary"]["warming_tracks_count"] == 0
 
 
-def test_aggregate_heat_uses_tag_hit_count_and_supported_windows():
+def test_aggregate_heat_uses_time_decay_content_weight_and_supported_windows():
     db = make_session()
     old_time = datetime(2026, 5, 30, 9, 0, tzinfo=timezone.utc)
     new_time = datetime(2026, 5, 31, 9, 0, tzinfo=timezone.utc)
     tag = Tag(name="机器人", type="track", status="active")
-    competitor_a = Tag(name="AI算力", type="track", status="active")
-    competitor_b = Tag(name="商业航天", type="track", status="active")
-    db.add_all([tag, competitor_a, competitor_b])
+    imp_tag = Tag(name="AI算力", type="track", status="active")
+    db.add_all([tag, imp_tag])
     db.flush()
     db.add(TagHeatSnapshot(tag_id=tag.id, window_type="24h", stat_time=old_time, trigger_count=1, source_count=1, heat_score=1, avg_count=1, rank_no=1))
     old_source = SourceItem(source_type="news", source_name="manual", title="旧材料", content="机器人", publish_time=old_time)
     new_source = SourceItem(source_type="news", source_name="manual", title="新材料", content="机器人", publish_time=new_time)
-    db.add_all([old_source, new_source])
+    imp_source = SourceItem(source_type="announcement", source_name="cninfo", title="重要公告", content="AI算力", publish_time=new_time, is_important=True)
+    db.add_all([old_source, new_source, imp_source])
     db.flush()
-    db.add_all([SourceTag(source_item_id=old_source.id, tag_id=tag.id, confidence=1, extractor="test"), SourceTag(source_item_id=new_source.id, tag_id=tag.id, confidence=1, extractor="test")])
+    db.add_all([
+        SourceTag(source_item_id=old_source.id, tag_id=tag.id, confidence=1, extractor="test"),
+        SourceTag(source_item_id=new_source.id, tag_id=tag.id, confidence=1, extractor="test"),
+        SourceTag(source_item_id=imp_source.id, tag_id=imp_tag.id, confidence=1, extractor="test"),
+    ])
     db.commit()
 
     result = aggregate_heat(db, now=new_time)
@@ -262,15 +266,29 @@ def test_aggregate_heat_uses_tag_hit_count_and_supported_windows():
     assert windows <= {"24h", "7d", "30d"}
     assert old_time.replace(tzinfo=None) in stat_times
     assert new_time.replace(tzinfo=None) in stat_times
-    latest = db.scalar(
+    latest_normal = db.scalar(
         select(TagHeatSnapshot).where(
+            TagHeatSnapshot.tag_id == tag.id,
             TagHeatSnapshot.window_type == "24h",
             TagHeatSnapshot.stat_time == new_time.replace(tzinfo=None),
         )
     )
-    assert latest is not None
-    assert latest.heat_score == latest.trigger_count
-    assert result.inserted_count >= 3
+    latest_imp = db.scalar(
+        select(TagHeatSnapshot).where(
+            TagHeatSnapshot.tag_id == imp_tag.id,
+            TagHeatSnapshot.window_type == "24h",
+            TagHeatSnapshot.stat_time == new_time.replace(tzinfo=None),
+        )
+    )
+    assert latest_normal is not None and latest_imp is not None
+    # 24h 半衰期 8h：1 条新新闻(1.0) + 1 条 24h 前旧新闻(0.125) = 1.125 -> 1.12/1.13，小于 2.0 且大于 1.0
+    assert latest_normal.trigger_count == 2
+    assert 1.1 <= latest_normal.heat_score <= 1.15
+    # 公告/重要快讯 1.5x 权重：1 条即时重要公告(1.5) 高于 1 条新新闻 + 1 条 24h 前旧新闻(1.13)
+    assert latest_imp.trigger_count == 1
+    assert latest_imp.heat_score == 1.5
+    assert latest_imp.rank_no < latest_normal.rank_no
+    assert result.inserted_count >= 6
 
 
 def test_latest_rankings_returns_rank_movement_and_filters_low_24h_hits():
@@ -284,8 +302,8 @@ def test_latest_rankings_returns_rank_movement_and_filters_low_24h_hits():
     tag_one = Tag(name="低基数", type="hotword", status="active")
     db.add_all([tag_up, tag_down, tag_new, tag_one])
     db.flush()
-    ignored_previous = now - timedelta(minutes=10)
-    previous = now - timedelta(hours=1)
+    ignored_previous = now - timedelta(hours=2)
+    previous = now - timedelta(days=1)
     add_heat(db, tag_up.id, "24h", ignored_previous, 6, 1)
     add_heat(db, tag_down.id, "24h", ignored_previous, 5, 2)
     add_heat(db, tag_down.id, "24h", previous, 5, 1)
@@ -358,7 +376,7 @@ def test_latest_rankings_uses_window_specific_rank_change_baselines():
     db.flush()
 
     baselines = {
-        "24h": now - timedelta(hours=1),
+        "24h": now - timedelta(days=1),
         "7d": now - timedelta(days=1),
         "30d": now - timedelta(days=7),
     }
@@ -408,6 +426,33 @@ def test_aggregate_heat_uses_created_at_when_publish_time_missing_or_in_future()
     assert snapshots["24h"].trigger_count == 3
     assert snapshots["30d"].trigger_count == 3
     assert {row.stat_time for row in snapshots.values()} == {now}
+
+
+def test_aggregate_heat_handles_beijing_tz_with_sqlite_naive_timestamps():
+    db = make_session()
+    now_bj = beijing_now().replace(microsecond=0)
+    tag = Tag(name="算力中心", type="hotword", status="active")
+    db.add(tag)
+    db.flush()
+    recent_item = SourceItem(
+        source_type="news",
+        source_name="富途牛牛",
+        title="最新快讯",
+        content="算力中心",
+        publish_time=now_bj - timedelta(minutes=10),
+        created_at=now_bj - timedelta(minutes=10),
+    )
+    db.add(recent_item)
+    db.flush()
+    db.add(SourceTag(source_item_id=recent_item.id, tag_id=tag.id, confidence=1, extractor="test"))
+    db.commit()
+
+    aggregate_heat(db, now=now_bj)
+
+    snap = db.scalar(select(TagHeatSnapshot).where(TagHeatSnapshot.tag_id == tag.id, TagHeatSnapshot.window_type == "24h"))
+    assert snap is not None
+    assert snap.trigger_count == 1
+    assert snap.heat_score >= 0.95
 
 
 def test_tag_trend_points_limits_range_and_downsamples():
