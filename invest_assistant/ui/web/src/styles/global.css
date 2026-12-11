@@ -5409,16 +5409,16 @@ body {
 .flash-command-summary {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
   min-width: 0;
   color: var(--ll-muted);
   font-size: 12px;
-  white-space: nowrap;
 }
 
-.flash-command-summary span + span {
-  padding-left: 8px;
-  border-left: 1px solid var(--ll-border);
+.flash-command-summary .ant-tag {
+  margin: 0;
+  font-size: 12px;
 }
 
 .flash-command-actions {
@@ -5458,10 +5458,23 @@ body {
   padding: 14px;
 }
 
+.flash-filter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
 .flash-filter-panel h5 {
-  margin-top: 0;
-  margin-bottom: 14px;
+  margin: 0;
   color: var(--ll-text);
+}
+
+.flash-filter-count {
+  color: var(--ll-accent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .flash-filter-panel .ant-input-affix-wrapper,
@@ -5502,51 +5515,56 @@ body {
 }
 
 .flash-segment.active.important {
-  background: #fff7ed;
-  color: #c2410c;
+  background: color-mix(in srgb, var(--ll-warn) 15%, transparent);
+  color: var(--ll-warn);
 }
 
 .flash-scroll {
   max-height: calc(100vh - 194px);
   min-height: 520px;
   overflow-y: auto;
-  padding: 12px 14px 14px;
+  padding: 0 14px 14px;
 }
 
 .flash-feed {
   display: grid;
   gap: 0;
+  transition: opacity 0.14s ease;
 }
 
-.flash-date-row,
+.flash-feed.is-refreshing {
+  opacity: 0.55;
+}
+
 .flash-row {
   display: grid;
-  grid-template-columns: 26px minmax(0, 1fr);
-  gap: 12px;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 10px;
 }
 
 .flash-date-row {
-  grid-template-columns: 1fr;
-  min-height: 30px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 10px 0 6px;
+  background: var(--ll-panel);
 }
 
 .flash-date-label {
   display: flex;
   align-items: center;
-  grid-column: 1 / -1;
-  gap: 12px;
+  gap: 10px;
   color: var(--ll-muted);
   font-size: 12px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-.flash-date-label::before,
 .flash-date-label::after {
-  content: none;
-}
-
-.flash-row {
-  min-height: 90px;
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--ll-border-soft);
 }
 
 .flash-rail {
@@ -5563,13 +5581,9 @@ body {
   transform: translateX(-50%);
 }
 
-.flash-date-row > .flash-rail-line {
-  display: none;
-}
-
 .flash-dot {
   position: absolute;
-  top: 16px;
+  top: 15px;
   left: 50%;
   width: 8px;
   height: 8px;
@@ -5615,12 +5629,23 @@ body {
   display: block;
   width: 100%;
   min-width: 0;
-  padding: 8px 0 14px;
+  padding: 7px 10px 10px;
   border: 0;
+  border-bottom: 1px solid var(--ll-border-soft);
+  border-radius: 0;
   background: transparent;
   color: var(--ll-text);
+  font-family: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.flash-line:hover,
+.flash-line:focus-visible {
+  border-radius: 6px;
+  background: var(--ll-table-row-hover);
+  outline: none;
 }
 
 .flash-line:hover .flash-title {
@@ -5679,9 +5704,8 @@ body {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
-  min-height: 22px;
-  margin-top: 7px;
+  gap: 5px;
+  margin-top: 6px;
   color: var(--ll-muted);
   font-size: 12px;
 }
@@ -5705,10 +5729,14 @@ body {
 }
 
 .flash-tags .flash-tag.active {
-  border-color: #d6dee8;
-  background: #f8fafc;
-  color: #334155;
-  font-weight: 400;
+  border-color: color-mix(in srgb, var(--ll-accent) 45%, transparent);
+  background: var(--ll-accent-soft);
+  color: var(--ll-accent);
+  font-weight: 500;
+}
+
+.flash-detail-tags {
+  margin: -4px 0 18px;
 }
 
 .job-center-layout {
@@ -6290,9 +6318,10 @@ body {
 }
 
 [data-theme="dark"] .flash-tags .flash-tag.active {
-  border-color: rgba(139, 148, 158, 0.32);
-  background: rgba(255, 255, 255, 0.04);
-  color: #c9d1d9;
+  border-color: color-mix(in srgb, var(--ll-accent) 45%, transparent);
+  background: var(--ll-accent-soft);
+  color: var(--ll-accent);
+  font-weight: 500;
 }
 
 [data-theme="dark"] .job-card:hover {

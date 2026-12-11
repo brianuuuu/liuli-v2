@@ -1,11 +1,13 @@
 import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import { Button, Drawer, Input, Select, Space, Tag, Typography, message } from "antd";
-import { UIEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { UIEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listSourceItems } from "../../../api/marketRadar";
 import { EmptyAction } from "../../../components/common/EmptyAction";
 import type { MarketTag, SourceItem } from "../../../types/api";
 import { FLASH_PAGE_SIZE, shouldLoadNextFlashPage } from "./flashPagination";
 import { formatTime } from "./shared";
+
+const FILTER_DEBOUNCE_MS = 300;
 
 const sourceTypeOptions = [
   { value: "news", label: "新闻" },
@@ -26,6 +28,7 @@ const sourceFilterOptions = [
 ];
 
 const sourceTypeNames: Record<string, string> = Object.fromEntries(sourceTypeOptions.map((option) => [option.value, option.label]));
+const sourceFilterNames: Record<string, string> = Object.fromEntries(sourceFilterOptions.map((option) => [option.value, option.label]));
 
 function sameText(a?: string | null, b?: string | null) {
   const normalize = (value?: string | null) => (value || "").replace(/\s+/g, "");
@@ -40,6 +43,35 @@ function flashDate(item: SourceItem) {
   return item.publish_time ? item.publish_time.slice(0, 10) : "未注明日期";
 }
 
+function formatClockTime(value?: string | null) {
+  const full = formatTime(value);
+  return full.length >= 19 ? full.slice(11, 19) : full;
+}
+
+const shanghaiDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit"
+});
+
+function formatDateHeading(date: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
+  const now = new Date();
+  const today = shanghaiDateFormatter.format(now);
+  if (date === today) return `今天 · ${date}`;
+  const yesterday = shanghaiDateFormatter.format(new Date(now.getTime() - 24 * 3600 * 1000));
+  if (date === yesterday) return `昨天 · ${date}`;
+  return date;
+}
+
+function extractItemTags(item: SourceItem, limit = 8): MarketTag[] {
+  return (item.source_tags || [])
+    .map((sourceTag) => sourceTag.tag)
+    .filter((tag): tag is MarketTag => Boolean(tag))
+    .slice(0, limit);
+}
+
 function dotClass(item: SourceItem) {
   if (item.is_important) return "flash-dot important";
   if (item.source_type === "announcement" || item.source_type === "financial") return "flash-dot filing";
@@ -52,15 +84,40 @@ export function FlashSection() {
   const [loadingSources, setLoadingSources] = useState(true);
   const [loadingMoreSources, setLoadingMoreSources] = useState(false);
   const [hasMoreSources, setHasMoreSources] = useState(true);
+  const [keywordInput, setKeywordInput] = useState("");
   const [keyword, setKeyword] = useState("");
   const [sourceName, setSourceName] = useState<string | undefined>();
   const [sourceType, setSourceType] = useState<string | undefined>();
+  const [authorInput, setAuthorInput] = useState("");
   const [author, setAuthor] = useState("");
   const [importantOnly, setImportantOnly] = useState(false);
-  const [activeTagId, setActiveTagId] = useState<number | null>(null);
+  const [activeTag, setActiveTag] = useState<{ id: number; name: string } | null>(null);
   const [detail, setDetail] = useState<SourceItem | null>(null);
+  const requestVersionRef = useRef(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const activeTagId = activeTag?.id ?? null;
+
+  useEffect(() => {
+    if (!keywordInput.trim()) {
+      setKeyword("");
+      return;
+    }
+    const timer = window.setTimeout(() => setKeyword(keywordInput), FILTER_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [keywordInput]);
+
+  useEffect(() => {
+    if (!authorInput.trim()) {
+      setAuthor("");
+      return;
+    }
+    const timer = window.setTimeout(() => setAuthor(authorInput), FILTER_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [authorInput]);
 
   const loadSourcePage = useCallback(async (offset: number, replace: boolean) => {
+    const version = replace ? ++requestVersionRef.current : requestVersionRef.current;
     if (replace) {
       setLoadingSources(true);
     } else {
@@ -77,6 +134,7 @@ export function FlashSection() {
         tag_id: activeTagId ?? undefined,
         author: author.trim() || undefined
       });
+      if (version !== requestVersionRef.current) return;
       const nextItems = page.items;
       setHasMoreSources(page.has_more);
       setSourceItems((currentItems) => {
@@ -84,17 +142,21 @@ export function FlashSection() {
         const seenIds = new Set(currentItems.map((item) => item.id));
         return [...currentItems, ...nextItems.filter((item) => !seenIds.has(item.id))];
       });
+      if (replace && scrollRef.current) {
+        scrollRef.current.scrollTop = 0;
+      }
     } finally {
-      if (replace) {
-        setLoadingSources(false);
-      } else {
-        setLoadingMoreSources(false);
+      if (version === requestVersionRef.current) {
+        if (replace) {
+          setLoadingSources(false);
+        } else {
+          setLoadingMoreSources(false);
+        }
       }
     }
   }, [activeTagId, author, importantOnly, keyword, sourceName, sourceType]);
 
   const refreshFirstPage = useCallback(async () => {
-    setSourceItems([]);
     setHasMoreSources(true);
     await loadSourcePage(0, true);
   }, [loadSourcePage]);
@@ -103,14 +165,10 @@ export function FlashSection() {
     void refreshFirstPage();
   }, [refreshFirstPage]);
 
-  const rows = useMemo(() => {
-    return sourceItems;
-  }, [sourceItems]);
-
   const feedItems = useMemo(() => {
     const result: Array<{ type: "date"; date: string; key: string } | { type: "flash"; item: SourceItem; key: string }> = [];
     let lastDate = "";
-    rows.forEach((item) => {
+    sourceItems.forEach((item) => {
       const currentDate = flashDate(item);
       if (currentDate !== lastDate) {
         result.push({ type: "date", date: currentDate, key: `date-${currentDate}` });
@@ -119,19 +177,29 @@ export function FlashSection() {
       result.push({ type: "flash", item, key: `flash-${item.id}` });
     });
     return result;
-  }, [rows]);
+  }, [sourceItems]);
+
+  const activeFilterCount =
+    Number(Boolean(keyword.trim())) +
+    Number(Boolean(sourceName)) +
+    Number(Boolean(sourceType)) +
+    Number(Boolean(author.trim())) +
+    Number(Boolean(activeTag)) +
+    Number(importantOnly);
 
   function resetFilters() {
+    setKeywordInput("");
     setKeyword("");
     setSourceName(undefined);
     setSourceType(undefined);
+    setAuthorInput("");
     setAuthor("");
     setImportantOnly(false);
-    setActiveTagId(null);
+    setActiveTag(null);
   }
 
-  function toggleTagFilter(tagId: number) {
-    setActiveTagId((current) => (current === tagId ? null : tagId));
+  function toggleTagFilter(tag: { id: number; name: string }) {
+    setActiveTag((current) => (current?.id === tag.id ? null : { id: tag.id, name: tag.name }));
   }
 
   function handleFlashScroll(event: UIEvent<HTMLDivElement>) {
@@ -149,37 +217,79 @@ export function FlashSection() {
             <div className="flash-command-bar">
               <div className="flash-command-primary">
                 <div className="flash-toolbar-left" aria-label="快讯重要性筛选">
-                  <button className={!importantOnly ? "flash-segment active" : "flash-segment"} onClick={() => setImportantOnly(false)}>
+                  <button
+                    type="button"
+                    className={!importantOnly ? "flash-segment active" : "flash-segment"}
+                    onClick={() => setImportantOnly(false)}
+                  >
                     全部
                   </button>
-                  <button className={importantOnly ? "flash-segment active important" : "flash-segment"} onClick={() => setImportantOnly(true)}>
+                  <button
+                    type="button"
+                    className={importantOnly ? "flash-segment active important" : "flash-segment"}
+                    onClick={() => setImportantOnly(true)}
+                  >
                     重要
                   </button>
                 </div>
                 <div className="flash-command-summary">
-                  {activeTagId ? <span>已按标签筛选</span> : null}
+                  {activeTag ? (
+                    <Tag closable color="blue" onClose={() => setActiveTag(null)}>
+                      标签：{activeTag.name}
+                    </Tag>
+                  ) : null}
                   {author.trim() ? (
-                    <Tag closable onClose={() => setAuthor("")}>作者：{author.trim()}</Tag>
+                    <Tag
+                      closable
+                      onClose={() => {
+                        setAuthorInput("");
+                        setAuthor("");
+                      }}
+                    >
+                      作者：{author.trim()}
+                    </Tag>
+                  ) : null}
+                  {sourceName ? (
+                    <Tag closable onClose={() => setSourceName(undefined)}>
+                      来源：{sourceFilterNames[sourceName] || sourceName}
+                    </Tag>
+                  ) : null}
+                  {sourceType ? (
+                    <Tag closable onClose={() => setSourceType(undefined)}>
+                      类型：{sourceTypeNames[sourceType] || sourceType}
+                    </Tag>
+                  ) : null}
+                  {keyword.trim() ? (
+                    <Tag
+                      closable
+                      onClose={() => {
+                        setKeywordInput("");
+                        setKeyword("");
+                      }}
+                    >
+                      关键词：{keyword.trim()}
+                    </Tag>
                   ) : null}
                 </div>
               </div>
               <Space className="flash-command-actions" size={8}>
-                <Button size="small" icon={<ReloadOutlined />} loading={loadingSources} onClick={refreshFirstPage}>刷新</Button>
+                <Button size="small" icon={<ReloadOutlined />} loading={loadingSources} onClick={refreshFirstPage}>
+                  刷新
+                </Button>
               </Space>
             </div>
-            <div className="flash-scroll" onScroll={handleFlashScroll}>
-              <div className="flash-feed">
+            <div ref={scrollRef} className="flash-scroll" onScroll={handleFlashScroll}>
+              <div className={loadingSources && sourceItems.length > 0 ? "flash-feed is-refreshing" : "flash-feed"}>
                 {feedItems.map((entry) => {
                   if (entry.type === "date") {
                     return (
                       <div className="flash-date-row" key={entry.key}>
-                        <span className="flash-rail-line" />
-                        <div className="flash-date-label">{entry.date}</div>
+                        <div className="flash-date-label">{formatDateHeading(entry.date)}</div>
                       </div>
                     );
                   }
                   const item = entry.item;
-                  const itemTags = (item.source_tags || []).map((sourceTag) => sourceTag.tag).filter((tag): tag is MarketTag => Boolean(tag)).slice(0, 8);
+                  const itemTags = extractItemTags(item);
                   const sentiment = isSentiment(item);
                   return (
                     <article className="flash-row" key={entry.key}>
@@ -187,9 +297,11 @@ export function FlashSection() {
                         <span className="flash-rail-line" />
                         <span className={dotClass(item)} />
                       </div>
-                      <button className="flash-line" onClick={() => setDetail(item)}>
+                      <button type="button" className="flash-line" onClick={() => setDetail(item)}>
                         <div className="flash-line-head">
-                          <span className="flash-time">{formatTime(item.publish_time)}</span>
+                          <span className="flash-time" title={formatTime(item.publish_time)}>
+                            {formatClockTime(item.publish_time)}
+                          </span>
                           {sentiment && item.author ? (
                             <span
                               className="flash-author"
@@ -197,12 +309,14 @@ export function FlashSection() {
                               tabIndex={0}
                               onClick={(event) => {
                                 event.stopPropagation();
+                                setAuthorInput(item.author || "");
                                 setAuthor(item.author || "");
                               }}
                               onKeyDown={(event) => {
                                 if (event.key !== "Enter" && event.key !== " ") return;
                                 event.preventDefault();
                                 event.stopPropagation();
+                                setAuthorInput(item.author || "");
                                 setAuthor(item.author || "");
                               }}
                             >
@@ -210,7 +324,11 @@ export function FlashSection() {
                             </span>
                           ) : null}
                           <span>{item.source_name}</span>
-                          {sentiment ? <Tag color="purple">舆情</Tag> : <span>{sourceTypeNames[item.source_type] || item.source_type}</span>}
+                          {sentiment ? (
+                            <Tag color="purple">舆情</Tag>
+                          ) : (
+                            <span>{sourceTypeNames[item.source_type] || item.source_type}</span>
+                          )}
                           {item.is_important ? <Tag color="orange">重要</Tag> : null}
                         </div>
                         {sentiment ? null : <div className="flash-title">{item.title}</div>}
@@ -218,28 +336,30 @@ export function FlashSection() {
                         {!sentiment && sameText(item.title, item.content) ? null : (
                           <div className={sentiment ? "flash-content sentiment" : "flash-content"}>{item.content}</div>
                         )}
-                        <div className="flash-tags">
-                          {itemTags.length ? itemTags.map((tag) => (
-                            <Tag
-                              className={activeTagId === tag.id ? "flash-tag active" : "flash-tag"}
-                              key={tag.id}
-                              role="button"
-                              tabIndex={0}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                toggleTagFilter(tag.id);
-                              }}
-                              onKeyDown={(event) => {
-                                if (event.key !== "Enter" && event.key !== " ") return;
-                                event.preventDefault();
-                                event.stopPropagation();
-                                toggleTagFilter(tag.id);
-                              }}
-                            >
-                              {tag.name}
-                            </Tag>
-                          )) : <span>暂无命中标签</span>}
-                        </div>
+                        {itemTags.length > 0 ? (
+                          <div className="flash-tags">
+                            {itemTags.map((tag) => (
+                              <Tag
+                                className={activeTagId === tag.id ? "flash-tag active" : "flash-tag"}
+                                key={tag.id}
+                                role="button"
+                                tabIndex={0}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  toggleTagFilter(tag);
+                                }}
+                                onKeyDown={(event) => {
+                                  if (event.key !== "Enter" && event.key !== " ") return;
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  toggleTagFilter(tag);
+                                }}
+                              >
+                                {tag.name}
+                              </Tag>
+                            ))}
+                          </div>
+                        ) : null}
                       </button>
                     </article>
                   );
@@ -253,14 +373,18 @@ export function FlashSection() {
         </div>
 
         <aside className="flash-filter-panel">
-          <Typography.Title level={5}>筛选</Typography.Title>
+          <div className="flash-filter-head">
+            <Typography.Title level={5}>筛选</Typography.Title>
+            {activeFilterCount > 0 ? <span className="flash-filter-count">{activeFilterCount} 项生效</span> : null}
+          </div>
           <Space orientation="vertical" size={12} style={{ width: "100%" }}>
             <Input
               allowClear
               prefix={<SearchOutlined />}
               placeholder="搜索标题或正文"
-              value={keyword}
-              onChange={(event) => setKeyword(event.target.value)}
+              value={keywordInput}
+              onChange={(event) => setKeywordInput(event.target.value)}
+              onPressEnter={() => setKeyword(keywordInput)}
             />
             <Select
               allowClear
@@ -270,11 +394,18 @@ export function FlashSection() {
               options={sourceFilterOptions}
               optionFilterProp="label"
               onChange={setSourceName}
-              onSearch={(value) => setSourceName(value.trim() || undefined)}
             />
             <Select allowClear placeholder="类型" value={sourceType} options={sourceTypeOptions} onChange={setSourceType} />
-            <Input allowClear placeholder="舆情作者" value={author} onChange={(event) => setAuthor(event.target.value)} />
-            <Button block onClick={resetFilters}>重置筛选</Button>
+            <Input
+              allowClear
+              placeholder="舆情作者"
+              value={authorInput}
+              onChange={(event) => setAuthorInput(event.target.value)}
+              onPressEnter={() => setAuthor(authorInput)}
+            />
+            <Button block disabled={activeFilterCount === 0} onClick={resetFilters}>
+              重置筛选
+            </Button>
           </Space>
         </aside>
       </div>
@@ -290,8 +421,8 @@ export function FlashSection() {
           const match = content.match(/^【(.*?)】(.*)$/s);
           const lead = match ? match[1] : null;
           const body = match ? match[2].trim() : content;
-
           const sentiment = isSentiment(detail);
+          const detailTags = extractItemTags(detail, 12);
 
           return (
             <div className="flash-detail-container">
@@ -304,12 +435,12 @@ export function FlashSection() {
                     <span className="flash-detail-meta-divider">|</span>
                   </>
                 ) : null}
-                <span className="flash-detail-meta-item" style={{ fontWeight: 600, color: 'var(--ll-accent)' }}>
+                <span className="flash-detail-meta-item" style={{ fontWeight: 600, color: "var(--ll-accent)" }}>
                   {detail.source_name}
                 </span>
                 <span className="flash-detail-meta-divider">|</span>
                 <span className="flash-detail-meta-item">
-                  <Tag style={{ margin: 0, fontSize: '11px', height: '18px', lineHeight: '16px' }}>
+                  <Tag style={{ margin: 0, fontSize: "11px", height: "18px", lineHeight: "16px" }}>
                     {sourceTypeNames[detail.source_type] || detail.source_type}
                   </Tag>
                 </span>
@@ -318,6 +449,31 @@ export function FlashSection() {
                   {formatTime(detail.publish_time)}
                 </span>
               </div>
+
+              {detailTags.length > 0 ? (
+                <div className="flash-tags flash-detail-tags">
+                  {detailTags.map((tag) => (
+                    <Tag
+                      key={tag.id}
+                      className={activeTagId === tag.id ? "flash-tag active" : "flash-tag"}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => {
+                        toggleTagFilter(tag);
+                        setDetail(null);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter" && event.key !== " ") return;
+                        event.preventDefault();
+                        toggleTagFilter(tag);
+                        setDetail(null);
+                      }}
+                    >
+                      {tag.name}
+                    </Tag>
+                  ))}
+                </div>
+              ) : null}
 
               {lead ? (
                 <div className="flash-detail-lead">
@@ -330,7 +486,7 @@ export function FlashSection() {
               </div>
 
               <div className="flash-detail-actions">
-                <Button 
+                <Button
                   size="small"
                   onClick={() => {
                     navigator.clipboard.writeText(content);
@@ -340,10 +496,10 @@ export function FlashSection() {
                   复制原文
                 </Button>
                 {detail.source_url ? (
-                  <Button 
-                    size="small" 
-                    type="primary" 
-                    href={detail.source_url} 
+                  <Button
+                    size="small"
+                    type="primary"
+                    href={detail.source_url}
                     target="_blank"
                   >
                     查看外部链接
