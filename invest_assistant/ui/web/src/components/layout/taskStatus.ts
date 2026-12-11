@@ -5,6 +5,13 @@ export type TaskStatusView = {
   className: "status-ok" | "status-warn" | "status-danger";
 };
 
+export type TaskSummaryRow = {
+  key: string;
+  name: string;
+  meta: string;
+  tone: "ok" | "warn" | "danger";
+};
+
 function jobDisplayName(job?: Pick<JobConfig, "display_name" | "job_name"> | null) {
   return job?.display_name || job?.job_name || "";
 }
@@ -78,4 +85,51 @@ export function getTaskStatus(jobs: JobConfig[], requests: JobRunRequest[], load
   }
 
   return { label: appendLatestJob("任务正常", jobs), className: "status-ok" };
+}
+
+export function getTaskSummaryRows(jobs: JobConfig[], requests: JobRunRequest[]): TaskSummaryRow[] {
+  const jobNameMap = new Map(jobs.map((job) => [job.job_name, jobDisplayName(job)]));
+  const activeRows: TaskSummaryRow[] = [];
+  const seen = new Set<string>();
+
+  for (const job of jobs) {
+    if (job.last_status === "running") {
+      seen.add(job.job_name);
+      activeRows.push({ key: `run-job-${job.job_name}`, name: jobDisplayName(job), meta: "运行中", tone: "warn" });
+    }
+  }
+  for (const req of requests) {
+    if ((req.status === "running" || req.status === "pending") && !seen.has(req.job_name)) {
+      seen.add(req.job_name);
+      activeRows.push({
+        key: `req-${req.id}`,
+        name: jobNameMap.get(req.job_name) || req.job_name,
+        meta: req.status === "running" ? "运行中" : "待执行",
+        tone: "warn"
+      });
+    }
+  }
+  for (const job of jobs) {
+    if ((job.last_status === "failed" || job.last_status === "error") && job.config_json?.enabled !== false && !seen.has(job.job_name)) {
+      seen.add(job.job_name);
+      activeRows.push({
+        key: `fail-${job.job_name}`,
+        name: jobDisplayName(job),
+        meta: job.last_run_at ? `失败 · ${formatLatestRunTime(job.last_run_at)}` : "失败",
+        tone: "danger"
+      });
+    }
+  }
+  if (activeRows.length > 0) return activeRows.slice(0, 4);
+
+  return jobs
+    .filter((job) => job.last_run_at)
+    .sort((a, b) => new Date(b.last_run_at || "").getTime() - new Date(a.last_run_at || "").getTime())
+    .slice(0, 3)
+    .map((job) => ({
+      key: `recent-${job.job_name}`,
+      name: jobDisplayName(job),
+      meta: formatLatestRunTime(job.last_run_at || ""),
+      tone: "ok" as const
+    }));
 }

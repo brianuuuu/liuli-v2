@@ -276,45 +276,64 @@ body {
   font-size: 12px;
 }
 
-.search-shortcut {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 6px;
-  border: 1px solid var(--ll-border);
-  border-radius: 4px;
-  color: var(--ll-muted);
-  font-size: 11px;
-  line-height: 1;
-}
-
 .status-chip {
   display: inline-flex;
   align-items: center;
   height: 26px;
   gap: 6px;
-  padding: 0 11px;
-  border: 1px solid var(--ll-border);
+  padding: 0 10px;
+  border: 1px solid var(--ll-border-soft);
   border-radius: var(--ll-radius-sm);
-  background: var(--ll-panel);
+  background: transparent;
   color: var(--ll-text);
+  font-family: inherit;
   font-size: 12px;
   font-weight: 400;
   white-space: nowrap;
-  max-width: 560px;
+  max-width: 520px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  transition: all 0.2s ease;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.status-chip:hover,
+.status-chip:focus-visible {
+  border-color: var(--ll-border);
+  background: var(--ll-panel-subtle);
+  outline: none;
 }
 
 .status-chip i {
   width: 6px;
   height: 6px;
+  flex: none;
   border-radius: 50%;
+}
+
+.status-chip-word {
+  flex: none;
+  font-weight: 500;
+}
+
+.status-chip-detail {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ll-muted);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.status-chip.status-warn {
+  border-color: color-mix(in srgb, var(--ll-warn) 28%, var(--ll-border-soft));
 }
 
 .status-chip.status-warn .status-chip-word {
   color: var(--ll-warn);
+}
+
+.status-chip.status-danger {
+  border-color: color-mix(in srgb, var(--ll-danger) 32%, var(--ll-border-soft));
 }
 
 .status-chip.status-danger .status-chip-word {
@@ -333,9 +352,101 @@ body {
   background: var(--ll-danger);
 }
 
-.toolbar-item,
-.toolbar-button,
-.toolbar-icon {
+.status-chip.is-running i {
+  animation: status-dot-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes status-dot-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+.task-status-popover-body {
+  width: 268px;
+}
+
+.task-status-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--ll-border-soft);
+  color: var(--ll-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.task-status-popover-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ll-accent);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.task-status-popover-link:hover {
+  text-decoration: underline;
+}
+
+.task-status-popover-list {
+  display: grid;
+  gap: 5px;
+}
+
+.task-status-popover-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.task-status-popover-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ll-text);
+}
+
+.task-status-popover-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-status-popover-name i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.task-status-popover-name i.is-ok { background: var(--ll-success); }
+.task-status-popover-name i.is-warn { background: var(--ll-warn); }
+.task-status-popover-name i.is-danger { background: var(--ll-danger); }
+
+.task-status-popover-meta {
+  flex: none;
+  color: var(--ll-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.task-status-popover-meta.is-warn { color: var(--ll-warn); }
+.task-status-popover-meta.is-danger { color: var(--ll-danger); }
+
+.task-status-popover-empty {
+  color: var(--ll-muted);
+  font-size: 12px;
+}
+
+.toolbar-button {
   display: inline-flex;
   align-items: center;
   height: 26px;
@@ -345,8 +456,7 @@ body {
   white-space: nowrap;
 }
 
-.toolbar-button.ant-btn,
-.toolbar-icon.ant-btn {
+.toolbar-button.ant-btn {
   padding: 0 6px;
   border: 0;
   border-radius: var(--ll-radius-sm);
@@ -355,14 +465,9 @@ body {
   box-shadow: none;
 }
 
-.toolbar-button.ant-btn:hover,
-.toolbar-icon.ant-btn:hover {
+.toolbar-button.ant-btn:hover {
   background: var(--ll-panel-subtle);
   color: var(--ll-text);
-}
-
-.toolbar-icon.ant-btn {
-  width: 26px;
 }
 
 .user-button .anticon {
