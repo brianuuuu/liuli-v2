@@ -17,11 +17,11 @@ from invest_assistant.shared.pagination import Page
     "kind, expected",
     [
         ("stock", [1, 4]),
-        ("track", [2, 13]),
-        ("market", [3]),
-        ("portfolio", [5, 6, 7, 8, 9]),
+        ("track", [2, 13, 15]),
+        ("market", [3, 14]),
+        ("portfolio", [5, 6, 7, 8, 9, 16]),
         ("other", [10, 11, 12]),
-        (None, list(range(1, 14))),
+        (None, list(range(1, 17))),
     ],
 )
 def test_report_kind_includes_module_uploads_and_legacy_targets(kind, expected):
@@ -43,12 +43,15 @@ def test_report_kind_includes_module_uploads_and_legacy_targets(kind, expected):
             "(10, 'knowledge_base', NULL, 'mcp_upload', '专题观察'),"
             "(11, 'alert_center', NULL, 'mcp_upload', '事件备忘'),"
             "(12, 'report_library', 'custom', 'mcp_upload', '研究方法笔记'),"
-            "(13, 'knowledge_base', NULL, 'mcp_upload', '赛道专题')) " + sql
+            "(13, 'knowledge_base', NULL, 'mcp_upload', '赛道专题'),"
+            "(14, 'market_radar', NULL, 'mcp_upload', '2026年中央经济工作会议：政策增量、赛道机会与实盘组合影响'),"
+            "(15, 'track_discovery', NULL, 'mcp_upload', 'AI电力核心标的梳理'),"
+            "(16, 'portfolio', NULL, 'mcp_upload', '实盘周复盘：赛道轮动与市场日报回顾')) " + sql
         ).fetchall()
     assert [row[0] for row in rows] == expected
 
 
-def test_report_api_accepts_other_with_pagination(monkeypatch):
+def test_report_api_accepts_other_with_pagination_and_query(monkeypatch):
     app = FastAPI()
     app.include_router(report_router.router)
     db = object()
@@ -58,8 +61,8 @@ def test_report_api_accepts_other_with_pagination(monkeypatch):
     monkeypatch.setattr(report_router.service, "list_reports_page", list_page)
 
     with TestClient(app) as client:
-        response = client.get("/api/reports?report_kind=other&offset=50&limit=50")
+        response = client.get("/api/reports?report_kind=other&offset=50&limit=50&q=%E8%B5%9B%E9%81%93")
 
     assert response.status_code == 200
     assert response.json()["has_more"] is False
-    list_page.assert_called_once_with(db, limit=50, offset=50, report_kind="other")
+    list_page.assert_called_once_with(db, limit=50, offset=50, report_kind="other", q="赛道")

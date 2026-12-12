@@ -12,9 +12,11 @@ import {
   ThunderboltOutlined,
   CarryOutOutlined,
   WarningOutlined,
-  SyncOutlined
+  SyncOutlined,
+  ReloadOutlined,
+  SearchOutlined
 } from "@ant-design/icons";
-import { Button, Space, Table, Tag, message } from "antd";
+import { Button, Input, Space, Table, Tooltip, message } from "antd";
 import type { EChartsOption } from "echarts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { moduleTabs } from "../../app/navigation";
@@ -409,10 +411,37 @@ function TodayDashboardSection() {
 }
 
 const reportKindLabels: Record<ReportKind, string> = {
+  all: "全部",
   market: "市场",
   track: "赛道",
-  stock: "标的"
+  stock: "标的",
+  portfolio: "组合"
 };
+
+const reportModuleLabels: Record<string, string> = {
+  market_radar: "市场雷达",
+  track_discovery: "赛道发现",
+  stock_analysis: "标的分析",
+  portfolio: "实盘组合",
+  knowledge_base: "知识库",
+  report_library: "报告库",
+  alert_center: "预警中心"
+};
+
+const reportStatusLabels: Record<string, string> = {
+  draft: "草稿",
+  archived: "已归档"
+};
+
+function cleanReportSummary(value?: string | null): string {
+  const text = String(value || "").trim();
+  if (!text || /^[-*_=\s|]+$/.test(text)) return "";
+  return text
+    .replace(/^>\s*/, "")
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .trim();
+}
 
 const initialReportPage: Page<Report> = {
   items: [],
@@ -429,6 +458,7 @@ function ReportTable({
   pageSize,
   total,
   activeKind,
+  hasKeyword,
   onOpen,
   onPageChange
 }: {
@@ -438,15 +468,23 @@ function ReportTable({
   pageSize: number;
   total: number;
   activeKind: ReportKind;
+  hasKeyword: boolean;
   onOpen: (record: Report) => void;
   onPageChange: (page: number, pageSize: number) => void;
 }) {
+  const emptyText = hasKeyword
+    ? "没有匹配的报告"
+    : activeKind === "all"
+      ? "暂无报告"
+      : `暂无${reportKindLabels[activeKind]}报告`;
+
   return (
     <Table
       rowKey="id"
       size="small"
       loading={loading}
       dataSource={rows}
+      scroll={{ x: 720 }}
       pagination={{
         current: page,
         pageSize,
@@ -455,42 +493,120 @@ function ReportTable({
         pageSizeOptions: [20, 50, 100],
         onChange: onPageChange
       }}
+      onRow={(record) => ({
+        className: "report-list-row",
+        onClick: () => onOpen(record)
+      })}
       columns={[
-        { title: "标题", dataIndex: "title", ellipsis: true },
-        { title: "类型", dataIndex: "report_type", width: 120 },
-        { title: "模块", dataIndex: "source_module", width: 140, ellipsis: true },
-        { title: "状态", dataIndex: "status", width: 90, render: (value) => <Tag>{value || "-"}</Tag> },
-        { title: "时间", dataIndex: "created_at", width: 160, render: formatTime },
         {
-          title: "阅读",
-          width: 88,
+          title: "报告",
+          dataIndex: "title",
+          ellipsis: { showTitle: false },
+          render: (_value, record) => {
+            const summary = cleanReportSummary(record.summary);
+            const preview = summary.length > 300 ? `${summary.slice(0, 300)}...` : summary;
+            const statusLabel =
+              record.status && record.status !== "published"
+                ? reportStatusLabels[record.status] || record.status
+                : null;
+            return (
+              <div className="report-list-cell">
+                <div className="report-list-title-row">
+                  <span className="report-list-title" title={record.title}>
+                    {record.title}
+                  </span>
+                  {statusLabel ? <span className="report-list-status">{statusLabel}</span> : null}
+                </div>
+                {summary ? (
+                  <Tooltip title={preview} placement="topLeft" styles={{ root: { maxWidth: 480 } }}>
+                    <div className="report-list-summary">{summary}</div>
+                  </Tooltip>
+                ) : null}
+              </div>
+            );
+          }
+        },
+        {
+          title: "来源",
+          dataIndex: "source_module",
+          width: 100,
+          render: (value?: string | null) => (
+            <span className="report-list-meta">{reportModuleLabels[String(value || "")] || value || "-"}</span>
+          )
+        },
+        {
+          title: "时间",
+          dataIndex: "created_at",
+          width: 142,
+          align: "right",
+          render: (value?: string | null) =>
+            value ? (
+              <Tooltip title={formatTime(value)}>
+                <span className="report-list-meta">{formatTime(value).slice(0, 16)}</span>
+              </Tooltip>
+            ) : (
+              <span className="report-list-meta">-</span>
+            )
+        },
+        {
+          title: "操作",
+          key: "actions",
+          width: 68,
+          align: "right",
           render: (_, record) => (
-            <Button size="small" icon={<FileTextOutlined />} onClick={() => onOpen(record)}>
-              打开
+            <Button
+              size="small"
+              type="text"
+              className="report-action-btn"
+              onClick={(event) => {
+                event.stopPropagation();
+                onOpen(record);
+              }}
+            >
+              阅读
             </Button>
           )
         }
       ]}
-      locale={{ emptyText: <EmptyAction description={`暂无${reportKindLabels[activeKind]}报告`} /> }}
+      locale={{ emptyText: <EmptyAction description={emptyText} /> }}
     />
   );
 }
 
 function LatestReportsSection() {
-  const [activeKind, setActiveKind] = useState<ReportKind>("market");
+  const [activeKind, setActiveKind] = useState<ReportKind>("all");
+  const [keyword, setKeyword] = useState("");
+  const [debouncedKeyword, setDebouncedKeyword] = useState("");
   const [reportPage, setReportPage] = useState(1);
   const [reportPageSize, setReportPageSize] = useState(DEFAULT_REPORT_PAGE_SIZE);
+
+  useEffect(() => {
+    const trimmed = keyword.trim();
+    if (trimmed === debouncedKeyword) return;
+    const delay = trimmed ? 250 : 0;
+    const timer = window.setTimeout(() => {
+      setDebouncedKeyword(trimmed);
+      setReportPage(1);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [keyword, debouncedKeyword]);
+
   const reports = useAsyncData(
-    useCallback(async () => listReports(reportPageParams(reportPage, reportPageSize, activeKind)), [activeKind, reportPage, reportPageSize]),
+    useCallback(
+      async () => listReports(reportPageParams(reportPage, reportPageSize, activeKind, debouncedKeyword)),
+      [activeKind, debouncedKeyword, reportPage, reportPageSize]
+    ),
     initialReportPage
   );
   const [activeReport, setActiveReport] = useState<Report | null>(null);
   const [content, setContent] = useState("");
   const [contentLoading, setContentLoading] = useState(false);
   const reportKindOptions: Array<{ label: string; value: ReportKind }> = [
+    { label: "全部", value: "all" },
     { label: "市场", value: "market" },
     { label: "赛道", value: "track" },
-    { label: "标的", value: "stock" }
+    { label: "标的", value: "stock" },
+    { label: "组合", value: "portfolio" }
   ];
 
   async function openReport(record: Report) {
@@ -515,21 +631,38 @@ function LatestReportsSection() {
       <div className="workbench-dashboard workbench-report-list">
         <DataPanel
           toolbar={
-            <Space size={4} className="toolbar-status-buttons">
-              {reportKindOptions.map((item) => (
-                <Button
-                  key={item.value}
+            <>
+              <Space size={4} className="toolbar-status-buttons">
+                {reportKindOptions.map((item) => (
+                  <Button
+                    key={item.value}
+                    size="small"
+                    className={activeKind === item.value ? "toolbar-filter-button active" : "toolbar-filter-button"}
+                    onClick={() => {
+                      setActiveKind(item.value);
+                      setReportPage(1);
+                    }}
+                  >
+                    {item.label}
+                  </Button>
+                ))}
+              </Space>
+              <div className="data-panel-toolbar-spacer" />
+              <Space size={8} wrap className="report-toolbar-actions">
+                <Input
                   size="small"
-                  className={activeKind === item.value ? "toolbar-filter-button active" : "toolbar-filter-button"}
-                  onClick={() => {
-                    setActiveKind(item.value);
-                    setReportPage(1);
-                  }}
-                >
-                  {item.label}
+                  allowClear
+                  prefix={<SearchOutlined />}
+                  placeholder="搜索报告标题"
+                  value={keyword}
+                  onChange={(event) => setKeyword(event.target.value)}
+                  style={{ width: 200 }}
+                />
+                <Button size="small" icon={<ReloadOutlined />} onClick={() => void reports.refresh()}>
+                  刷新
                 </Button>
-              ))}
-            </Space>
+              </Space>
+            </>
           }
         >
           <ReportTable
@@ -539,9 +672,10 @@ function LatestReportsSection() {
             pageSize={reportPageSize}
             total={reports.data.total}
             activeKind={activeKind}
+            hasKeyword={Boolean(debouncedKeyword)}
             onOpen={openReport}
             onPageChange={(nextPage, nextPageSize) => {
-              setReportPage(nextPage);
+              setReportPage(nextPageSize !== reportPageSize ? 1 : nextPage);
               setReportPageSize(nextPageSize);
             }}
           />

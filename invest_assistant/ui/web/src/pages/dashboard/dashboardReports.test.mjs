@@ -30,6 +30,14 @@ if (JSON.stringify(reportPageParams(1, DEFAULT_REPORT_PAGE_SIZE, "market")) !== 
   throw new Error("Latest reports should send the selected report kind to the server before pagination");
 }
 
+if (JSON.stringify(reportPageParams(1, DEFAULT_REPORT_PAGE_SIZE, "all", "  赛道  ")) !== JSON.stringify({ limit: 20, offset: 0, q: "赛道" })) {
+  throw new Error("All-reports view should omit report_kind and forward trimmed search query q");
+}
+
+if (JSON.stringify(reportPageParams(1, DEFAULT_REPORT_PAGE_SIZE, "portfolio")) !== JSON.stringify({ limit: 20, offset: 0, report_kind: "portfolio" })) {
+  throw new Error("Portfolio filter should send report_kind=portfolio");
+}
+
 if (JSON.stringify(reportPageParams(2, DEFAULT_REPORT_PAGE_SIZE)) !== JSON.stringify({ limit: 20, offset: 20 })) {
   throw new Error("Second page params should request offset=20");
 }

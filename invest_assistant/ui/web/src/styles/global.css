@@ -2249,6 +2249,72 @@ body {
   gap: 10px;
 }
 
+.data-panel-toolbar:has(.report-toolbar-actions) {
+  flex-wrap: wrap;
+}
+
+.report-list-row {
+  cursor: pointer;
+}
+
+.report-list-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.report-list-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.report-list-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ll-text);
+}
+
+.report-list-row:hover .report-list-title {
+  color: var(--ll-accent);
+}
+
+.report-list-status {
+  flex: none;
+  color: var(--ll-warn);
+  font-size: var(--ll-fs-caption);
+  white-space: nowrap;
+}
+
+.report-list-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ll-muted);
+  font-size: var(--ll-fs-caption);
+}
+
+.report-list-meta {
+  color: var(--ll-muted);
+  font-size: var(--ll-fs-caption);
+  white-space: nowrap;
+}
+
+.report-action-btn.ant-btn {
+  padding: 0 6px;
+  color: var(--ll-muted);
+}
+
+.report-action-btn.ant-btn:not(:disabled):not(.ant-btn-disabled):hover,
+.report-action-btn.ant-btn:not(:disabled):not(.ant-btn-disabled):active {
+  color: var(--ll-accent);
+  background: var(--ll-accent-soft);
+}
+
 .workbench-report-modal .ant-modal-mask {
   background: rgba(2, 6, 23, 0.48);
   backdrop-filter: blur(8px);

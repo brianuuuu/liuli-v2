@@ -1,7 +1,7 @@
 from datetime import datetime
 from pathlib import Path
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from invest_assistant.modules.basic.report_library.models import Report
@@ -83,10 +83,20 @@ def list_today_reports(db: Session, limit: int = DEFAULT_TODAY_REPORT_LIMIT) -> 
     }
 
 
+EXPLICIT_REPORT_KIND_MODULES = {
+    "market": "market_radar",
+    "track": "track_discovery",
+    "stock": "stock_analysis",
+    "portfolio": "portfolio",
+}
+
+
 def _filter_reports_by_kind(stmt, report_kind: str | None):
-    conditions = {
+    explicit_modules = tuple(EXPLICIT_REPORT_KIND_MODULES.values())
+    # 明确归属四大业务模块的报告唯一按 source_module 归类；仅对通用/历史模块走标题与目标类型兜底，避免跨模块关键词串类。
+    generic_module = or_(Report.source_module.is_(None), Report.source_module.notin_(explicit_modules))
+    fallback_conditions = {
         "market": or_(
-            Report.source_module == "market_radar",
             Report.target_type == "market",
             Report.target_type == "market_daily",
             func.lower(Report.report_type).contains("market"),
@@ -95,26 +105,30 @@ def _filter_reports_by_kind(stmt, report_kind: str | None):
             func.lower(Report.title).contains("市场雷达日报"),
         ),
         "track": or_(
-            Report.source_module == "track_discovery",
             Report.target_type == "track",
             func.lower(Report.report_type).contains("track"),
             func.lower(Report.title).contains("track"),
             func.lower(Report.title).contains("赛道"),
         ),
         "stock": or_(
-            Report.source_module == "stock_analysis",
             Report.target_type == "stock",
             func.lower(Report.report_type).contains("stock"),
             func.lower(Report.title).contains("stock"),
             func.lower(Report.title).contains("标的"),
         ),
         "portfolio": or_(
-            Report.source_module == "portfolio",
             Report.target_type == "portfolio",
             func.lower(Report.report_type).contains("portfolio"),
             Report.report_type == "微操报告",
             Report.title.endswith("-微操报告"),
         ),
+    }
+    conditions = {
+        kind: or_(
+            Report.source_module == module,
+            and_(generic_module, fallback_conditions[kind]),
+        )
+        for kind, module in EXPLICIT_REPORT_KIND_MODULES.items()
     }
     if report_kind == "other":
         # 未命中任一固定分类，包括 target_type 为空的上传报告。

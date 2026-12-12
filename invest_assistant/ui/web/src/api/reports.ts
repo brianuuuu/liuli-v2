@@ -1,10 +1,13 @@
 import type { Page, Report } from "../types/api";
 import { apiClient } from "./client";
 
+export type ReportKindFilter = "market" | "track" | "stock" | "portfolio" | "other";
+
 export type PageParams = {
   limit?: number;
   offset?: number;
-  report_kind?: "market" | "track" | "stock";
+  report_kind?: ReportKindFilter;
+  q?: string;
 };
 
 export type ReportCreate = {
