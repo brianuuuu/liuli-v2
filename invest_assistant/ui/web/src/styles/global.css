@@ -281,8 +281,8 @@ body {
   align-items: center;
   height: 26px;
   gap: 6px;
-  padding: 0 10px;
-  border: 1px solid var(--ll-border-soft);
+  padding: 0 8px;
+  border: 1px solid transparent;
   border-radius: var(--ll-radius-sm);
   background: transparent;
   color: var(--ll-text);
@@ -296,7 +296,10 @@ body {
   transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
-.status-chip:hover,
+.status-chip:hover {
+  background: var(--ll-panel-subtle);
+}
+
 .status-chip:focus-visible {
   border-color: var(--ll-border);
   background: var(--ll-panel-subtle);

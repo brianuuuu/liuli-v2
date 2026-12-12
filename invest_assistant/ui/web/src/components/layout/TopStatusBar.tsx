@@ -328,7 +328,7 @@ export function TopStatusBar() {
   return (
     <>
       <div className="top-status-bar">
-        <Space size={8} className="top-status-left">
+        <Space size={10} className="top-status-left">
           <AutoComplete
             className="global-search"
             popupClassName="global-search-popup"
