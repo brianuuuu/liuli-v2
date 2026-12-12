@@ -33,7 +33,11 @@ else
   exit 1
 fi
 
-# 2. Check for npm
+# 2. Check for node and npm
+if ! command -v node >/dev/null 2>&1; then
+  echo "[ERROR] node was not found in PATH." >&2
+  exit 1
+fi
 if ! command -v npm >/dev/null 2>&1; then
   echo "[ERROR] npm was not found in PATH." >&2
   exit 1
@@ -111,14 +115,14 @@ echo $! > "$PID_DIR/worker.pid"
 # 8. Start Web Frontend
 echo "[INFO] Starting Liuli Web on port 5173..."
 pushd "$WEB_DIR" >/dev/null
-nohup npm run serve -- --host 0.0.0.0 --port 5173 > "$LOG_DIR/web.log" 2>&1 &
+nohup node server.mjs --host 0.0.0.0 --port 5173 > "$LOG_DIR/web.log" 2>&1 &
 echo $! > "$PID_DIR/web.pid"
 popd >/dev/null
 
 # 9. Start Android H5
 echo "[INFO] Starting Android H5 on port 5174..."
 pushd "$H5_DIR" >/dev/null
-nohup npm run serve -- --host 0.0.0.0 --port 5174 > "$LOG_DIR/h5.log" 2>&1 &
+nohup node server.mjs --host 0.0.0.0 --port 5174 > "$LOG_DIR/h5.log" 2>&1 &
 echo $! > "$PID_DIR/h5.pid"
 popd >/dev/null
 
