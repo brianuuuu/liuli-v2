@@ -362,19 +362,27 @@ def _is_visible_skill_entry(path: Path, root: Path | None = None) -> bool:
     return not any(part.startswith(".") or part == "__pycache__" for part in rel_parts)
 
 
-def _extract_skill_display_name(skill_dir: Path, content: str, fallback: str) -> str:
+def _parse_openai_skill_yaml(skill_dir: Path) -> dict[str, str]:
     yaml_path = skill_dir / "agents" / "openai.yaml"
-    if yaml_path.is_file():
-        try:
-            yaml_text = yaml_path.read_text(encoding="utf-8")
-        except OSError:
-            yaml_text = ""
-        match = re.search(r"^\s*display_name:\s*(.+?)\s*$", yaml_text, re.MULTILINE)
+    if not yaml_path.is_file():
+        return {}
+    try:
+        yaml_text = yaml_path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    result: dict[str, str] = {}
+    for key in ("display_name", "short_description"):
+        match = re.search(rf"^\s*{key}:\s*(.+?)\s*$", yaml_text, re.MULTILINE)
         if match:
             value = match.group(1).strip().strip("\"'")
             if value:
-                return value
+                result[key] = value
+    return result
 
+
+def _extract_skill_display_name(openai_meta: dict[str, str], content: str, fallback: str) -> str:
+    if openai_meta.get("display_name"):
+        return openai_meta["display_name"]
     body = content
     if body.startswith("---"):
         parts = re.split(r"^---\s*$", body, maxsplit=2, flags=re.MULTILINE)
@@ -791,15 +799,16 @@ def scan_external_skills() -> list[KnowledgeExternalSkillRead]:
         skill_file = skill_dir / "SKILL.md"
         content = skill_file.read_text(encoding="utf-8")
         frontmatter = _parse_skill_frontmatter(content)
+        openai_meta = _parse_openai_skill_yaml(skill_dir)
         slug = _external_skill_relative_path(skill_dir)
         name = frontmatter.get("name") or skill_dir.name
         skills.append(
             KnowledgeExternalSkillRead(
                 slug=slug,
                 name=name,
-                display_name=_extract_skill_display_name(skill_dir, content, fallback=name),
+                display_name=_extract_skill_display_name(openai_meta, content, fallback=name),
                 client=slug.split("/", 1)[0] if "/" in slug else None,
-                description=frontmatter.get("description") or "",
+                description=openai_meta.get("short_description") or frontmatter.get("description") or "",
                 status=frontmatter.get("status") or "active",
                 version=frontmatter.get("version") or None,
                 skill_path=_external_skill_relative_path(skill_file),

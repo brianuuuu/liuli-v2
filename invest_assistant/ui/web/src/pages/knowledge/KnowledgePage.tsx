@@ -4,6 +4,8 @@ import {
   DownloadOutlined,
   EditOutlined,
   FolderOutlined,
+  FullscreenExitOutlined,
+  FullscreenOutlined,
   InboxOutlined,
   InfoCircleOutlined,
   PlusOutlined,
@@ -917,6 +919,12 @@ function stripMarkdownFrontmatter(content: string): string {
   return content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, "");
 }
 
+function resolveSkillClient(item: KnowledgeExternalSkill): string | null {
+  if (item.client) return item.client;
+  if (!item.slug.includes("/")) return null;
+  return item.slug.split("/")[0] || null;
+}
+
 function ExternalSkillsSection() {
   const skills = useAsyncData(useCallback(listKnowledgeExternalSkills, []), [] as KnowledgeExternalSkill[]);
   const [clientFilter, setClientFilter] = useState<string>("all");
@@ -927,12 +935,24 @@ function ExternalSkillsSection() {
   const [downloadingSlug, setDownloadingSlug] = useState<string | null>(null);
   const [previewingSkillFile, setPreviewingSkillFile] = useState<KnowledgeExternalSkillFileContent | null>(null);
   const [previewMode, setPreviewMode] = useState<"rendered" | "source">("rendered");
+  const [previewFullscreen, setPreviewFullscreen] = useState(false);
   const [fileLoading, setFileLoading] = useState(false);
 
+  useEffect(() => {
+    if (!previewFullscreen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setPreviewFullscreen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewFullscreen]);
+
   const clientOptions = useMemo(() => {
-    const clients = Array.from(new Set(skills.data.map((item) => item.client).filter((value): value is string => !!value))).sort();
-    const hasFilterableGroups = clients.length > 1 || (clients.length === 1 && skills.data.some((item) => !item.client));
-    if (!hasFilterableGroups) return [];
+    const clients = Array.from(new Set(skills.data.map(resolveSkillClient).filter((value): value is string => !!value))).sort();
+    if (!clients.length) return [];
     return [{ label: "全部", value: "all" }, ...clients.map((item) => ({ label: item, value: item }))];
   }, [skills.data]);
 
@@ -941,9 +961,10 @@ function ExternalSkillsSection() {
   const filteredSkills = useMemo(() => {
     const query = keyword.trim().toLowerCase();
     return skills.data.filter((item) => {
-      if (activeClientFilter !== "all" && item.client !== activeClientFilter) return false;
+      const client = resolveSkillClient(item);
+      if (activeClientFilter !== "all" && client !== activeClientFilter) return false;
       if (!query) return true;
-      return [item.display_name, item.name, item.slug, item.client, item.description]
+      return [item.display_name, item.name, item.slug, client, item.description]
         .filter(Boolean)
         .some((field) => String(field).toLowerCase().includes(query));
     });
@@ -1052,10 +1073,15 @@ function ExternalSkillsSection() {
     );
   }
 
+  function closePreview() {
+    setPreviewingSkillFile(null);
+    setPreviewFullscreen(false);
+  }
+
   async function refreshSkills() {
     setExpandedSkillSlug(null);
     setFileTreeBySlug({});
-    setPreviewingSkillFile(null);
+    closePreview();
     await skills.refresh();
   }
 
@@ -1096,7 +1122,9 @@ function ExternalSkillsSection() {
                   <Tag className="knowledge-skill-meta-tag">{record.status}</Tag>
                 ) : null}
               </div>
-              <span className="knowledge-skill-slug" title={record.slug}>{shortSlug}</span>
+              {title !== shortSlug ? (
+                <span className="knowledge-skill-slug" title={record.slug}>{shortSlug}</span>
+              ) : null}
             </div>
           </div>
         );
@@ -1106,8 +1134,8 @@ function ExternalSkillsSection() {
       title: "客户端",
       dataIndex: "client",
       width: 92,
-      render: (value: string | null | undefined) => (
-        <span className="knowledge-skill-client-badge">{value || "通用"}</span>
+      render: (_: string | null | undefined, record: KnowledgeExternalSkill) => (
+        <span className="knowledge-skill-client-badge">{resolveSkillClient(record) || "通用"}</span>
       )
     },
     {
@@ -1180,10 +1208,32 @@ function ExternalSkillsSection() {
       />
       <Modal
         title={previewingSkillFile?.path || "只读文件预览"}
-        width={920}
-        style={{ top: 32 }}
+        width={previewFullscreen ? "100vw" : 920}
+        style={previewFullscreen ? { top: 0, maxWidth: "100vw", margin: 0, paddingBottom: 0 } : { top: 32 }}
+        className={previewFullscreen ? "knowledge-skill-preview-modal-fullscreen" : undefined}
+        styles={
+          previewFullscreen
+            ? {
+                wrapper: { overflow: "hidden" },
+                container: {
+                  height: "100vh",
+                  borderRadius: 0,
+                  display: "flex",
+                  flexDirection: "column"
+                },
+                body: {
+                  flex: 1,
+                  minHeight: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  overflow: "hidden"
+                }
+              }
+            : undefined
+        }
+        keyboard={!previewFullscreen}
         open={!!previewingSkillFile || fileLoading}
-        onCancel={() => setPreviewingSkillFile(null)}
+        onCancel={closePreview}
         footer={null}
         destroyOnHidden
       >
@@ -1205,9 +1255,18 @@ function ExternalSkillsSection() {
               ) : (
                 <Typography.Text type="secondary">{previewingSkillFile.name}</Typography.Text>
               )}
-              <Button size="small" icon={<CopyOutlined />} onClick={() => void copyPreviewContent()}>
-                复制
-              </Button>
+              <Space size={6}>
+                <Button
+                  size="small"
+                  icon={previewFullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+                  onClick={() => setPreviewFullscreen((current) => !current)}
+                >
+                  {previewFullscreen ? "退出全屏" : "全屏"}
+                </Button>
+                <Button size="small" icon={<CopyOutlined />} onClick={() => void copyPreviewContent()}>
+                  复制
+                </Button>
+              </Space>
             </div>
             {isMarkdownPreview && previewMode === "rendered" ? (
               <div className="knowledge-skill-preview-body">

@@ -128,7 +128,7 @@ def test_external_skill_metadata_and_archive_packaging(skill_root):
     )
     write(
         skill_root / "codex" / "liuli-stock-rater" / "agents" / "openai.yaml",
-        "interface:\n  display_name: 琉璃标的评分员（YAML）\n",
+        "interface:\n  display_name: 琉璃标的评分员（YAML）\n  short_description: 中文简介优先展示\n",
     )
     write(
         skill_root / "codex" / "liuli-stock-rater" / "references" / "guide.md",
@@ -140,13 +140,15 @@ def test_external_skill_metadata_and_archive_packaging(skill_root):
     )
     write(
         skill_root / "gemini" / "liuli-track-analyst" / "SKILL.md",
-        "---\nname: liuli-track-analyst\n---\n\n# 琉璃赛道分析师\n",
+        "---\nname: liuli-track-analyst\ndescription: Fallback desc\n---\n\n# 琉璃赛道分析师\n",
     )
 
     items = {item.slug: item for item in service.scan_external_skills()}
     assert items["codex/liuli-stock-rater"].display_name == "琉璃标的评分员（YAML）"
+    assert items["codex/liuli-stock-rater"].description == "中文简介优先展示"
     assert items["codex/liuli-stock-rater"].client == "codex"
     assert items["gemini/liuli-track-analyst"].display_name == "琉璃赛道分析师"
+    assert items["gemini/liuli-track-analyst"].description == "Fallback desc"
     assert items["gemini/liuli-track-analyst"].client == "gemini"
 
     filename, payload = service.build_external_skill_archive("codex/liuli-stock-rater")

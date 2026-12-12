@@ -7253,6 +7253,22 @@ body {
   word-break: break-word;
 }
 
+.knowledge-skill-preview-modal-fullscreen .knowledge-skill-preview-body {
+  flex: 1;
+  max-height: none;
+  padding: 12px 24px 36px;
+}
+
+.knowledge-skill-preview-modal-fullscreen .knowledge-skill-preview-body .md-body {
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.knowledge-skill-preview-modal-fullscreen .knowledge-skill-code-view {
+  flex: 1;
+  max-height: none;
+}
+
 .knowledge-skill-expand-btn {
   width: 22px;
   height: 22px;
