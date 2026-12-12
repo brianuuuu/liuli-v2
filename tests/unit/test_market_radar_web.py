@@ -117,7 +117,7 @@ def test_knowledge_menu_replaces_review_and_principles_with_prompt():
 
     assert "复盘沉淀" not in navigation
     assert "分析准则" not in navigation
-    for label in ["知识笔记", "对内 Prompt", "对外 Skills", "研究员", "研究回流"]:
+    for label in ["知识笔记", "内部 Prompt", "外部 Skills", "研究员", "研究回流"]:
         assert label in navigation
     assert "listKnowledgePrompts" in page
     assert "System Prompt" in page

@@ -126,7 +126,7 @@ def test_knowledge_frontend_tabs_and_api_use_new_boundaries():
     api = read("invest_assistant/ui/web/src/api/knowledge.ts")
     css = read("invest_assistant/ui/web/src/styles/global.css")
 
-    for tab in ["知识笔记", "对内 Prompt", "对外 Skills", "研究员", "研究回流"]:
+    for tab in ["知识笔记", "内部 Prompt", "外部 Skills", "研究员", "研究回流"]:
         assert tab in navigation
 
     for expected in [

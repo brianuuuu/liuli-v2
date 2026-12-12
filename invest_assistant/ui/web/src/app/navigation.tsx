@@ -67,8 +67,8 @@ export const moduleTabs: Record<string, { key: string; label: string }[]> = {
   ],
   knowledge: [
     { key: "notes", label: "知识笔记" },
-    { key: "prompts", label: "对内 Prompt" },
-    { key: "external-skills", label: "对外 Skills" },
+    { key: "prompts", label: "内部 Prompt" },
+    { key: "external-skills", label: "外部 Skills" },
     { key: "researchers", label: "研究员" },
     { key: "research-feedback", label: "研究回流" }
   ],
