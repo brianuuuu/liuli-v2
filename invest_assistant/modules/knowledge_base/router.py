@@ -1,6 +1,8 @@
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from invest_assistant.bootstrap.database import get_db
@@ -160,6 +162,20 @@ def read_external_skill_file(path: str):
         return service.read_external_skill_file(path)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/external-skills/archive")
+def download_external_skill_archive(skill_slug: str):
+    try:
+        filename, payload = service.build_external_skill_archive(skill_slug)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    safe_name = filename.replace('"', "")
+    return Response(
+        content=payload,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"; filename*=UTF-8\'\'{quote(filename)}'},
+    )
 
 
 @router.get("/researchers", response_model=list[KnowledgeResearcherRead])

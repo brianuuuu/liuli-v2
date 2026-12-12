@@ -1,6 +1,8 @@
 import hashlib
+import io
 import json
 import re
+import zipfile
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -355,12 +357,59 @@ def _parse_skill_frontmatter(content: str) -> dict[str, str]:
     return {}
 
 
+def _is_visible_skill_entry(path: Path, root: Path | None = None) -> bool:
+    rel_parts = path.relative_to(root).parts if root is not None else (path.name,)
+    return not any(part.startswith(".") or part == "__pycache__" for part in rel_parts)
+
+
+def _extract_skill_display_name(skill_dir: Path, content: str, fallback: str) -> str:
+    yaml_path = skill_dir / "agents" / "openai.yaml"
+    if yaml_path.is_file():
+        try:
+            yaml_text = yaml_path.read_text(encoding="utf-8")
+        except OSError:
+            yaml_text = ""
+        match = re.search(r"^\s*display_name:\s*(.+?)\s*$", yaml_text, re.MULTILINE)
+        if match:
+            value = match.group(1).strip().strip("\"'")
+            if value:
+                return value
+
+    body = content
+    if body.startswith("---"):
+        parts = re.split(r"^---\s*$", body, maxsplit=2, flags=re.MULTILINE)
+        if len(parts) == 3:
+            body = parts[2]
+    heading = re.search(r"^#\s+(.+?)\s*$", body, re.MULTILINE)
+    if heading and heading.group(1).strip():
+        return heading.group(1).strip()
+    return fallback
+
+
+def _skill_dir_updated_at(skill_dir: Path) -> datetime | None:
+    if not skill_dir.exists():
+        return None
+    latest_mtime: float | None = None
+    for path in skill_dir.rglob("*"):
+        if not path.is_file() or not _is_visible_skill_entry(path, skill_dir):
+            continue
+        mtime = path.stat().st_mtime
+        if latest_mtime is None or mtime > latest_mtime:
+            latest_mtime = mtime
+    if latest_mtime is None:
+        return _file_updated_at(skill_dir)
+    return datetime.fromtimestamp(latest_mtime)
+
+
 def _external_skill_node(path: Path) -> KnowledgeExternalSkillFileNode:
     stat = path.stat()
     node_type = "directory" if path.is_dir() else "file"
     children: list[KnowledgeExternalSkillFileNode] = []
     if path.is_dir():
-        entries = sorted(path.iterdir(), key=lambda item: (not item.is_dir(), item.name.lower()))
+        entries = sorted(
+            (child for child in path.iterdir() if _is_visible_skill_entry(child)),
+            key=lambda item: (not item.is_dir(), item.name.lower()),
+        )
         children = [_external_skill_node(child) for child in entries]
     return KnowledgeExternalSkillFileNode(
         name=path.name,
@@ -742,18 +791,46 @@ def scan_external_skills() -> list[KnowledgeExternalSkillRead]:
         skill_file = skill_dir / "SKILL.md"
         content = skill_file.read_text(encoding="utf-8")
         frontmatter = _parse_skill_frontmatter(content)
+        slug = _external_skill_relative_path(skill_dir)
+        name = frontmatter.get("name") or skill_dir.name
         skills.append(
             KnowledgeExternalSkillRead(
-                slug=_external_skill_relative_path(skill_dir),
-                name=frontmatter.get("name") or skill_dir.name,
+                slug=slug,
+                name=name,
+                display_name=_extract_skill_display_name(skill_dir, content, fallback=name),
+                client=slug.split("/", 1)[0] if "/" in slug else None,
                 description=frontmatter.get("description") or "",
                 status=frontmatter.get("status") or "active",
                 version=frontmatter.get("version") or None,
                 skill_path=_external_skill_relative_path(skill_file),
-                updated_at=_file_updated_at(skill_file),
+                updated_at=_skill_dir_updated_at(skill_dir),
             )
         )
     return skills
+
+
+def build_external_skill_archive(skill_slug: str) -> tuple[str, bytes]:
+    clean_slug = str(skill_slug or "").strip()
+    if not clean_slug:
+        raise ValueError("external skill slug is required")
+    skill_dir = _resolve_external_skill_path(clean_slug)
+    if not skill_dir.exists():
+        raise ValueError("external skill path not found")
+    if not skill_dir.is_dir() or not (skill_dir / "SKILL.md").is_file():
+        raise ValueError("external skill path is not a valid skill directory")
+    buf = io.BytesIO()
+    resolved_skill_dir = skill_dir.resolve()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        files = sorted(
+            (p for p in skill_dir.rglob("*") if p.is_file() and _is_visible_skill_entry(p, skill_dir)),
+            key=lambda item: item.relative_to(skill_dir).as_posix().lower(),
+        )
+        for file_path in files:
+            if not file_path.resolve().is_relative_to(resolved_skill_dir):
+                continue
+            arcname = f"{skill_dir.name}/{file_path.relative_to(skill_dir).as_posix()}"
+            archive.write(file_path, arcname=arcname)
+    return f"{skill_dir.name}.zip", buf.getvalue()
 
 
 def list_external_skill_files(skill_slug: str | None = None) -> KnowledgeExternalSkillFileNode:

@@ -84,6 +84,8 @@ export type KnowledgePromptPayload = Omit<KnowledgePrompt, "id" | "created_at" |
 export type KnowledgeExternalSkill = {
   slug: string;
   name: string;
+  display_name?: string;
+  client?: string | null;
   description: string;
   status: string;
   version?: string | null;
@@ -261,6 +263,19 @@ export async function listKnowledgeExternalSkillFiles(skillSlug?: string): Promi
 export async function readKnowledgeExternalSkillFile(path: string): Promise<KnowledgeExternalSkillFileContent> {
   const response = await apiClient.get<KnowledgeExternalSkillFileContent>("/api/knowledge/external-skills/files/content", { params: { path } });
   return response.data;
+}
+
+export async function downloadKnowledgeExternalSkillArchive(skillSlug: string): Promise<{ blob: Blob; filename: string }> {
+  const response = await apiClient.get<Blob>("/api/knowledge/external-skills/archive", {
+    params: { skill_slug: skillSlug },
+    responseType: "blob"
+  });
+  const disposition = String(response.headers["content-disposition"] || "");
+  const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  const plainMatch = disposition.match(/filename="([^"]+)"/i);
+  const fallback = `${skillSlug.split("/").pop() || "skill"}.zip`;
+  const filename = utf8Match ? decodeURIComponent(utf8Match[1]) : plainMatch ? plainMatch[1] : fallback;
+  return { blob: response.data, filename };
 }
 
 export async function listKnowledgeResearchers(): Promise<KnowledgeResearcher[]> {

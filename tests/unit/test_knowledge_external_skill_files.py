@@ -1,3 +1,5 @@
+import io
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -117,3 +119,50 @@ def test_scan_and_read_grouped_client_external_skills(skill_root):
     content = service.read_external_skill_file("codex/liuli-stock-rater/references/guide.md")
     assert content.path == "codex/liuli-stock-rater/references/guide.md"
     assert content.content == "# Codex Guide\n"
+
+
+def test_external_skill_metadata_and_archive_packaging(skill_root):
+    write(
+        skill_root / "codex" / "liuli-stock-rater" / "SKILL.md",
+        "---\nname: liuli-stock-rater\ndescription: Codex rater\n---\n\n# 琉璃标的评分员\n",
+    )
+    write(
+        skill_root / "codex" / "liuli-stock-rater" / "agents" / "openai.yaml",
+        "interface:\n  display_name: 琉璃标的评分员（YAML）\n",
+    )
+    write(
+        skill_root / "codex" / "liuli-stock-rater" / "references" / "guide.md",
+        "# Guide\n",
+    )
+    write(
+        skill_root / "codex" / "liuli-stock-rater" / "scripts" / "__pycache__" / "ignored.pyc",
+        "pyc",
+    )
+    write(
+        skill_root / "gemini" / "liuli-track-analyst" / "SKILL.md",
+        "---\nname: liuli-track-analyst\n---\n\n# 琉璃赛道分析师\n",
+    )
+
+    items = {item.slug: item for item in service.scan_external_skills()}
+    assert items["codex/liuli-stock-rater"].display_name == "琉璃标的评分员（YAML）"
+    assert items["codex/liuli-stock-rater"].client == "codex"
+    assert items["gemini/liuli-track-analyst"].display_name == "琉璃赛道分析师"
+    assert items["gemini/liuli-track-analyst"].client == "gemini"
+
+    filename, payload = service.build_external_skill_archive("codex/liuli-stock-rater")
+    assert filename == "liuli-stock-rater.zip"
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        assert archive.namelist() == [
+            "liuli-stock-rater/agents/openai.yaml",
+            "liuli-stock-rater/references/guide.md",
+            "liuli-stock-rater/SKILL.md",
+        ]
+
+    for invalid_slug, expected in [
+        ("", "external skill slug is required"),
+        ("../outside", "external skill file path is outside root"),
+        ("codex", "external skill path is not a valid skill directory"),
+        ("codex/missing", "external skill path not found"),
+    ]:
+        with pytest.raises(ValueError, match=expected):
+            service.build_external_skill_archive(invalid_slug)

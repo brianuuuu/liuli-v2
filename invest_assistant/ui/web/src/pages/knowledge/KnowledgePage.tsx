@@ -1,5 +1,7 @@
 import {
+  CopyOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
   FolderOutlined,
   InboxOutlined,
@@ -11,7 +13,7 @@ import {
   TagOutlined,
   UnorderedListOutlined
 } from "@ant-design/icons";
-import { AutoComplete, Button, Drawer, Form, Input, Modal, Popconfirm, Row, Col, Select, Space, Table, Tabs, Tag, Tree, Typography, message, notification } from "antd";
+import { AutoComplete, Button, Drawer, Form, Input, Modal, Popconfirm, Row, Col, Segmented, Select, Space, Table, Tabs, Tag, Tooltip, Tree, Typography, message, notification } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { UIEvent, useCallback, useEffect, useMemo, useState } from "react";
 import type { MouseEvent } from "react";
@@ -31,6 +33,7 @@ import {
   deleteKnowledgePrompt,
   deleteKnowledgeResearcher,
   deleteKnowledgeResearchFeedback,
+  downloadKnowledgeExternalSkillArchive,
   listKnowledgeExternalSkillFiles,
   listKnowledgeExternalSkills,
   listKnowledgeNoteGroups,
@@ -910,13 +913,41 @@ function PromptSection() {
   );
 }
 
+function stripMarkdownFrontmatter(content: string): string {
+  return content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, "");
+}
+
 function ExternalSkillsSection() {
   const skills = useAsyncData(useCallback(listKnowledgeExternalSkills, []), [] as KnowledgeExternalSkill[]);
+  const [clientFilter, setClientFilter] = useState<string>("all");
+  const [keyword, setKeyword] = useState("");
   const [expandedSkillSlug, setExpandedSkillSlug] = useState<string | null>(null);
   const [fileTreeBySlug, setFileTreeBySlug] = useState<Record<string, KnowledgeExternalSkillFileNode>>({});
   const [loadingSkillSlug, setLoadingSkillSlug] = useState<string | null>(null);
+  const [downloadingSlug, setDownloadingSlug] = useState<string | null>(null);
   const [previewingSkillFile, setPreviewingSkillFile] = useState<KnowledgeExternalSkillFileContent | null>(null);
+  const [previewMode, setPreviewMode] = useState<"rendered" | "source">("rendered");
   const [fileLoading, setFileLoading] = useState(false);
+
+  const clientOptions = useMemo(() => {
+    const clients = Array.from(new Set(skills.data.map((item) => item.client).filter((value): value is string => !!value))).sort();
+    const hasFilterableGroups = clients.length > 1 || (clients.length === 1 && skills.data.some((item) => !item.client));
+    if (!hasFilterableGroups) return [];
+    return [{ label: "全部", value: "all" }, ...clients.map((item) => ({ label: item, value: item }))];
+  }, [skills.data]);
+
+  const activeClientFilter = clientOptions.some((option) => option.value === clientFilter) ? clientFilter : "all";
+
+  const filteredSkills = useMemo(() => {
+    const query = keyword.trim().toLowerCase();
+    return skills.data.filter((item) => {
+      if (activeClientFilter !== "all" && item.client !== activeClientFilter) return false;
+      if (!query) return true;
+      return [item.display_name, item.name, item.slug, item.client, item.description]
+        .filter(Boolean)
+        .some((field) => String(field).toLowerCase().includes(query));
+    });
+  }, [skills.data, activeClientFilter, keyword]);
 
   async function loadSkillTree(slug: string) {
     if (fileTreeBySlug[slug]) return;
@@ -940,12 +971,53 @@ function ExternalSkillsSection() {
 
   async function openFile(path: string) {
     setFileLoading(true);
+    setPreviewMode(path.toLowerCase().endsWith(".md") ? "rendered" : "source");
     try {
       setPreviewingSkillFile(await readKnowledgeExternalSkillFile(path));
     } catch (error) {
       message.error(`只读文件加载失败：${apiErrorDetail(error)}`);
     } finally {
       setFileLoading(false);
+    }
+  }
+
+  async function downloadSkillArchive(record: KnowledgeExternalSkill) {
+    setDownloadingSlug(record.slug);
+    try {
+      const { blob, filename } = await downloadKnowledgeExternalSkillArchive(record.slug);
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      message.error(`ZIP 打包下载失败：${apiErrorDetail(error)}`);
+    } finally {
+      setDownloadingSlug(null);
+    }
+  }
+
+  async function copyPreviewContent() {
+    if (!previewingSkillFile?.content) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(previewingSkillFile.content);
+      } else {
+        const area = document.createElement("textarea");
+        area.value = previewingSkillFile.content;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand("copy");
+        area.remove();
+      }
+      message.success("已复制文件内容");
+    } catch {
+      message.error("复制失败");
     }
   }
 
@@ -987,15 +1059,19 @@ function ExternalSkillsSection() {
     await skills.refresh();
   }
 
+  const isMarkdownPreview = !!previewingSkillFile?.path.toLowerCase().endsWith(".md");
+
   const skillColumns: ColumnsType<KnowledgeExternalSkill> = [
     {
-      title: "目录",
-      dataIndex: "slug",
-      width: 190,
+      title: "Skill",
+      dataIndex: "display_name",
+      width: 260,
       render: (_, record) => {
         const expanded = expandedSkillSlug === record.slug;
+        const shortSlug = record.slug.includes("/") ? record.slug.split("/").slice(1).join("/") : record.slug;
+        const title = record.display_name || record.name;
         return (
-          <Space size={8}>
+          <div className="knowledge-skill-cell">
             <Button
               size="small"
               type="text"
@@ -1005,24 +1081,84 @@ function ExternalSkillsSection() {
             >
               {expanded ? "-" : "+"}
             </Button>
-            <Typography.Text>{record.slug}</Typography.Text>
-          </Space>
+            <div className="knowledge-skill-identity">
+              <div className="knowledge-skill-title-row">
+                <button
+                  type="button"
+                  className="knowledge-skill-title-btn"
+                  title={title}
+                  onClick={() => void openFile(record.skill_path)}
+                >
+                  {title}
+                </button>
+                {record.version ? <Tag className="knowledge-skill-meta-tag">v{record.version}</Tag> : null}
+                {record.status && record.status !== "active" ? (
+                  <Tag className="knowledge-skill-meta-tag">{record.status}</Tag>
+                ) : null}
+              </div>
+              <span className="knowledge-skill-slug" title={record.slug}>{shortSlug}</span>
+            </div>
+          </div>
         );
       }
     },
-    { title: "名称", dataIndex: "name", width: 180 },
-    { title: "描述", dataIndex: "description", ellipsis: true, render: (value) => value || "-" },
-    { title: "状态", dataIndex: "status", width: 90, render: (value) => <Tag color={value === "active" ? "green" : "default"}>{value || "active"}</Tag> },
-    { title: "版本", dataIndex: "version", width: 100, render: (value) => value || "-" },
-    { title: "SKILL.md", dataIndex: "skill_path", width: 220, ellipsis: true },
-    { title: "更新时间", dataIndex: "updated_at", width: 150, render: formatDateTime }
+    {
+      title: "客户端",
+      dataIndex: "client",
+      width: 92,
+      render: (value: string | null | undefined) => (
+        <span className="knowledge-skill-client-badge">{value || "通用"}</span>
+      )
+    },
+    {
+      title: "描述",
+      dataIndex: "description",
+      render: (value: string) =>
+        value ? (
+          <Tooltip title={value} placement="topLeft" styles={{ root: { maxWidth: 480 } }}>
+            <div className="knowledge-skill-desc">{value}</div>
+          </Tooltip>
+        ) : (
+          "-"
+        )
+    },
+    { title: "更新时间", dataIndex: "updated_at", width: 150, render: formatDateTime },
+    {
+      title: "操作",
+      key: "actions",
+      width: 140,
+      render: (_, record) => (
+        <Space size={6}>
+          <Button size="small" onClick={() => void openFile(record.skill_path)}>查看</Button>
+          <Button
+            size="small"
+            icon={<DownloadOutlined />}
+            loading={downloadingSlug === record.slug}
+            onClick={() => void downloadSkillArchive(record)}
+          >
+            ZIP
+          </Button>
+        </Space>
+      )
+    }
   ];
 
   return (
     <DataPanel
       toolbar={
         <>
-          <Typography.Text type="secondary">只读文件 · 目录树</Typography.Text>
+          {clientOptions.length > 0 ? (
+            <Segmented size="small" value={activeClientFilter} options={clientOptions} onChange={(value) => setClientFilter(String(value))} />
+          ) : null}
+          <Input
+            allowClear
+            size="small"
+            prefix={<SearchOutlined />}
+            placeholder="搜索 Skill"
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+            style={{ width: 200 }}
+          />
           <div className="data-panel-toolbar-spacer" />
           <Button size="small" icon={<ReloadOutlined />} onClick={() => void refreshSkills()}>刷新文件状态</Button>
         </>
@@ -1032,9 +1168,9 @@ function ExternalSkillsSection() {
         rowKey="slug"
         size="small"
         loading={skills.loading}
-        dataSource={skills.data}
+        dataSource={filteredSkills}
         columns={skillColumns}
-        pagination={{ defaultPageSize: 8, showSizeChanger: true }}
+        pagination={{ defaultPageSize: 10, showSizeChanger: true }}
         expandable={{
           expandedRowKeys: expandedSkillSlug ? [expandedSkillSlug] : [],
           expandedRowRender: renderSkillDirectory,
@@ -1051,12 +1187,37 @@ function ExternalSkillsSection() {
         footer={null}
         destroyOnHidden
       >
-        <Input.TextArea
-          readOnly
-          rows={20}
-          value={fileLoading ? "文件加载中..." : previewingSkillFile?.content || ""}
-          placeholder="点击目录树中的文件查看内容"
-        />
+        {fileLoading ? (
+          <Typography.Text type="secondary">文件加载中...</Typography.Text>
+        ) : previewingSkillFile ? (
+          <>
+            <div className="knowledge-skill-preview-header">
+              {isMarkdownPreview ? (
+                <Segmented
+                  size="small"
+                  value={previewMode}
+                  options={[
+                    { label: "渲染", value: "rendered" },
+                    { label: "源码", value: "source" }
+                  ]}
+                  onChange={(value) => setPreviewMode(value as "rendered" | "source")}
+                />
+              ) : (
+                <Typography.Text type="secondary">{previewingSkillFile.name}</Typography.Text>
+              )}
+              <Button size="small" icon={<CopyOutlined />} onClick={() => void copyPreviewContent()}>
+                复制
+              </Button>
+            </div>
+            {isMarkdownPreview && previewMode === "rendered" ? (
+              <div className="knowledge-skill-preview-body">
+                <MarkdownViewer content={stripMarkdownFrontmatter(previewingSkillFile.content)} />
+              </div>
+            ) : (
+              <pre className="knowledge-skill-code-view">{previewingSkillFile.content}</pre>
+            )}
+          </>
+        ) : null}
       </Modal>
     </DataPanel>
   );

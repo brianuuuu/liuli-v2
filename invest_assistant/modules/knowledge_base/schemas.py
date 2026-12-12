@@ -78,6 +78,8 @@ class KnowledgeNotePage(BaseModel):
 class KnowledgeExternalSkillRead(BaseModel):
     slug: str
     name: str
+    display_name: str = ""
+    client: str | None = None
     description: str = ""
     status: str = "active"
     version: str | None = None
