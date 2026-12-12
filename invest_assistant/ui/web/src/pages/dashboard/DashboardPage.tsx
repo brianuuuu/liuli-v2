@@ -14,10 +14,9 @@ import {
   WarningOutlined,
   SyncOutlined
 } from "@ant-design/icons";
-import { Button, Space, Table, Tag, Typography, message } from "antd";
+import { Button, Space, Table, Tag, message } from "antd";
 import type { EChartsOption } from "echarts";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import { moduleTabs } from "../../app/navigation";
 import { useLiuliTheme } from "../../app/theme";
 import { getWorkbenchToday, refreshWorkbenchMarket } from "../../api/console";
@@ -27,7 +26,7 @@ import { chartGridColor, chartTextColor } from "../../components/charts/chartThe
 import { themeColors } from "../../app/themeColors";
 import { DataPanel } from "../../components/common/DataPanel";
 import { EmptyAction } from "../../components/common/EmptyAction";
-import { MarkdownViewer } from "../../components/common/MarkdownViewer";
+import { FullScreenReader } from "../../components/common/FullScreenReader";
 import { PageHeader } from "../../components/common/PageHeader";
 import { WorkbenchCard } from "../../components/common/WorkbenchCard";
 import { ModuleTabs } from "../../components/layout/ModuleTabs";
@@ -548,28 +547,15 @@ function LatestReportsSection() {
           />
         </DataPanel>
       </div>
-      {activeReport && createPortal(
-        <div className="full-screen-reader-overlay">
-          <div className="full-screen-reader-close" onClick={() => setActiveReport(null)}>
-            <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </div>
-          <div className="full-screen-reader-content">
-            {contentLoading ? (
-              <Typography.Text type="secondary">读取中...</Typography.Text>
-            ) : activeReport.file_format === "md" && content ? (
-              <MarkdownViewer content={content} />
-            ) : (
-              <Typography.Paragraph copyable={Boolean(content)} style={{ whiteSpace: "pre-wrap" }}>
-                {content || "暂无内容"}
-              </Typography.Paragraph>
-            )}
-          </div>
-        </div>,
-        document.body
-      )}
+      <FullScreenReader
+        open={Boolean(activeReport)}
+        title={activeReport?.title}
+        content={content}
+        isMarkdown={activeReport?.file_format === "md"}
+        loading={contentLoading}
+        emptyText="暂无内容"
+        onClose={() => setActiveReport(null)}
+      />
     </>
   );
 }

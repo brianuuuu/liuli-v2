@@ -1,11 +1,8 @@
 import {
-  CopyOutlined,
   DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
   FolderOutlined,
-  FullscreenExitOutlined,
-  FullscreenOutlined,
   InboxOutlined,
   InfoCircleOutlined,
   PlusOutlined,
@@ -19,7 +16,6 @@ import { AutoComplete, Button, Drawer, Form, Input, Modal, Popconfirm, Row, Col,
 import type { ColumnsType } from "antd/es/table";
 import { UIEvent, useCallback, useEffect, useMemo, useState } from "react";
 import type { MouseEvent } from "react";
-import { createPortal } from "react-dom";
 import { moduleTabs } from "../../app/navigation";
 import { apiErrorDetail } from "../../api/client";
 import { noteToPayload } from "./notePayload";
@@ -67,7 +63,7 @@ import type {
 import { listMarketTags } from "../../api/marketRadar";
 import { DataPanel } from "../../components/common/DataPanel";
 import { EmptyAction } from "../../components/common/EmptyAction";
-import { MarkdownViewer } from "../../components/common/MarkdownViewer";
+import { FullScreenReader } from "../../components/common/FullScreenReader";
 import { PageHeader } from "../../components/common/PageHeader";
 import { ModuleTabs } from "../../components/layout/ModuleTabs";
 import { useAsyncData } from "../../hooks/useAsyncData";
@@ -915,10 +911,6 @@ function PromptSection() {
   );
 }
 
-function stripMarkdownFrontmatter(content: string): string {
-  return content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, "");
-}
-
 function resolveSkillClient(item: KnowledgeExternalSkill): string | null {
   if (item.client) return item.client;
   if (!item.slug.includes("/")) return null;
@@ -934,21 +926,7 @@ function ExternalSkillsSection() {
   const [loadingSkillSlug, setLoadingSkillSlug] = useState<string | null>(null);
   const [downloadingSlug, setDownloadingSlug] = useState<string | null>(null);
   const [previewingSkillFile, setPreviewingSkillFile] = useState<KnowledgeExternalSkillFileContent | null>(null);
-  const [previewMode, setPreviewMode] = useState<"rendered" | "source">("rendered");
-  const [previewFullscreen, setPreviewFullscreen] = useState(false);
   const [fileLoading, setFileLoading] = useState(false);
-
-  useEffect(() => {
-    if (!previewFullscreen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setPreviewFullscreen(false);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [previewFullscreen]);
 
   const clientOptions = useMemo(() => {
     const clients = Array.from(new Set(skills.data.map(resolveSkillClient).filter((value): value is string => !!value))).sort();
@@ -992,7 +970,6 @@ function ExternalSkillsSection() {
 
   async function openFile(path: string) {
     setFileLoading(true);
-    setPreviewMode(path.toLowerCase().endsWith(".md") ? "rendered" : "source");
     try {
       setPreviewingSkillFile(await readKnowledgeExternalSkillFile(path));
     } catch (error) {
@@ -1018,27 +995,6 @@ function ExternalSkillsSection() {
       message.error(`ZIP 打包下载失败：${apiErrorDetail(error)}`);
     } finally {
       setDownloadingSlug(null);
-    }
-  }
-
-  async function copyPreviewContent() {
-    if (!previewingSkillFile?.content) return;
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(previewingSkillFile.content);
-      } else {
-        const area = document.createElement("textarea");
-        area.value = previewingSkillFile.content;
-        area.style.position = "fixed";
-        area.style.opacity = "0";
-        document.body.appendChild(area);
-        area.select();
-        document.execCommand("copy");
-        area.remove();
-      }
-      message.success("已复制文件内容");
-    } catch {
-      message.error("复制失败");
     }
   }
 
@@ -1073,15 +1029,10 @@ function ExternalSkillsSection() {
     );
   }
 
-  function closePreview() {
-    setPreviewingSkillFile(null);
-    setPreviewFullscreen(false);
-  }
-
   async function refreshSkills() {
     setExpandedSkillSlug(null);
     setFileTreeBySlug({});
-    closePreview();
+    setPreviewingSkillFile(null);
     await skills.refresh();
   }
 
@@ -1206,78 +1157,15 @@ function ExternalSkillsSection() {
           showExpandColumn: false
         }}
       />
-      <Modal
+      <FullScreenReader
+        open={Boolean(previewingSkillFile) || fileLoading}
         title={previewingSkillFile?.path || "只读文件预览"}
-        width={previewFullscreen ? "100vw" : 920}
-        style={previewFullscreen ? { top: 0, maxWidth: "100vw", margin: 0, paddingBottom: 0 } : { top: 32 }}
-        className={previewFullscreen ? "knowledge-skill-preview-modal-fullscreen" : undefined}
-        styles={
-          previewFullscreen
-            ? {
-                wrapper: { overflow: "hidden" },
-                container: {
-                  height: "100vh",
-                  borderRadius: 0,
-                  display: "flex",
-                  flexDirection: "column"
-                },
-                body: {
-                  flex: 1,
-                  minHeight: 0,
-                  display: "flex",
-                  flexDirection: "column",
-                  overflow: "hidden"
-                }
-              }
-            : undefined
-        }
-        keyboard={!previewFullscreen}
-        open={!!previewingSkillFile || fileLoading}
-        onCancel={closePreview}
-        footer={null}
-        destroyOnHidden
-      >
-        {fileLoading ? (
-          <Typography.Text type="secondary">文件加载中...</Typography.Text>
-        ) : previewingSkillFile ? (
-          <>
-            <div className="knowledge-skill-preview-header">
-              {isMarkdownPreview ? (
-                <Segmented
-                  size="small"
-                  value={previewMode}
-                  options={[
-                    { label: "渲染", value: "rendered" },
-                    { label: "源码", value: "source" }
-                  ]}
-                  onChange={(value) => setPreviewMode(value as "rendered" | "source")}
-                />
-              ) : (
-                <Typography.Text type="secondary">{previewingSkillFile.name}</Typography.Text>
-              )}
-              <Space size={6}>
-                <Button
-                  size="small"
-                  icon={previewFullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
-                  onClick={() => setPreviewFullscreen((current) => !current)}
-                >
-                  {previewFullscreen ? "退出全屏" : "全屏"}
-                </Button>
-                <Button size="small" icon={<CopyOutlined />} onClick={() => void copyPreviewContent()}>
-                  复制
-                </Button>
-              </Space>
-            </div>
-            {isMarkdownPreview && previewMode === "rendered" ? (
-              <div className="knowledge-skill-preview-body">
-                <MarkdownViewer content={stripMarkdownFrontmatter(previewingSkillFile.content)} />
-              </div>
-            ) : (
-              <pre className="knowledge-skill-code-view">{previewingSkillFile.content}</pre>
-            )}
-          </>
-        ) : null}
-      </Modal>
+        content={previewingSkillFile?.content}
+        isMarkdown={isMarkdownPreview}
+        loading={fileLoading}
+        emptyText="暂无内容"
+        onClose={() => setPreviewingSkillFile(null)}
+      />
     </DataPanel>
   );
 }
@@ -1363,24 +1251,14 @@ function ResearcherSection() {
       >
         <Table rowKey="id" size="small" loading={researchers.loading} dataSource={researchers.data} columns={researcherColumns} pagination={{ defaultPageSize: 8 }} scroll={{ x: 1130 }} />
       </DataPanel>
-      {viewingResearcher && createPortal(
-        <div className="full-screen-reader-overlay">
-          <div className="full-screen-reader-close" onClick={() => setViewingResearcher(null)}>
-            <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </div>
-          <div className="full-screen-reader-content">
-            {viewingResearcher.profile_content ? (
-              <MarkdownViewer content={viewingResearcher.profile_content} />
-            ) : (
-              <Typography.Text type="secondary">暂无内容</Typography.Text>
-            )}
-          </div>
-        </div>,
-        document.body
-      )}
+      <FullScreenReader
+        open={Boolean(viewingResearcher)}
+        title={viewingResearcher?.display_name}
+        content={viewingResearcher?.profile_content}
+        isMarkdown
+        emptyText="暂无内容"
+        onClose={() => setViewingResearcher(null)}
+      />
       <Modal title={editingResearcher ? "编辑研究员" : "新增研究员"} width={860} style={{ top: 36 }} open={researcherOpen} onCancel={() => setResearcherOpen(false)} onOk={submitResearcher} destroyOnHidden>
         <Form form={researcherForm} layout="vertical">
           <Row gutter={12}>
@@ -1591,28 +1469,15 @@ function ResearchFeedbackSection() {
       >
         <Table rowKey="id" size="small" loading={feedback.loading} dataSource={feedback.data} columns={feedbackColumns} pagination={{ defaultPageSize: 10, showSizeChanger: true }} />
       </DataPanel>
-      {viewing && createPortal(
-        <div className="full-screen-reader-overlay">
-          <div className="full-screen-reader-close" onClick={() => setViewing(null)}>
-            <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </div>
-          <div className="full-screen-reader-content">
-            {reportLoading ? (
-              <Typography.Text type="secondary">读取中...</Typography.Text>
-            ) : isMarkdownReportPath(viewing.report_path) && reportContent ? (
-              <MarkdownViewer content={reportContent} />
-            ) : (
-              <Typography.Paragraph copyable={Boolean(reportContent)} style={{ whiteSpace: "pre-wrap" }}>
-                {reportContent || "暂无报告内容"}
-              </Typography.Paragraph>
-            )}
-          </div>
-        </div>,
-        document.body
-      )}
+      <FullScreenReader
+        open={Boolean(viewing)}
+        title={viewing?.title}
+        content={reportContent}
+        isMarkdown={isMarkdownReportPath(viewing?.report_path)}
+        loading={reportLoading}
+        emptyText="暂无报告内容"
+        onClose={() => setViewing(null)}
+      />
     </>
   );
 }

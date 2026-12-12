@@ -123,6 +123,7 @@ def test_knowledge_backend_uses_new_boundary_names():
 def test_knowledge_frontend_tabs_and_api_use_new_boundaries():
     navigation = read("invest_assistant/ui/web/src/app/navigation.tsx")
     page = read("invest_assistant/ui/web/src/pages/knowledge/KnowledgePage.tsx")
+    reader = read("invest_assistant/ui/web/src/components/common/FullScreenReader.tsx")
     api = read("invest_assistant/ui/web/src/api/knowledge.ts")
     css = read("invest_assistant/ui/web/src/styles/global.css")
 
@@ -148,6 +149,7 @@ def test_knowledge_frontend_tabs_and_api_use_new_boundaries():
         "width={860}",
         "Tabs",
         "新增研究员",
+        "FullScreenReader",
         "MarkdownViewer",
         "createPortal",
         "full-screen-reader-overlay",
@@ -171,7 +173,7 @@ def test_knowledge_frontend_tabs_and_api_use_new_boundaries():
         "previewingSkillFile",
         "只读文件预览",
     ]:
-        assert expected in page
+        assert expected in page + reader
 
     for legacy in [
         "createKnowledgeExternalSkill",
