@@ -7329,6 +7329,124 @@ body {
   word-break: break-word;
 }
 
+/* 预警中心表格与详情抽屉 */
+.alert-table-row {
+  cursor: pointer;
+}
+
+.alert-title-cell {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.alert-title-cell.is-unread {
+  color: var(--ll-text);
+}
+
+.alert-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.alert-unread-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ll-accent);
+}
+
+.alert-message-cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ll-muted);
+}
+
+.alert-level-text,
+.alert-status-text,
+.alert-time-text {
+  font-size: var(--ll-fs-caption);
+  white-space: nowrap;
+}
+
+.alert-level-text.is-danger {
+  color: var(--ll-danger);
+}
+
+.alert-level-text.is-warn {
+  color: var(--ll-warn);
+}
+
+.alert-level-text.is-muted,
+.alert-status-text,
+.alert-time-text {
+  color: var(--ll-muted);
+}
+
+.alert-status-text.is-unread {
+  color: var(--ll-accent);
+}
+
+.alert-time-text {
+  font-variant-numeric: tabular-nums;
+}
+
+.alert-action-btn.ant-btn {
+  padding: 0 6px;
+  color: var(--ll-muted);
+}
+
+.alert-action-btn.ant-btn:not(:disabled):not(.ant-btn-disabled):hover,
+.alert-action-btn.ant-btn:not(:disabled):not(.ant-btn-disabled):active {
+  color: var(--ll-accent);
+  background: var(--ll-accent-soft);
+}
+
+.alert-action-btn.is-danger.ant-btn:not(:disabled):not(.ant-btn-disabled):hover,
+.alert-action-btn.is-danger.ant-btn:not(:disabled):not(.ant-btn-disabled):active {
+  color: var(--ll-danger);
+  background: color-mix(in srgb, var(--ll-danger) 12%, transparent);
+}
+
+.alert-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.alert-detail-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.alert-detail-sep {
+  color: var(--ll-border-hover);
+}
+
+.alert-detail-title {
+  color: var(--ll-text);
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.alert-detail-message {
+  padding: 14px 16px;
+  border: 1px solid var(--ll-border-soft);
+  border-radius: var(--ll-radius-lg);
+  background: var(--ll-panel-subtle);
+  font-size: var(--ll-fs-body);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 /* 标签热度趋势抽屉 */
 .tag-trend-drawer .ant-drawer-body {
   display: flex;
