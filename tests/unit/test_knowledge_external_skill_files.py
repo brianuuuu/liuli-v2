@@ -73,3 +73,47 @@ def test_read_external_skill_file_rejects_directories_missing_files_and_path_esc
     ]:
         with pytest.raises(ValueError, match=expected):
             service.read_external_skill_file(invalid_path)
+
+
+def test_scan_and_read_grouped_client_external_skills(skill_root):
+    write(
+        skill_root / "flat-skill" / "SKILL.md",
+        "---\nname: Flat Skill\n---\n\n# Flat\n",
+    )
+    write(
+        skill_root / "flat-skill" / "references" / "SKILL.md",
+        "# Nested file inside flat skill should not be scanned as separate skill\n",
+    )
+    write(
+        skill_root / "codex" / "liuli-stock-rater" / "SKILL.md",
+        "---\nname: liuli-stock-rater\ndescription: Codex rater\n---\n\n# Rater\n",
+    )
+    write(
+        skill_root / "codex" / "liuli-stock-rater" / "references" / "guide.md",
+        "# Codex Guide\n",
+    )
+    write(
+        skill_root / "gemini" / "liuli-stock-rater" / "SKILL.md",
+        "---\nname: liuli-stock-rater\ndescription: Gemini rater\n---\n\n# Gemini Rater\n",
+    )
+    write(skill_root / ".hidden" / "ignored-skill" / "SKILL.md", "# Ignored\n")
+
+    items = service.scan_external_skills()
+
+    assert [(item.slug, item.name, item.skill_path) for item in items] == [
+        ("codex/liuli-stock-rater", "liuli-stock-rater", "codex/liuli-stock-rater/SKILL.md"),
+        ("flat-skill", "Flat Skill", "flat-skill/SKILL.md"),
+        ("gemini/liuli-stock-rater", "liuli-stock-rater", "gemini/liuli-stock-rater/SKILL.md"),
+    ]
+
+    tree = service.list_external_skill_files("codex/liuli-stock-rater")
+    assert tree.name == "liuli-stock-rater"
+    assert tree.path == "codex/liuli-stock-rater"
+    assert [child.path for child in tree.children] == [
+        "codex/liuli-stock-rater/references",
+        "codex/liuli-stock-rater/SKILL.md",
+    ]
+
+    content = service.read_external_skill_file("codex/liuli-stock-rater/references/guide.md")
+    assert content.path == "codex/liuli-stock-rater/references/guide.md"
+    assert content.content == "# Codex Guide\n"

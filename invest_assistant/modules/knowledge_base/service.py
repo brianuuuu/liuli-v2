@@ -721,19 +721,30 @@ def restore_note(db: Session, item: KnowledgeNote) -> KnowledgeNote:
     return item
 
 
+def _iter_external_skill_dirs(root: Path) -> list[Path]:
+    # 兼容平铺 <slug>/SKILL.md 与按客户端分组 <group>/<slug>/SKILL.md；命中技能目录后不再下钻。
+    skill_dirs: list[Path] = []
+    for entry in sorted((item for item in root.iterdir() if item.is_dir() and not item.name.startswith(".")), key=lambda item: item.name.lower()):
+        if (entry / "SKILL.md").is_file():
+            skill_dirs.append(entry)
+            continue
+        for child in sorted((item for item in entry.iterdir() if item.is_dir() and not item.name.startswith(".")), key=lambda item: item.name.lower()):
+            if (child / "SKILL.md").is_file():
+                skill_dirs.append(child)
+    return skill_dirs
+
+
 def scan_external_skills() -> list[KnowledgeExternalSkillRead]:
     if not EXTERNAL_SKILL_ROOT.exists():
         return []
     skills: list[KnowledgeExternalSkillRead] = []
-    for skill_dir in sorted((item for item in EXTERNAL_SKILL_ROOT.iterdir() if item.is_dir()), key=lambda item: item.name.lower()):
+    for skill_dir in _iter_external_skill_dirs(EXTERNAL_SKILL_ROOT):
         skill_file = skill_dir / "SKILL.md"
-        if not skill_file.is_file():
-            continue
         content = skill_file.read_text(encoding="utf-8")
         frontmatter = _parse_skill_frontmatter(content)
         skills.append(
             KnowledgeExternalSkillRead(
-                slug=skill_dir.name,
+                slug=_external_skill_relative_path(skill_dir),
                 name=frontmatter.get("name") or skill_dir.name,
                 description=frontmatter.get("description") or "",
                 status=frontmatter.get("status") or "active",
