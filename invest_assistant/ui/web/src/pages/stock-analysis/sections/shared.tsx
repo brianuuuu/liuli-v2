@@ -1,5 +1,3 @@
-import { Tag } from "antd";
-
 /** 归档 = 软删除，等同回收站，不进任何默认列表。 */
 export const ARCHIVED_STATUS = "archived";
 
@@ -17,7 +15,19 @@ export function formatTime(value?: string | null) {
 }
 
 export function StatusTag({ status }: { status?: string | null }) {
-  const color = status === "focused" ? "green" : status === "watching" ? "blue" : status === ARCHIVED_STATUS ? "default" : "gold";
+  const tone =
+    status === "focused"
+      ? "focused"
+      : status === "watching"
+        ? "watching"
+        : status === ARCHIVED_STATUS
+          ? "archived"
+          : "candidate";
   const label = poolStatusOptions.find((item) => item.value === status)?.label || status || "未知";
-  return <Tag color={color}>{label}</Tag>;
+  return (
+    <span className={`stock-status-dot is-${tone}`}>
+      <i aria-hidden="true" />
+      <span>{label}</span>
+    </span>
+  );
 }

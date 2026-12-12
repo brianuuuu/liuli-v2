@@ -1,16 +1,20 @@
-import { Button, Form, Modal, Select, Space, Table, Tooltip, message } from "antd";
+import { DownOutlined, SearchOutlined } from "@ant-design/icons";
+import { Button, Dropdown, Form, Input, Modal, Select, Space, Table, Tooltip, message } from "antd";
+import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { apiErrorDetail } from "../../../api/client";
 import { createStockPoolItem, listStockPool, updateStockPoolItem } from "../../../api/stockAnalysis";
 import { searchStocks } from "../../../api/stocks";
 import { listTracks } from "../../../api/trackDiscovery";
-import { EmptyAction } from "../../../components/common/EmptyAction";
-import { DataPanel } from "../../../components/common/DataPanel";
 import { CountLabel } from "../../../components/common/CountLabel";
+import { DataPanel } from "../../../components/common/DataPanel";
+import { EmptyAction } from "../../../components/common/EmptyAction";
 import { useAsyncData } from "../../../hooks/useAsyncData";
 import type { Stock, StockPoolItem } from "../../../types/api";
 import { earningsFollowUpTip } from "../earningsFollowUp";
+import { TREND_LEVELS, trendLevelTone } from "../trendPresentation";
 import { ARCHIVED_STATUS, formatTime, poolStatusOptions, StatusTag } from "./shared";
 
 type PoolFormValues = {
@@ -19,9 +23,56 @@ type PoolFormValues = {
   track_ids?: number[];
 };
 
+const RATING_ORDER = ["S+", "S", "S-", "A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D"];
+const STATUS_ORDER = poolStatusOptions.map((item) => item.value);
+
+function compareNullable<T>(
+  left: T | null | undefined,
+  right: T | null | undefined,
+  sortOrder: "ascend" | "descend" | null | undefined,
+  compare: (a: T, b: T) => number
+) {
+  const leftEmpty = left === null || left === undefined;
+  const rightEmpty = right === null || right === undefined;
+  if (leftEmpty && rightEmpty) return 0;
+  if (leftEmpty) return sortOrder === "descend" ? -1 : 1;
+  if (rightEmpty) return sortOrder === "descend" ? 1 : -1;
+  return compare(left, right);
+}
+
+function ratingScore(value?: string | null): number | null {
+  const key = String(value || "").trim().toUpperCase();
+  if (!key) return null;
+  const index = RATING_ORDER.indexOf(key);
+  return index >= 0 ? RATING_ORDER.length - index : 0;
+}
+
+function ratingTone(value?: string | null): "strong" | "normal" | "muted" {
+  const key = String(value || "").trim().toUpperCase();
+  if (key.startsWith("S") || key.startsWith("A")) return "strong";
+  if (key.startsWith("B")) return "normal";
+  return "muted";
+}
+
+function statusIndex(value?: string | null): number | null {
+  const index = STATUS_ORDER.indexOf(String(value || ""));
+  return index >= 0 ? index : null;
+}
+
+function trendIndex(value?: string | null): number | null {
+  const index = TREND_LEVELS.indexOf(String(value || "").toUpperCase() as (typeof TREND_LEVELS)[number]);
+  return index >= 0 ? index : null;
+}
+
+function activeTrackIds(record: StockPoolItem): number[] {
+  return (record.tracks || []).filter((track) => track.status !== ARCHIVED_STATUS).map((track) => track.id);
+}
+
 export function PoolSection() {
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [followUpOnly, setFollowUpOnly] = useState(false);
+  const [trackFilter, setTrackFilter] = useState<number | undefined>();
+  const [keyword, setKeyword] = useState("");
   // 归档等同软删除：后端默认不返回，只有切到"归档"这个回收站视图才单独去取。
   const archivedView = statusFilter === ARCHIVED_STATUS;
   const pool = useAsyncData(
@@ -31,9 +82,12 @@ export function PoolSection() {
   const tracks = useAsyncData(useCallback(() => listTracks(), []), []);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<StockPoolItem | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [updatingStatusId, setUpdatingStatusId] = useState<number | null>(null);
   const [stockOptions, setStockOptions] = useState<Stock[]>([]);
   const [stockSearchLoading, setStockSearchLoading] = useState(false);
   const [form] = Form.useForm<PoolFormValues>();
+
   const statusButtons = useMemo(() => {
     const counts = pool.data.reduce((acc, item) => {
       if (item.status) {
@@ -57,25 +111,54 @@ export function PoolSection() {
   }, [pool.data, archivedView]);
 
   const followUpCount = useMemo(() => pool.data.filter((item) => item.earnings_follow_up).length, [pool.data]);
-  const rows = useMemo(
-    () => pool.data.filter(
-      // 归档视图没有财报提醒，切过去时忽略这个筛选，免得列表被筛空。
-      (item) => (!statusFilter || item.status === statusFilter) && (archivedView || !followUpOnly || item.earnings_follow_up)
-    ),
-    [pool.data, statusFilter, followUpOnly, archivedView]
-  );
-  const selectStockOptions = useMemo(
-    () => stockOptions.map((item) => ({
-      value: item.id,
-      label: `${item.symbol || item.stock_code} ${item.stock_name || item.name || ""}`.trim()
-    })),
-    [stockOptions]
-  );
+
   const trackOptions = useMemo(
-    () => tracks.data
-      .filter((item) => item.status !== "archived")
-      .map((item) => ({ value: item.id, label: item.name })),
+    () =>
+      tracks.data
+        .filter((item) => item.status !== ARCHIVED_STATUS)
+        .map((item) => ({ value: item.id, label: item.name })),
     [tracks.data]
+  );
+
+  const trackFilterOptions = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const item of pool.data) {
+      for (const track of item.tracks || []) {
+        counts.set(track.id, (counts.get(track.id) || 0) + 1);
+      }
+    }
+    return [...trackOptions]
+      .sort((a, b) => (counts.get(b.value) || 0) - (counts.get(a.value) || 0))
+      .map((opt) => {
+        const count = counts.get(opt.value) || 0;
+        return { value: opt.value, label: count ? `${opt.label} (${count})` : opt.label };
+      });
+  }, [pool.data, trackOptions]);
+
+  const rows = useMemo(() => {
+    const normalizedKeyword = keyword.trim().toLowerCase();
+    return pool.data.filter((item) => {
+      if (statusFilter && item.status !== statusFilter) return false;
+      // 归档视图没有财报提醒，切过去时忽略这个筛选，免得列表被筛空。
+      if (!archivedView && followUpOnly && !item.earnings_follow_up) return false;
+      if (trackFilter !== undefined && !(item.tracks || []).some((track) => track.id === trackFilter)) return false;
+      if (!normalizedKeyword) return true;
+      return [
+        item.stock_name,
+        item.stock_code,
+        item.symbol,
+        ...(item.tracks || []).map((track) => track.name)
+      ].some((field) => String(field || "").toLowerCase().includes(normalizedKeyword));
+    });
+  }, [pool.data, statusFilter, followUpOnly, archivedView, trackFilter, keyword]);
+
+  const selectStockOptions = useMemo(
+    () =>
+      stockOptions.map((item) => ({
+        value: item.id,
+        label: `${item.symbol || item.stock_code} ${item.stock_name || item.name || ""}`.trim()
+      })),
+    [stockOptions]
   );
 
   useEffect(() => {
@@ -85,16 +168,18 @@ export function PoolSection() {
       form.setFieldsValue({ status: "candidate", track_ids: [] });
       return;
     }
-    setStockOptions([{
-      id: editing.stock_id,
-      symbol: editing.symbol,
-      stock_code: editing.stock_code,
-      stock_name: editing.stock_name
-    }]);
+    setStockOptions([
+      {
+        id: editing.stock_id,
+        symbol: editing.symbol,
+        stock_code: editing.stock_code,
+        stock_name: editing.stock_name
+      }
+    ]);
     form.setFieldsValue({
       stock_id: editing.stock_id,
       status: editing.status,
-      track_ids: (editing.tracks || []).filter((track) => track.status !== ARCHIVED_STATUS).map((track) => track.id)
+      track_ids: activeTrackIds(editing)
     });
   }, [editing, form, open]);
 
@@ -116,8 +201,8 @@ export function PoolSection() {
     setStockOptions([]);
   }
 
-  async function searchStockOptions(keyword: string) {
-    const value = keyword.trim();
+  async function searchStockOptions(searchText: string) {
+    const value = searchText.trim();
     if (!value) {
       setStockOptions([]);
       return;
@@ -131,7 +216,12 @@ export function PoolSection() {
   }
 
   async function submit() {
-    const values = await form.validateFields();
+    let values: PoolFormValues;
+    try {
+      values = await form.validateFields();
+    } catch {
+      return;
+    }
     const payload = {
       stock_id: values.stock_id,
       status: values.status,
@@ -139,32 +229,85 @@ export function PoolSection() {
       reason: editing?.reason || null,
       track_ids: values.track_ids || []
     };
-    if (editing) {
-      await updateStockPoolItem(editing.id, payload);
-    } else {
-      await createStockPoolItem(payload);
+    setSubmitting(true);
+    try {
+      if (editing) {
+        await updateStockPoolItem(editing.id, payload);
+      } else {
+        await createStockPoolItem(payload);
+      }
+      message.success("标的池已更新");
+      closeModal();
+      await pool.refresh();
+    } catch (error) {
+      message.error(apiErrorDetail(error));
+    } finally {
+      setSubmitting(false);
     }
-    message.success("标的池已更新");
-    closeModal();
-    await pool.refresh();
+  }
+
+  async function handleQuickStatusChange(record: StockPoolItem, nextStatus: string) {
+    if (nextStatus === record.status) return;
+    setUpdatingStatusId(record.id);
+    try {
+      await updateStockPoolItem(record.id, {
+        stock_id: record.stock_id,
+        status: nextStatus,
+        source: record.source || "manual",
+        reason: record.reason || null,
+        track_ids: activeTrackIds(record)
+      });
+      const label = poolStatusOptions.find((item) => item.value === nextStatus)?.label || nextStatus;
+      message.success(nextStatus === ARCHIVED_STATUS ? "已移入归档" : `已切换为「${label}」`);
+      await pool.refresh();
+    } catch (error) {
+      message.error(apiErrorDetail(error));
+    } finally {
+      setUpdatingStatusId(null);
+    }
+  }
+
+  function statusMenu(record: StockPoolItem): MenuProps {
+    const activeItems = poolStatusOptions
+      .filter((item) => item.value !== ARCHIVED_STATUS)
+      .map((item) => ({
+        key: item.value,
+        disabled: item.value === record.status,
+        label: <StatusTag status={item.value} />
+      }));
+    return {
+      items: [
+        ...activeItems,
+        { type: "divider" },
+        {
+          key: ARCHIVED_STATUS,
+          disabled: record.status === ARCHIVED_STATUS,
+          label: <StatusTag status={ARCHIVED_STATUS} />
+        }
+      ],
+      onClick: ({ key }) => void handleQuickStatusChange(record, String(key))
+    };
   }
 
   const columns: ColumnsType<StockPoolItem> = [
     {
       title: "标的",
       dataIndex: "stock_name",
+      width: 210,
+      ellipsis: { showTitle: false },
       render: (value, record) => {
         const stockLabel = value || record.symbol || record.stock_code || `Stock ID ${record.stock_id}`;
+        const code = record.stock_code || record.symbol;
+        const showCode = Boolean(code && code !== stockLabel);
         return (
           <Link to={`/stock-analysis/stocks/${record.stock_id}`} className="stock-pool-target-link">
-            <span className="stock-pool-target-name">
-              {stockLabel}
-              {record.earnings_follow_up ? (
-                <Tooltip title={earningsFollowUpTip(record.earnings_follow_up)}>
-                  <i className="earnings-follow-up-dot" aria-label="财报待研究" />
-                </Tooltip>
-              ) : null}
-            </span>
+            <span className="stock-pool-target-name" title={stockLabel}>{stockLabel}</span>
+            {showCode ? <span className="stock-pool-target-code">{code}</span> : null}
+            {record.earnings_follow_up ? (
+              <Tooltip title={earningsFollowUpTip(record.earnings_follow_up)}>
+                <i className="earnings-follow-up-dot" aria-label="财报待研究" />
+              </Tooltip>
+            ) : null}
           </Link>
         );
       }
@@ -173,30 +316,111 @@ export function PoolSection() {
       title: "绑定赛道",
       dataIndex: "tracks",
       render: (value: StockPoolItem["tracks"]) => {
-        if (!value?.length) return "-";
+        if (!value?.length) return <span className="stock-pool-empty">-</span>;
         return (
-          <Space size={4} wrap>
+          <Space size={[8, 2]} wrap>
             {value.map((track) => (
-              <Link key={track.id} to={`/track-discovery/tracks/${track.id}`}>{track.name}</Link>
+              <Link key={track.id} to={`/track-discovery/tracks/${track.id}`} className="stock-pool-track-link">
+                {track.name}
+              </Link>
             ))}
           </Space>
         );
       }
     },
-    { title: "状态", dataIndex: "status", width: 120, render: (value) => <StatusTag status={value} /> },
-    { title: "创建", dataIndex: "created_at", width: 160, render: formatTime },
-    { title: "更新", dataIndex: "updated_at", width: 160, render: formatTime },
+    {
+      title: "状态",
+      dataIndex: "status",
+      width: 112,
+      sorter: (a, b, sortOrder) =>
+        compareNullable(statusIndex(a.status), statusIndex(b.status), sortOrder, (x, y) => x - y),
+      render: (value, record) => (
+        <Dropdown trigger={["click"]} disabled={updatingStatusId === record.id} menu={statusMenu(record)}>
+          <button
+            type="button"
+            className="stock-pool-status-trigger"
+            disabled={updatingStatusId === record.id}
+            aria-label="切换标的分组"
+          >
+            <StatusTag status={value} />
+            <DownOutlined className="stock-pool-status-caret" />
+          </button>
+        </Dropdown>
+      )
+    },
+    {
+      title: "评级",
+      dataIndex: "investment_level",
+      width: 78,
+      align: "center",
+      sortDirections: ["descend", "ascend"],
+      sorter: (a, b, sortOrder) =>
+        compareNullable(ratingScore(a.investment_level), ratingScore(b.investment_level), sortOrder, (x, y) => x - y),
+      render: (value?: string | null) =>
+        value ? <span className={`stock-pool-rating is-${ratingTone(value)}`}>{value}</span> : <span className="stock-pool-empty">-</span>
+    },
+    {
+      title: "预期差",
+      dataIndex: "expectation_gap_rate",
+      width: 96,
+      align: "right",
+      sortDirections: ["descend", "ascend"],
+      sorter: (a, b, sortOrder) =>
+        compareNullable(a.expectation_gap_rate, b.expectation_gap_rate, sortOrder, (x, y) => Number(x) - Number(y)),
+      render: (value?: number | null) => {
+        if (value == null) return <span className="stock-pool-empty">-</span>;
+        const numeric = Number(value);
+        return <span className={numeric >= 0 ? "stock-compare-gap positive" : "stock-compare-gap negative"}>{`${(numeric * 100).toFixed(1)}%`}</span>;
+      }
+    },
+    {
+      title: <Tooltip title="T0 最强，T5 最弱">趋势</Tooltip>,
+      dataIndex: "trend_level",
+      width: 76,
+      align: "center",
+      sorter: (a, b, sortOrder) =>
+        compareNullable(trendIndex(a.trend_level), trendIndex(b.trend_level), sortOrder, (x, y) => x - y),
+      render: (value?: string | null) =>
+        value ? <span className={`stock-trend-level ${trendLevelTone(value)}`}>{value}</span> : <span className="stock-pool-empty">-</span>
+    },
+    {
+      title: "更新",
+      dataIndex: "updated_at",
+      width: 112,
+      align: "right",
+      sortDirections: ["descend", "ascend"],
+      sorter: (a, b, sortOrder) =>
+        compareNullable(a.updated_at || null, b.updated_at || null, sortOrder, (x, y) => x.localeCompare(y)),
+      render: (value: string | null | undefined, record) => {
+        if (!value && !record.created_at) return <span className="stock-pool-empty">-</span>;
+        return (
+          <Tooltip
+            title={
+              <>
+                <div>更新：{formatTime(value)}</div>
+                <div>创建：{formatTime(record.created_at)}</div>
+              </>
+            }
+          >
+            <span className="stock-pool-time">{formatTime(value || record.created_at).slice(0, 10)}</span>
+          </Tooltip>
+        );
+      }
+    },
     {
       title: "操作",
-      width: 140,
+      key: "actions",
+      width: 68,
+      align: "right",
       render: (_, record) => (
-        <Space>
-          <Button size="small" onClick={() => openEdit(record)}>编辑</Button>
-          <Link to={`/stock-analysis/stocks/${record.stock_id}`}>详情</Link>
-        </Space>
+        <Button size="small" type="text" className="stock-pool-action-btn" onClick={() => openEdit(record)}>
+          编辑
+        </Button>
       )
     }
   ];
+
+  const hasFilters = Boolean(statusFilter || followUpOnly || trackFilter !== undefined || keyword.trim());
 
   return (
     <>
@@ -225,7 +449,32 @@ export function PoolSection() {
               )}
             </Space>
             <div className="data-panel-toolbar-spacer" />
-            <Button size="small" type="primary" onClick={openCreate}>加入标的</Button>
+            <Space size={8} wrap className="stock-pool-toolbar-actions">
+              <Select
+                size="small"
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                placeholder="全部赛道"
+                value={trackFilter}
+                onChange={(value) => setTrackFilter(value)}
+                options={trackFilterOptions}
+                loading={tracks.loading}
+                style={{ width: 148 }}
+              />
+              <Input
+                size="small"
+                allowClear
+                prefix={<SearchOutlined />}
+                placeholder="搜索名称 / 代码"
+                value={keyword}
+                onChange={(event) => setKeyword(event.target.value)}
+                style={{ width: 164 }}
+              />
+              <Button size="small" type="primary" onClick={openCreate}>
+                加入标的
+              </Button>
+            </Space>
           </>
         }
       >
@@ -235,12 +484,33 @@ export function PoolSection() {
           loading={pool.loading}
           dataSource={rows}
           columns={columns}
-          pagination={{ defaultPageSize: 10, showSizeChanger: true }}
-          locale={{ emptyText: <EmptyAction description="暂无标的池数据" /> }}
+          scroll={{ x: 900 }}
+          pagination={{ defaultPageSize: 20, showSizeChanger: true, pageSizeOptions: [20, 50, 100] }}
+          locale={{
+            emptyText: (
+              <EmptyAction
+                description={
+                  archivedView && !pool.data.length
+                    ? "暂无归档标的"
+                    : hasFilters
+                      ? "没有匹配的标的"
+                      : "暂无标的池数据"
+                }
+              />
+            )
+          }}
         />
       </DataPanel>
 
-      <Modal title={editing ? "编辑标的" : "加入标的池"} open={open} onCancel={closeModal} onOk={submit} destroyOnHidden forceRender>
+      <Modal
+        title={editing ? "编辑标的" : "加入标的池"}
+        open={open}
+        confirmLoading={submitting}
+        onCancel={closeModal}
+        onOk={() => void submit()}
+        destroyOnHidden
+        forceRender
+      >
         <Form form={form} layout="vertical" preserve={false}>
           <Form.Item name="stock_id" label="标的" rules={[{ required: true, message: "请选择标的" }]}>
             <Select
@@ -250,7 +520,7 @@ export function PoolSection() {
               placeholder="搜索股票代码 / 名称 / 拼音"
               options={selectStockOptions}
               loading={stockSearchLoading}
-              onSearch={searchStockOptions}
+              onSearch={(value) => void searchStockOptions(value)}
               notFoundContent={stockSearchLoading ? "搜索中" : "请输入关键词搜索"}
             />
           </Form.Item>

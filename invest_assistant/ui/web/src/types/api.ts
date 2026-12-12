@@ -600,6 +600,9 @@ export type StockPoolItem = {
   symbol?: string | null;
   stock_code?: string | null;
   stock_name?: string | null;
+  investment_level?: string | null;
+  expectation_gap_rate?: number | null;
+  trend_level?: string | null;
   track_ids?: number[];
   tracks?: Pick<Track, "id" | "name" | "status">[];
   status: string;

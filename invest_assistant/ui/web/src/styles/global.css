@@ -5269,10 +5269,19 @@ body {
   text-decoration: none;
 }
 
+.data-panel-toolbar:has(.stock-pool-toolbar-actions) {
+  flex-wrap: wrap;
+}
+
 .stock-pool-target-link {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
   color: var(--ll-text);
+  text-decoration: none;
 }
 
 .stock-pool-target-link:hover .stock-pool-target-name {
@@ -5280,23 +5289,154 @@ body {
 }
 
 .stock-pool-target-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: normal;
+}
+
+.stock-pool-target-code {
+  flex: none;
+  color: var(--ll-muted);
+  font-size: var(--ll-fs-caption);
+  font-variant-numeric: tabular-nums;
 }
 
 /* 新财报出来后估值、评分、趋势没研究全的标的，名字后挂一个红点；大小、红色与顶栏任务状态点一致。 */
 .earnings-follow-up-dot {
   display: inline-block;
+  flex: none;
   width: 6px;
   height: 6px;
-  margin-left: 6px;
   border-radius: 50%;
   background: var(--ll-danger);
-  vertical-align: super;
 }
 
-.stock-pool-target-meta {
+.stock-pool-track-link {
+  color: var(--ll-accent);
+  text-decoration: none;
+}
+
+.stock-pool-track-link:hover {
+  text-decoration: underline;
+}
+
+.stock-status-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ll-fs-caption);
+  white-space: nowrap;
+}
+
+.stock-status-dot i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.stock-status-dot.is-focused {
+  color: var(--ll-success);
+}
+
+.stock-status-dot.is-focused i {
+  background: var(--ll-success);
+}
+
+.stock-status-dot.is-candidate {
+  color: var(--ll-warn);
+}
+
+.stock-status-dot.is-candidate i {
+  background: var(--ll-warn);
+}
+
+.stock-status-dot.is-watching {
+  color: var(--ll-accent);
+}
+
+.stock-status-dot.is-watching i {
+  background: var(--ll-accent);
+}
+
+.stock-status-dot.is-archived {
   color: var(--ll-muted);
-  font-size: 12px;
+}
+
+.stock-status-dot.is-archived i {
+  background: var(--ll-muted);
+}
+
+.stock-pool-status-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border: 0;
+  border-radius: var(--ll-radius-sm);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 0.14s ease, opacity 0.14s ease;
+}
+
+.stock-pool-status-trigger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ll-text) 7%, transparent);
+}
+
+.stock-pool-status-trigger:focus-visible {
+  outline: 1px solid var(--ll-accent);
+  outline-offset: 1px;
+}
+
+.stock-pool-status-trigger:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.stock-pool-status-caret {
+  font-size: 9px;
+  color: var(--ll-muted);
+  opacity: 0.45;
+  transition: opacity 0.14s ease;
+}
+
+.stock-pool-status-trigger:hover:not(:disabled) .stock-pool-status-caret {
+  opacity: 0.9;
+}
+
+.stock-pool-rating.is-strong {
+  color: var(--ll-text);
+}
+
+.stock-pool-rating.is-muted {
+  color: var(--ll-muted);
+}
+
+.stock-pool-time {
+  color: var(--ll-muted);
+  font-size: var(--ll-fs-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.stock-pool-empty {
+  color: var(--ll-muted);
+  opacity: 0.55;
+}
+
+.stock-pool-action-btn.ant-btn {
+  padding: 0 6px;
+  color: var(--ll-muted);
+}
+
+.stock-pool-action-btn.ant-btn:not(:disabled):not(.ant-btn-disabled):hover,
+.stock-pool-action-btn.ant-btn:not(:disabled):not(.ant-btn-disabled):active {
+  color: var(--ll-accent);
+  background: var(--ll-accent-soft);
 }
 
 .stock-compare-context {
