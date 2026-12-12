@@ -1,0 +1,13 @@
+interface:
+  display_name: 琉璃赛道分析师
+  short_description: 研究赛道周期、巨头资本动作、美股异常信号及投资优先级
+  default_prompt: 使用 $liuli-track-analyst 分析指定赛道的未来趋势和研究优先级。
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

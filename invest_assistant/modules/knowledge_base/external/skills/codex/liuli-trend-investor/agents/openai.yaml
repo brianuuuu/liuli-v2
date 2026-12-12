@@ -1,0 +1,14 @@
+interface:
+  display_name: 琉璃趋势投资者
+  short_description: 以赛道趋势为基础，结合当前位置、剩余空间和持续时间，识别主升初期机会
+  default_prompt: 使用 $liuli-trend-investor 分析琉璃标的池，重点判断当前位置、未来剩余空间和潜在持续时间，识别主升初期的T0机会，给出T等级、分组建议与Top
+    5。
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

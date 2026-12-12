@@ -1,0 +1,13 @@
+interface:
+  display_name: 琉璃实盘周复盘
+  short_description: 复盘实盘组合周收益、调仓得失与配置质量，形成下一周观察计划
+  default_prompt: 使用 $liuli-portfolio-weekly-review 复盘刚结束交易周的琉璃全部实盘组合，核验收益与调仓，生成中文报告和下周观察重点。
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

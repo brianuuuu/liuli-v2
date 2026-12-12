@@ -1,0 +1,13 @@
+interface:
+  display_name: 琉璃组合趋势进攻师
+  short_description: 绑定002，识别持仓趋势启动与事件催化，分步试探加码并跟踪失效撤回
+  default_prompt: 使用 $liuli-portfolio-trend-attacker，按最新 portfolio_002 分析全部实盘持仓，结合量价、事件与舆情形成下一交易日计划，并上传琉璃。
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true
