@@ -264,15 +264,32 @@ body {
   min-width: 0;
 }
 
-.top-status-bar .ant-select-selector,
-.top-status-bar .ant-input-affix-wrapper {
+.top-status-bar .global-search .ant-input-affix-wrapper,
+.top-status-bar .global-search.ant-input-affix-wrapper {
   height: 26px;
-  border-color: var(--ll-border);
-  border-radius: var(--ll-radius-sm);
-  background: var(--ll-panel);
+  padding: 0 9px;
+  border-color: transparent;
+  border-radius: var(--ll-radius-lg);
+  background: var(--ll-surface);
+  box-shadow: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
 }
 
-.top-status-bar .ant-input-affix-wrapper input {
+.top-status-bar .global-search .ant-input-affix-wrapper:hover,
+.top-status-bar .global-search.ant-input-affix-wrapper:hover {
+  border-color: transparent;
+  background: var(--ll-icon-bg);
+}
+
+.top-status-bar .global-search .ant-input-affix-wrapper:focus-within,
+.top-status-bar .global-search.ant-input-affix-wrapper:focus-within {
+  border-color: var(--ll-accent);
+  background: var(--ll-chrome);
+  box-shadow: none;
+}
+
+.top-status-bar .global-search .ant-input-affix-wrapper input {
+  background: transparent;
   font-size: 12px;
 }
 
@@ -6793,19 +6810,29 @@ body {
   color: var(--ll-text);
 }
 
-[data-theme="dark"] .global-search .ant-input,
+[data-theme="dark"] .global-search .ant-input {
+  background: transparent;
+  color: var(--ll-text);
+}
+
 [data-theme="dark"] .global-search .ant-input-affix-wrapper,
 [data-theme="dark"] .global-search.ant-input-affix-wrapper {
-  background: #0d1117;
-  border-color: var(--ll-border);
+  background: var(--ll-panel);
+  border-color: transparent;
   color: var(--ll-text);
 }
 
 [data-theme="dark"] .global-search .ant-input-affix-wrapper:hover,
+[data-theme="dark"] .global-search.ant-input-affix-wrapper:hover {
+  background: var(--ll-panel-subtle);
+  border-color: transparent;
+}
+
 [data-theme="dark"] .global-search .ant-input-affix-wrapper:focus-within,
-[data-theme="dark"] .global-search.ant-input-affix-wrapper:hover,
 [data-theme="dark"] .global-search.ant-input-affix-wrapper:focus-within {
+  background: var(--ll-chrome);
   border-color: var(--ll-accent);
+  box-shadow: none;
 }
 
 [data-theme="dark"] .job-center-toolbar .job-center-filter,
