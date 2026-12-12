@@ -19,7 +19,7 @@ assert.match(navigation, /key:\s*"dashboard",\s*label:\s*"工作台"/);
 assert.doesNotMatch(navigation, /key:\s*"dashboard",\s*label:\s*"总览"/);
 assert.doesNotMatch(navigation, /primaryNavItems[\s\S]*label:\s*"今日看板"[\s\S]*moduleTabs/);
 
-assert.match(navigation, /dashboard:\s*\[[\s\S]*label:\s*"今日看板"[\s\S]*label:\s*"待办"[\s\S]*label:\s*"最新报告"[\s\S]*\]/);
+assert.match(navigation, /dashboard:\s*\[[\s\S]*label:\s*"今日看板"[\s\S]*label:\s*"待办事项"[\s\S]*label:\s*"研究报告"[\s\S]*\]/);
 
 assert.match(page, /<PageHeader\s+title="工作台"/);
 assert.doesNotMatch(page, /<PageHeader\s+title="今日看板"/);

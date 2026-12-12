@@ -31,8 +31,8 @@ export const primaryNavItems: NavItem[] = [
 export const moduleTabs: Record<string, { key: string; label: string }[]> = {
   dashboard: [
     { key: "today", label: "今日看板" },
-    { key: "todo", label: "待办" },
-    { key: "reports", label: "最新报告" }
+    { key: "todo", label: "待办事项" },
+    { key: "reports", label: "研究报告" }
   ],
   "market-radar": [
     { key: "overview", label: "市场看板" },
