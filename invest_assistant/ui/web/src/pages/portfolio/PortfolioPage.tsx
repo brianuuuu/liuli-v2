@@ -851,7 +851,7 @@ export function PortfolioPage() {
 
   return (
     <>
-      <PageHeader title="组合管理" description="实盘 / 收益 / 调仓 / 复盘" />
+      <PageHeader title="组合管理" />
       <ModuleTabs activeKey={activeTab} items={moduleTabs.portfolio} onChange={setActiveTab} />
       {renderContent()}
       <Modal title={editingPortfolio ? "重命名组合" : "新建组合"} open={portfolioModalOpen} onCancel={() => setPortfolioModalOpen(false)} onOk={submitPortfolio} confirmLoading={saving} destroyOnClose>

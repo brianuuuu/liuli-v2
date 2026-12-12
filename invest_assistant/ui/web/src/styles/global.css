@@ -501,16 +501,16 @@ body {
 
 .module-tabs .ant-tabs-tab {
   padding: 8px 2px;
-  /* 二级导航不弱于卡片标题（14px 粗体）；选中只换强调色和下划线，不切粗细 */
-  font-weight: 600;
+  /* 统一常规字重 400，靠颜色与下划线区分选中态，避免比页面主标题更粗 */
+  font-weight: 400;
 }
 
 .module-tabs .ant-tabs-tab .ant-tabs-tab-btn {
-  color: #2f4059;
+  color: var(--ll-muted);
 }
 
 .module-tabs .ant-tabs-tab:hover .ant-tabs-tab-btn {
-  color: var(--ll-accent);
+  color: var(--ll-text);
 }
 
 .module-tabs .ant-tabs-tab + .ant-tabs-tab {
@@ -519,6 +519,8 @@ body {
 
 .module-tabs .ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn {
   color: var(--ll-accent);
+  font-weight: 400;
+  text-shadow: none;
 }
 
 .module-tabs .ant-tabs-ink-bar {
@@ -535,12 +537,14 @@ body {
   padding-top: 2px;
 }
 
-.page-header h3 {
+.page-header h3,
+.page-header h3.ant-typography {
   margin: 0;
   color: var(--ll-text);
-  font-size: var(--ll-fs-title);
-  font-weight: 600;
-  line-height: 1.24;
+  font-size: 21px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  line-height: 1.26;
 }
 
 .page-title-block {
@@ -569,12 +573,12 @@ body {
   min-height: 40px;
   background: var(--ll-panel-subtle);
   border-bottom-color: var(--ll-border);
-  font-weight: 700;
+  font-weight: 400;
 }
 
 .workbench-card .ant-card-head-title {
   font-size: 14px !important;
-  font-weight: 700 !important;
+  font-weight: 400 !important;
   color: var(--ll-text) !important;
 }
 
@@ -6611,10 +6615,6 @@ body {
   border-color: var(--ll-accent) !important;
   background: var(--ll-panel-subtle) !important;
   box-shadow: none !important;
-}
-
-[data-theme="dark"] .module-tabs .ant-tabs-tab:not(.ant-tabs-tab-active):not(:hover) .ant-tabs-tab-btn {
-  color: #9fb4cc;
 }
 
 [data-theme="dark"] .login-page {

@@ -23,7 +23,7 @@ export function StockAnalysisPage() {
 
   return (
     <>
-      <PageHeader title="标的分析" description="标的池 / 评分 / 报告" />
+      <PageHeader title="标的分析" />
       <ModuleTabs activeKey={activeTab} items={moduleTabs["stock-analysis"]} onChange={setActiveTab} />
       {content()}
     </>

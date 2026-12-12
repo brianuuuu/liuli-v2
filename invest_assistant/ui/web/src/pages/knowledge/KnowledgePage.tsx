@@ -1630,7 +1630,7 @@ export function KnowledgePage() {
 
   return (
     <>
-      <PageHeader title="知识库" description="笔记 · Prompt · Skills · 回流" />
+      <PageHeader title="知识库" />
       <ModuleTabs activeKey={activeTab} items={moduleTabs.knowledge} onChange={setActiveTab} />
       {content()}
     </>

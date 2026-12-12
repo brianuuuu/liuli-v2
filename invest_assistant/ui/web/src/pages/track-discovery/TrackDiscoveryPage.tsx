@@ -21,7 +21,7 @@ export function TrackDiscoveryPage() {
 
   return (
     <>
-      <PageHeader title="赛道发现" description="赛道库 / 动态 / 对比" />
+      <PageHeader title="赛道发现" />
       <ModuleTabs activeKey={activeTab} items={moduleTabs["track-discovery"]} onChange={setActiveTab} />
       {content()}
     </>

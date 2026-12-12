@@ -579,7 +579,7 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="工作台" description="看板 · 操作 · 报告" />
+      <PageHeader title="工作台" />
       <ModuleTabs activeKey={activeTab} items={moduleTabs.dashboard} onChange={setActiveTab} />
       {activeTab === "todo" ? (
         <TodoWorkbench />

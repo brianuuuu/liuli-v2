@@ -17,7 +17,7 @@ export function ConsolePage() {
 
   return (
     <>
-      <PageHeader title="控制台" description="任务 / 数据 / 配置" />
+      <PageHeader title="控制台" />
       <ModuleTabs activeKey={activeTab} items={moduleTabs.console} onChange={setActiveTab} />
       <ConsoleSections activeTab={activeTab} />
     </>

@@ -8,7 +8,7 @@ export function MarketRadarPage() {
   const [activeTab, setActiveTab] = useState("overview");
   return (
     <>
-      <PageHeader title="市场雷达" description="信号 / 热度 / 关系" />
+      <PageHeader title="市场雷达" />
       <ModuleTabs activeKey={activeTab} items={moduleTabs["market-radar"]} onChange={setActiveTab} />
       <MarketRadarSections activeTab={activeTab} onNavigateTab={setActiveTab} />
     </>
