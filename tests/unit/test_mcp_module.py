@@ -854,3 +854,56 @@ def test_mcp_create_note_requires_allowlist(tmp_path, monkeypatch):
         assert "not allowed" in str(exc)
     else:
         raise AssertionError("expected PermissionError")
+
+
+def test_mcp_create_note_auto_matches_bound_entity_tags_while_staying_ungrouped(tmp_path, monkeypatch):
+    from invest_assistant.modules.basic.mcp.tools.knowledge_base import create_note
+    from invest_assistant.modules.basic.stock_master.models import Stock
+    from invest_assistant.modules.knowledge_base import service as knowledge_service
+    from invest_assistant.modules.knowledge_base.entity_notes import list_stock_notes, list_track_notes
+    from invest_assistant.modules.knowledge_base.models import KnowledgeNote
+    from invest_assistant.modules.market_radar.models import (
+        Hotword,
+        HotwordTagRelation,
+        StockTagRelation,
+        Tag,
+        TrackTagRelation,
+    )
+    from invest_assistant.modules.stock_analysis.models import StockTrackRelation
+    from invest_assistant.modules.track_discovery.models import Track
+
+    monkeypatch.chdir(tmp_path)
+    db = make_session()()
+
+    stock = Stock(stock_code="688271", stock_name="联影医疗", exchange="SH", status="active")
+    track = Track(name="医疗器械", status="active")
+    hotword = Hotword(name="招采", status="active")
+    db.add_all([stock, track, hotword])
+    db.flush()
+
+    stock_tag = Tag(name="联影医疗", type="stock", source="test", status="active")
+    track_tag = Tag(name="医疗器械", type="track", source="test", status="active")
+    hotword_tag = Tag(name="招采", type="hotword", source="test", status="active")
+    db.add_all([stock_tag, track_tag, hotword_tag])
+    db.flush()
+
+    db.add_all([
+        StockTagRelation(stock_id=stock.id, tag_id=stock_tag.id, status="active"),
+        TrackTagRelation(track_id=track.id, tag_id=track_tag.id, status="active"),
+        HotwordTagRelation(hotword_id=hotword.id, tag_id=hotword_tag.id, status="active"),
+        StockTrackRelation(stock_id=stock.id, track_id=track.id, status="active"),
+    ])
+    db.commit()
+
+    result = create_note(db=db, client=_note_client(), content="联影医疗招采回暖，短期优先")
+    note = db.get(KnowledgeNote, result["data"]["note_id"])
+    read = knowledge_service.read_note(db, note)
+
+    assert note.group_id is None
+    assert note.note_type == "mcp"
+    assert note.related_module == "codex"
+    assert note.status == "active"
+    assert [tag.name for tag in read.tags] == ["联影医疗"]
+    assert read.tags_text == "#联影医疗"
+    assert [item.id for item in list_stock_notes(db, stock.id)] == [note.id]
+    assert list_track_notes(db, track.id) == []

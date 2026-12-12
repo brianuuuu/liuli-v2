@@ -7,7 +7,9 @@
 service，这两个模块又要反过来查笔记，放在这里只依赖模型，避免循环导入。
 """
 
-from sqlalchemy import select
+import re
+
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from invest_assistant.modules.knowledge_base.models import KnowledgeNote, KnowledgeNoteGroup, KnowledgeNoteTagRelation
@@ -15,6 +17,37 @@ from invest_assistant.modules.knowledge_base.schemas import KnowledgeNoteGroupRe
 from invest_assistant.modules.market_radar.models import StockTagRelation, Tag, TrackTagRelation
 
 ACTIVE_STATUS = "active"
+ASCII_ALNUM_TAG_RE = re.compile(r"^[A-Za-z0-9]+$")
+
+
+def match_entity_tags_in_text(db: Session, text: str) -> list[Tag]:
+    """按正文匹配已绑定到标的或赛道的活跃标签，只返回命中的标签本身。"""
+    source = (text or "").strip()
+    if not source:
+        return []
+    folded = source.casefold()
+    stock_tag_ids = select(StockTagRelation.tag_id).where(StockTagRelation.status == ACTIVE_STATUS)
+    track_tag_ids = select(TrackTagRelation.tag_id).where(TrackTagRelation.status == ACTIVE_STATUS)
+    candidates = list(
+        db.scalars(
+            select(Tag)
+            .where(
+                Tag.status == ACTIVE_STATUS,
+                or_(Tag.id.in_(stock_tag_ids), Tag.id.in_(track_tag_ids)),
+            )
+            .order_by(Tag.id.asc())
+        )
+    )
+    return [tag for tag in candidates if _tag_matches_text((tag.name or "").strip(), folded)]
+
+
+def _tag_matches_text(token: str, folded_source: str) -> bool:
+    if not token:
+        return False
+    folded_token = token.casefold()
+    if ASCII_ALNUM_TAG_RE.fullmatch(token):
+        return re.search(rf"(?<![a-z0-9]){re.escape(folded_token)}(?![a-z0-9])", folded_source) is not None
+    return folded_token in folded_source
 
 
 def list_stock_notes(db: Session, stock_id: int) -> list[KnowledgeNoteRead]:

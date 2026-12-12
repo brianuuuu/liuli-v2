@@ -20,7 +20,10 @@ from invest_assistant.modules.basic.report_library.content import (
 from invest_assistant.shared.time_utils import utc_now
 from invest_assistant.modules.basic.report_library import service as report_service
 from invest_assistant.modules.basic.stock_master.models import Stock
-from invest_assistant.modules.knowledge_base.entity_notes import note_reads as _note_reads
+from invest_assistant.modules.knowledge_base.entity_notes import (
+    match_entity_tags_in_text as _match_entity_tags_in_text,
+    note_reads as _note_reads,
+)
 from invest_assistant.modules.knowledge_base.models import (
     KnowledgeNote,
     KnowledgeNoteGroup,
@@ -679,12 +682,20 @@ def archive_note_group(db: Session, item: KnowledgeNoteGroup) -> KnowledgeNoteGr
 
 def create_note(db: Session, payload: KnowledgeNoteCreate) -> KnowledgeNote:
     tags_by_id = _active_tags_by_id_or_raise(db, payload.tag_ids)
-    data = _note_payload_data(payload, tags_by_id)
+    raw_title = str(payload.title or "").strip()
+    content = str(payload.content or "")
+    match_text = f"{raw_title}\n{content}" if raw_title else content
+    matched_tags = _match_entity_tags_in_text(db, match_text)
+    merged_tag_ids = list(dict.fromkeys([*payload.tag_ids, *(tag.id for tag in matched_tags)]))
+    merged_tags_by_id = {**tags_by_id, **{tag.id: tag for tag in matched_tags}}
+    data = _note_payload_data(payload, merged_tags_by_id, tag_ids=merged_tag_ids)
     item = KnowledgeNote(**data)
     db.add(item)
+    db.flush()
+    for tag_id in merged_tag_ids:
+        db.add(KnowledgeNoteTagRelation(note_id=item.id, tag_id=tag_id))
     db.commit()
     db.refresh(item)
-    _replace_note_tags(db, item, payload.tag_ids)
     return item
 
 
@@ -1079,8 +1090,8 @@ MCP_NOTE_DEDUPE_WINDOW = timedelta(minutes=5)
 def create_note_from_mcp(db: Session, *, content: str, client_name: str, now: datetime | None = None) -> tuple[KnowledgeNote, bool]:
     """MCP 写入一条短笔记，返回 (笔记, 是否命中幂等)。
 
-    分组和标签一律不收：它们是人工维护的语义体系，模型猜出来还得复核，不如不猜。
-    笔记固定落到未分组，由笔记页的未分组页签和待办的笔记子模块接手。
+    入参不收分组和标签，笔记固定落到未分组并由笔记页和待办接手；
+    新建时由平台按正文自动匹配已绑定标的/赛道的活跃标签，只关联命中的标签本身。
 
     长度和换行的限制只作用在这条 MCP 入口上，不加到通用的 create_note 上——
     H5 的笔记编辑器不限长度也允许多行，那是另一回事。
@@ -1111,6 +1122,10 @@ def create_note_from_mcp(db: Session, *, content: str, client_name: str, now: da
     if existing is not None:
         return existing, True
 
+    matched_tags = _match_entity_tags_in_text(db, text)
+    matched_tag_ids = [tag.id for tag in matched_tags]
+    matched_tags_by_id = {tag.id: tag for tag in matched_tags}
+
     # 这几个字段由平台写死，不经参数：即使以后有人给工具签名加了参数，
     # MCP 笔记也必须落在未分组并且带着来源，否则分不清哪条是模型写的。
     item = KnowledgeNote(
@@ -1119,9 +1134,13 @@ def create_note_from_mcp(db: Session, *, content: str, client_name: str, now: da
         note_type=MCP_NOTE_TYPE,
         group_id=None,
         related_module=client_name,
+        tags=_tags_text(matched_tag_ids, matched_tags_by_id) if matched_tag_ids else None,
         status="active",
     )
     db.add(item)
+    db.flush()
+    for tag_id in matched_tag_ids:
+        db.add(KnowledgeNoteTagRelation(note_id=item.id, tag_id=tag_id))
     db.commit()
     db.refresh(item)
     return item, False
@@ -1892,13 +1911,19 @@ def _resolve_import_stock(db: Session, company_code: str, *, target: str) -> Sto
     return rows[0]
 
 
-def _note_payload_data(payload: KnowledgeNoteCreate, tags_by_id: dict[int, Tag]) -> dict:
+def _note_payload_data(
+    payload: KnowledgeNoteCreate,
+    tags_by_id: dict[int, Tag],
+    *,
+    tag_ids: list[int] | None = None,
+) -> dict:
     data = payload.model_dump(exclude={"tag_ids"})
     content = str(data.get("content") or "")
     data["content"] = content
     title = str(data.get("title") or "").strip()
     data["title"] = title or _derive_note_title(content)
-    data["tags"] = _tags_text(payload.tag_ids, tags_by_id) if payload.tag_ids else data.get("tags")
+    effective_tag_ids = payload.tag_ids if tag_ids is None else tag_ids
+    data["tags"] = _tags_text(effective_tag_ids, tags_by_id) if effective_tag_ids else data.get("tags")
     return data
 
 

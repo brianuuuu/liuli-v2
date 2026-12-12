@@ -896,6 +896,7 @@ group_id = NULL 即"未分组"（收件箱）；list_notes 支持 ungrouped 与 
 归档分组不改成员笔记的 group_id；分组可排序（note-groups/reorder）；
 MCP knowledge_base.create_note：只收 content，单行、≤ 80 字，同一 client 五分钟内同正文幂等；
   平台侧写死 group_id=NULL、note_type=mcp、related_module=<client 名>、status=active；不提供更新和删除。
+新建笔记（手动新建与 MCP 写入）自动按正文匹配已绑定标的/赛道的活跃标签并写入关联（纯 ASCII 字母/数字标签按非字母数字边界匹配，仅关联命中标签本身），手动新建时与已选标签合并去重；编辑笔记不重算。
 Android 待办"笔记"只收 note_type=mcp 的未分组笔记，点开进笔记编辑页归组和打标签。
 ```
 
