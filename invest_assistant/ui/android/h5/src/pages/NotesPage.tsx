@@ -63,13 +63,14 @@ export function NotesPage() {
     };
   }, [composer]);
 
-  useSheetDismiss(composer, () => setComposer(false));
+  const closeComposer = () => { if (!create.isPending) setComposer(false); };
+  useSheetDismiss(composer, closeComposer);
 
   return (
     <MobilePageFrame className="notes-page" navigation={<SecondaryNavigation ref={navigationMotion} items={groupItems} activeKey={groupId} onChange={(key) => pager.current?.requestChange(key)} visibleCount={NOTE_TABS_PER_SCREEN} endAction={{ label: "编辑分组", icon: <SlidersHorizontal size={16} />, onClick: () => setManageGroups(true) }} />}>
       <HorizontalTabPager ref={pager} items={groupItems} activeKey={groupId} onChange={setGroupId} motionSink={navigationMotion} renderPage={(key) => <NotesGroupContent groupId={key} />} />
       <FloatingAddButton label="写笔记" onClick={() => setComposer(true)} />
-      {composer ? <div className="sheet-backdrop composer-backdrop" style={composerViewport ? { height: `${composerViewport.height}px`, top: `${composerViewport.offsetTop}px` } : undefined} onClick={(event) => { if (event.target === event.currentTarget) setComposer(false); }}><section className="composer-sheet" data-swipe-ignore="true"><header><strong>现在的想法是…</strong><button type="button" onClick={() => setComposer(false)}><X /></button></header><textarea wrap="soft" autoFocus value={content} onScroll={(event) => { event.currentTarget.scrollLeft = 0; }} onChange={(event) => setContent(event.target.value)} placeholder="写下一条短笔记" /><TagPicker tags={availableTags.data ?? []} value={tagIds} onChange={setTagIds} /><button type="button" className="primary-button" disabled={!content.trim() || create.isPending} onClick={() => create.mutate()}>{create.isPending ? "保存中…" : "保存"}</button></section></div> : null}
+      {composer ? <div className="sheet-backdrop composer-backdrop" style={composerViewport ? { height: `${composerViewport.height}px`, top: `${composerViewport.offsetTop}px` } : undefined} onClick={(event) => { if (event.target === event.currentTarget) closeComposer(); }}><section className="composer-sheet" data-swipe-ignore="true"><header><strong>现在的想法是…</strong><button type="button" onClick={closeComposer}><X /></button></header><textarea wrap="soft" autoFocus value={content} onScroll={(event) => { event.currentTarget.scrollLeft = 0; }} onChange={(event) => setContent(event.target.value)} placeholder="写下一条短笔记" /><TagPicker tags={availableTags.data ?? []} value={tagIds} onChange={setTagIds} /><button type="button" className="primary-button" disabled={!content.trim() || create.isPending} onClick={() => create.mutate()}>{create.isPending ? "保存中…" : "保存"}</button></section></div> : null}
       {manageGroups ? <GroupManager groups={groups.data ?? []} onClose={() => setManageGroups(false)} /> : null}
     </MobilePageFrame>
   );

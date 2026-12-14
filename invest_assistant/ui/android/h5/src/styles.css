@@ -347,14 +347,6 @@ html.horizontal-tab-pager-document body { touch-action: pan-y; }
   min-width: 0;
   transform: translate3d(0, 0, 0);
 }
-.pull-to-refresh--refreshing .pull-to-refresh__indicator,
-.pull-to-refresh--error .pull-to-refresh__indicator,
-.pull-to-refresh--idle .pull-to-refresh__indicator,
-.pull-to-refresh--refreshing .pull-to-refresh__content,
-.pull-to-refresh--error .pull-to-refresh__content,
-.pull-to-refresh--idle .pull-to-refresh__content {
-  transition: transform 180ms cubic-bezier(.2, .8, .2, 1);
-}
 .pull-to-refresh__spinner { animation: pull-to-refresh-spin .8s linear infinite; }
 @keyframes pull-to-refresh-spin { to { transform: rotate(360deg); } }
 .today-portfolio-card { cursor: pointer; transition: background .15s ease; }
@@ -370,10 +362,10 @@ html:not(.pager-dragging) .today-portfolio-card:active { background: var(--blue-
 .portfolio-segments button, .pill-segments button { flex: 0 0 auto; padding: 7px 11px; border-radius: 999px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .portfolio-segments button.is-active, .pill-segments button.is-active { background: var(--blue-soft); color: var(--blue); font-weight: 650; }
 .pill-segments { margin-bottom: 10px; }
-/* 紧凑胶囊行保持 28px 视觉高度，外延 6px 纵向缓冲让按钮 ::after 热区不被横向滚动容器裁掉。 */
-.pill-segments--compact { margin: -6px 0 4px; padding: 6px 0; }
-.pill-segments--compact button { position: relative; padding: 6px 10px; font-size: 12px; }
-.pill-segments--compact button::after { position: absolute; inset: -6px -2px; content: ""; }
+/* 紧凑胶囊行保持原宽度不挤出窄屏排序钮，外延 7px 纵向缓冲配合 ::after 撑开触控热区。 */
+.pill-segments--compact { margin: -7px 0 3px; padding: 7px 0; }
+.pill-segments--compact button { position: relative; padding: 5px 9px; font-size: 12px; }
+.pill-segments--compact button::after { position: absolute; inset: -7px -2px; content: ""; }
 .pill-segments--compact button i { margin-left: 4px; color: var(--subtle); font-size: 10px; font-style: normal; font-variant-numeric: tabular-nums; }
 .pill-segments--compact button.is-active i { color: var(--blue); }
 /* 排序按钮不是分组，推到行尾和前面的筛选项拉开距离；只显示当前维度，点一下换下一个。 */
@@ -747,7 +739,7 @@ html:not(.pager-dragging) .pool-card--pager:active { border-color: var(--blue); 
 :root[data-theme="dark"] .stock-status--watching { background: #2a2113; color: #f59e0b; }
 /* 状态分档与排序共一行：左边分档可横向滚动，右边排序定宽不被挤压。 */
 .track-filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.track-filter-bar .pill-segments { flex: 1 1 auto; min-width: 0; margin: -6px 0; }
+.track-filter-bar .pill-segments { flex: 1 1 auto; min-width: 0; margin: -7px 0; }
 .track-sort-toggle { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 3px; margin: -4px 0; padding: 9px 0 9px 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 
 /* 赛道库列表：赛道只有十几条，密度不是矛盾，一行带出核心判断比卡片角标信息量大 */

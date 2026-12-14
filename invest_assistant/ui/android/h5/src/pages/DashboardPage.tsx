@@ -212,39 +212,29 @@ function TodayDashboard({ onOpenPortfolio }: { onOpenPortfolio: () => void }) {
             {market.data.market_indices.items.map((item) => {
               const failed = item.status === "failed" || item.price === null || item.price === undefined;
               const tone = failed ? "flat" : (item.pct_chg ?? 0) > 0 ? "up" : (item.pct_chg ?? 0) < 0 ? "down" : "flat";
-              return <article className={`market-index-card market-index-card--${tone}`} key={item.code}><header><strong>{item.name}</strong><span>{item.code}</span></header><b>{failed ? "--" : formatNumber(item.price, 2, true)}</b><footer><span>{failed ? "行情不可用" : formatSigned(item.change, "", true)}</span><span>{failed ? "--" : formatSigned(item.pct_chg, "%", true)}</span></footer><time>{formatDateTime(item.quote_time ?? item.updated_at)}</time></article>;
+              return <article className={`market-index-card market-index-card--${tone}`} key={item.code}><header><strong>{item.name}</strong><span>{item.code}</span></header><b>{failed ? "--" : formatNumber(item.price, 2, true)}</b><footer><span>{failed ? "行情不可用" : formatSigned(item.change)}</span><span>{failed ? "--" : formatSigned(item.pct_chg, "%")}</span></footer><time>{formatDateTime(item.quote_time ?? item.updated_at)}</time></article>;
             })}
           </div>
         ) : <EmptyState title="暂无大盘行情" detail="等待行情任务写入数据" />}
       </SectionCard>
       {portfolio ? (
-        <section
-          className="section-card today-portfolio-card"
-          role="button"
-          tabIndex={0}
+        <SectionCard
+          title="今日组合"
+          action={<ChevronRight size={16} className="section-card__chevron" aria-hidden="true" />}
+          className="today-portfolio-card"
           onClick={onOpenPortfolio}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              onOpenPortfolio();
-            }
-          }}
         >
-          <header className="section-card__header">
-            <h2>今日组合</h2>
-            <ChevronRight size={16} className="section-card__chevron" aria-hidden="true" />
-          </header>
           <div className="today-portfolio-total">
             <span>总市值</span>
             <strong>{formatMoney(portfolio.total_value)}</strong>
           </div>
           <div className="today-portfolio-stats">
             <span>今日盈亏 <b className={valueTone(portfolio.day_pnl)}>{formatSignedMoney(portfolio.day_pnl)}</b></span>
-            <span>今日涨跌幅 <b className={valueTone(portfolio.day_pct)}>{formatSigned(portfolio.day_pct, "%", true)}</b></span>
+            <span>今日涨跌幅 <b className={valueTone(portfolio.day_pct)}>{formatSigned(portfolio.day_pct, "%")}</b></span>
             <span>{portfolio.portfolio_count} 个组合 · {portfolio.position_count} 个持仓</span>
             <time>报价 {formatDateTime(portfolio.latest_quote_time)}</time>
           </div>
-        </section>
+        </SectionCard>
       ) : null}
       <SectionCard
         title="今日报告"
@@ -721,7 +711,7 @@ function PortfolioDashboard({ active }: { active: boolean }) {
   useEffect(() => {
     if (!active || !overview.data) return;
     const target = takePortfolioScroll();
-    if (target === null) return;
+    if (target === null || target <= 0) return;
     let resizeTimer: number | null = null;
     const restore = () => window.scrollTo({ top: target, behavior: "auto" });
     const onResize = () => {
@@ -765,7 +755,7 @@ function PortfolioDashboard({ active }: { active: boolean }) {
         <SectionCard title="今日表现">
           <div className="portfolio-day-row">
             <span className={(summary?.day_pnl ?? 0) >= 0 ? "positive" : "negative"}>{formatSignedMoney(summary?.day_pnl)}</span>
-            <span className={(summary?.day_pct ?? 0) >= 0 ? "positive" : "negative"}>{formatSigned(summary?.day_pct, "%", true)}</span>
+            <span className={(summary?.day_pct ?? 0) >= 0 ? "positive" : "negative"}>{formatSigned(summary?.day_pct, "%")}</span>
           </div>
         </SectionCard>
         <SectionCard title="持仓热力图">
@@ -838,10 +828,10 @@ function PortfolioDashboard({ active }: { active: boolean }) {
   );
 }
 
-function formatSigned(value?: number | null, suffix = "", fixed = false) {
+function formatSigned(value?: number | null, suffix = "") {
   if (value === null || value === undefined || Number.isNaN(Number(value))) return "--";
   const prefix = value > 0 ? "+" : "";
-  return `${prefix}${formatNumber(value, 2, fixed)}${suffix}`;
+  return `${prefix}${formatNumber(value, 2, true)}${suffix}`;
 }
 
 function formatSignedMoney(value?: number | null) {

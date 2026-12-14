@@ -55,7 +55,11 @@ export function StockDetailPage() {
   // 全局 refetchOnMount=false 会让离开不到 5 分钟的重进一直停在旧数据。
   const query = useQuery({ queryKey: ["stock-detail", id], queryFn: () => mobileApi.stockDetail(id), refetchOnMount: "always" });
   useEffect(() => {
-    tabRefs.current[section]?.scrollIntoView?.({ block: "nearest", inline: "center" });
+    const tab = tabRefs.current[section];
+    const bar = tab?.parentElement;
+    if (tab && bar && bar.scrollWidth > bar.clientWidth) {
+      bar.scrollLeft = Math.max(0, tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2);
+    }
   }, [section]);
   if (query.isLoading) return <DetailFrame title="标的详情"><LoadingState /></DetailFrame>;
   if (query.isError || !query.data) {

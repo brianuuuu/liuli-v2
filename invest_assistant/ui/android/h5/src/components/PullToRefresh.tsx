@@ -80,12 +80,15 @@ export function PullToRefresh({
 
     // 拖拽位移直接写到指示器与内容层的 transform，不走父级 CSS 变量和 React state，
     // 避免长列表每一帧整棵子树重算样式和重渲染。
-    const writeDistance = (px: number) => {
+    const writeDistance = (px: number, animate = false) => {
       const y = Math.round(px * 100) / 100;
+      const transition = animate ? "transform 180ms cubic-bezier(.2, .8, .2, 1)" : "none";
       if (indicatorRef.current) {
+        indicatorRef.current.style.transition = transition;
         indicatorRef.current.style.transform = `translate3d(0, ${y - INDICATOR_HEIGHT}px, 0)`;
       }
       if (contentRef.current) {
+        contentRef.current.style.transition = transition;
         contentRef.current.style.transform = `translate3d(0, ${y}px, 0)`;
       }
     };
@@ -129,20 +132,20 @@ export function PullToRefresh({
     const settleToIdle = () => {
       cancelDragFrame();
       updateStatus("idle");
-      writeDistance(0);
+      writeDistance(0, true);
     };
 
     const refresh = async () => {
       cancelDragFrame();
       updateStatus("refreshing");
-      writeDistance(INDICATOR_HEIGHT);
+      writeDistance(INDICATOR_HEIGHT, true);
       try {
         await onRefreshRef.current();
         if (mountedRef.current) settleToIdle();
       } catch {
         if (!mountedRef.current) return;
         updateStatus("error");
-        writeDistance(INDICATOR_HEIGHT);
+        writeDistance(INDICATOR_HEIGHT, true);
         errorTimerRef.current = window.setTimeout(settleToIdle, ERROR_DURATION);
       }
     };

@@ -23,14 +23,26 @@ export function useSheetDismiss(open: boolean, onClose: () => void) {
   }, [open]);
 }
 
-export function SectionCard({ title, action, children, className = "" }: {
+export function SectionCard({ title, action, children, className = "", onClick }: {
   title?: string;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
+  onClick?: () => void;
 }) {
   return (
-    <section className={`section-card ${className}`}>
+    <section
+      className={`section-card ${className}`}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={onClick ? (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onClick();
+        }
+      } : undefined}
+    >
       {title ? <header className="section-card__header"><h2>{title}</h2>{action}</header> : null}
       {children}
     </section>

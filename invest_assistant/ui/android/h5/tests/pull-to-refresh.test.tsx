@@ -104,8 +104,10 @@ describe("PullToRefresh", () => {
     });
 
     expect(childRenders).toBe(rendersAfterEnterPulling);
+    expect(content.style.transition).toBe("none");
     expect(content.style.transform).toBe("translate3d(0, 24.75px, 0)");
     touch(region, "touchEnd", 100, 145);
+    expect(content.style.transition).toContain("180ms");
     expect(content.style.transform).toBe("translate3d(0, 0px, 0)");
   });
 
