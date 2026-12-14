@@ -596,6 +596,9 @@ describe("mobile H5 app", () => {
           has_more: !secondPage
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
+      if (url.includes("/api/track-discovery/tracks")) {
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }
       if (url.includes("/api/console/workbench-today")) {
         return new Response(JSON.stringify({ market_indices: { items: [] } }), {
           status: 200,
@@ -613,6 +616,7 @@ describe("mobile H5 app", () => {
     const trackTab = await screen.findByRole("tab", { name: "赛道" });
     fireEvent.click(trackTab);
     await waitFor(() => expect(trackTab).toHaveAttribute("aria-selected", "true"));
+    fireEvent.click(await screen.findByRole("button", { name: "赛道材料" }));
     expect(await screen.findByText("先进制程取得进展")).toBeInTheDocument();
     expect(screen.getByText("半导体")).toBeInTheDocument();
     expect(screen.getByText("产业链验证进度加快")).toBeInTheDocument();
@@ -666,6 +670,9 @@ describe("mobile H5 app", () => {
           has_more: !secondPage
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
+      if (url.includes("/api/track-discovery/tracks")) {
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }
       if (url.includes("/api/console/workbench-today")) {
         return new Response(JSON.stringify({ market_indices: { items: [] } }), {
           status: 200,
@@ -686,6 +693,7 @@ describe("mobile H5 app", () => {
     const trackTab = await screen.findByRole("tab", { name: "赛道" });
     fireEvent.click(trackTab);
     await waitFor(() => expect(trackTab).toHaveAttribute("aria-selected", "true"));
+    fireEvent.click(await screen.findByRole("button", { name: "赛道材料" }));
     expect(await screen.findByText("首页赛道材料")).toBeInTheDocument();
 
     DashboardObserverFake.instances.at(-1)?.intersect();
@@ -810,7 +818,7 @@ describe("mobile H5 app", () => {
           has_more: !secondPage
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      if (url.includes("/api/stock-analysis/pool")) {
+      if (url.includes("/api/stock-analysis/pool") || url.includes("/api/track-discovery/tracks")) {
         return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
       }
       if (url.includes("/api/console/workbench-today")) {
@@ -830,6 +838,10 @@ describe("mobile H5 app", () => {
     const stockTab = await screen.findByRole("tab", { name: "标的" });
     fireEvent.click(stockTab);
     await waitFor(() => expect(stockTab).toHaveAttribute("aria-selected", "true"));
+    expect(await screen.findByText("该状态下暂无标的")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "标的池" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "标的材料" }));
     expect(await screen.findByText("海外订单增速放缓")).toBeInTheDocument();
     expect(screen.getByText("宁德时代")).toBeInTheDocument();
     expect(screen.getByText("300750")).toBeInTheDocument();
@@ -853,10 +865,6 @@ describe("mobile H5 app", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "标的池" }));
     expect(await screen.findByText("该状态下暂无标的")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "标的池" })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "标的材料" }));
-    expect(await screen.findByText("海外订单增速放缓")).toBeInTheDocument();
   });
 
   it("refreshes only the active stock view on pull and rewinds material paging", async () => {
@@ -893,7 +901,7 @@ describe("mobile H5 app", () => {
           has_more: !secondPage
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      if (url.includes("/api/stock-analysis/pool")) {
+      if (url.includes("/api/stock-analysis/pool") || url.includes("/api/track-discovery/tracks")) {
         return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
       }
       if (url.includes("/api/console/workbench-today")) {
@@ -932,6 +940,8 @@ describe("mobile H5 app", () => {
     const stockTab = await screen.findByRole("tab", { name: "标的" });
     fireEvent.click(stockTab);
     await waitFor(() => expect(stockTab).toHaveAttribute("aria-selected", "true"));
+    expect(await screen.findByText("该状态下暂无标的")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "标的材料" }));
     expect(await screen.findByText("首页标的材料")).toBeInTheDocument();
 
     DashboardObserverFake.instances.at(-1)?.intersect();
@@ -2563,8 +2573,7 @@ describe("mobile H5 app", () => {
     fireEvent.click(trackTab);
     await waitFor(() => expect(trackTab).toHaveAttribute("aria-selected", "true"));
 
-    // 默认停在材料流，赛道库要显式切过去
-    fireEvent.click(await screen.findByRole("button", { name: "赛道库" }));
+    // 默认直接落在赛道库
     expect(await screen.findByText("AI算力")).toBeInTheDocument();
     // 归档等同软删除，移动端不做回收站，分档里不该出现
     expect(screen.queryByRole("button", { name: /归档/ })).not.toBeInTheDocument();

@@ -43,8 +43,8 @@ const items = [
 ] as StockPoolItem[];
 
 describe("标的 tab 视图切换", () => {
-  it("标的池排在前，默认仍落在标的材料", () => {
-    expect(DEFAULT_STOCK_TAB_VIEW).toBe("materials");
+  it("标的池排在前，默认落在标的池", () => {
+    expect(DEFAULT_STOCK_TAB_VIEW).toBe("pool");
     expect(STOCK_TAB_VIEWS.map((item) => item.label)).toEqual(["标的池", "标的材料"]);
   });
 });
@@ -74,14 +74,14 @@ describe("看板视图记忆", () => {
   it("记住看板 tab、标的视图和标的池分组，从详情返回时不回到今日", () => {
     resetDashboardViewState();
     expect(lastDashboardTab()).toBe("today");
-    expect(lastStockView()).toBe("materials");
+    expect(lastStockView()).toBe("pool");
     expect(lastPoolStatus()).toBe("focused");
 
     rememberDashboardTab("stock");
-    rememberStockView("pool");
+    rememberStockView("materials");
     rememberPoolStatus("watching");
     expect(lastDashboardTab()).toBe("stock");
-    expect(lastStockView()).toBe("pool");
+    expect(lastStockView()).toBe("materials");
     expect(lastPoolStatus()).toBe("watching");
     resetDashboardViewState();
   });

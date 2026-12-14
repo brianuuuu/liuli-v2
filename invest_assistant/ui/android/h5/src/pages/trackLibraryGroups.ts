@@ -15,9 +15,8 @@ export const TRACK_TAB_VIEWS: { value: TrackTabView; label: string }[] = [
   { value: "materials", label: "赛道材料" }
 ];
 
-// 与标的页一致：分段顺序是「库在左、材料在右」，但落地默认停在材料流。
-// 材料是"今天有什么新东西"，赛道库是主动去翻的，切过去会被记住。
-export const DEFAULT_TRACK_TAB_VIEW: TrackTabView = "materials";
+// 与标的页一致：分段顺序是「库在左、材料在右」，默认直接进入赛道库，切到材料流后会被记住。
+export const DEFAULT_TRACK_TAB_VIEW: TrackTabView = "library";
 export const DEFAULT_TRACK_STATUS: TrackStatusKey = "all";
 
 export const ARCHIVED_TRACK_STATUS = "archived";

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   ARCHIVED_TRACK_STATUS,
+  DEFAULT_TRACK_TAB_VIEW,
+  TRACK_TAB_VIEWS,
   buildDetailScoreRows,
   buildTrackRow,
   filterTracksByStatus,
@@ -60,6 +62,11 @@ function cycle(direction: TrackCycleView["direction"], snapshot_id = 1): TrackCy
 }
 
 describe("buildTrackRow", () => {
+  it("赛道库排在前，默认落在赛道库", () => {
+    expect(DEFAULT_TRACK_TAB_VIEW).toBe("library");
+    expect(TRACK_TAB_VIEWS.map((item) => item.label)).toEqual(["赛道库", "赛道材料"]);
+  });
+
   it("使用列表聚合的评分、阶段和各自来源不同的周期判断", () => {
     const view = buildTrackRow(track({
       track_grade: "A", heat_tier: "T2", overall_score: 7.2,

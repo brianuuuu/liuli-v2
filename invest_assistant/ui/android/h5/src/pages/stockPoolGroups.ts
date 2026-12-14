@@ -2,7 +2,7 @@ import type { StockPoolItem } from "../types/api";
 
 export type StockTabView = "materials" | "pool";
 
-export const DEFAULT_STOCK_TAB_VIEW: StockTabView = "materials";
+export const DEFAULT_STOCK_TAB_VIEW: StockTabView = "pool";
 
 export const STOCK_TAB_VIEWS: { value: StockTabView; label: string }[] = [
   { value: "pool", label: "标的池" },
