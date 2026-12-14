@@ -38,8 +38,11 @@ export function LoadingState() {
 
 export function FloatingAddButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button className="floating-button" type="button" aria-label={label} onClick={onClick}>
-      <span className="floating-button__surface" aria-hidden="true"><Plus size={22} /></span>
+    <button className="floating-button" type="button" data-swipe-ignore="true" onClick={onClick}>
+      <span className="floating-button__surface">
+        <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
+        <span>{label}</span>
+      </span>
     </button>
   );
 }

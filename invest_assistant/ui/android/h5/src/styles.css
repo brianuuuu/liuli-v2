@@ -377,6 +377,8 @@ html.horizontal-tab-pager-document body { touch-action: pan-y; }
   background: var(--panel-soft);
   color: var(--text);
 }
+/* 组合页右下角有悬浮胶囊，底部留白防止滚到底时遮住「组合选择」。 */
+.portfolio-dashboard-mobile { padding-bottom: 48px; }
 .portfolio-day-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .portfolio-day-row span { padding: 10px; border-radius: 8px; background: var(--panel-soft); font-size: 17px; font-weight: 680; text-align: center; }
 
@@ -421,15 +423,40 @@ html.horizontal-tab-pager-document body { touch-action: pan-y; }
 .note-card-tags { color: var(--blue); }
 .note-card-meta > svg { flex: none; margin-inline-start: auto; }
 .tag-row span { max-width: 100%; padding: 2px 6px; border-radius: 5px; background: var(--blue-soft); color: var(--blue); font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }
-.floating-button { position: fixed; z-index: 15; right: 22px; bottom: 22px; display: grid; width: 52px; height: 52px; padding: 0; place-items: center; border-radius: 16px; color: #fff; }
+/* 悬浮操作胶囊：组合记调仓与笔记新建共用。复用底部工具栏 .float-bar 的白底全圆角与柔影，
+   外层按钮保留 48px 触控高度，避免高饱和色块压在红绿热力图上撞色。 */
+.floating-button {
+  position: fixed;
+  z-index: 15;
+  right: 12px;
+  bottom: 8px;
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border-radius: 999px;
+  color: var(--blue);
+}
 .floating-button__surface {
-  display: grid;
-  width: 48px;
-  height: 48px;
-  place-items: center;
-  border-radius: 14px;
-  background: var(--blue);
-  box-shadow: 0 3px 10px rgba(15, 23, 42, .12);
+  display: inline-flex;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 15px 0 12px;
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: var(--float-shadow);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background .15s ease, transform .12s ease;
+}
+html:not(.pager-dragging) .floating-button:active .floating-button__surface {
+  background: var(--blue-soft);
+  transform: scale(.96);
 }
 .sheet-backdrop { position: fixed; z-index: 100; inset: 0; display: flex; align-items: flex-end; background: rgba(0, 0, 0, .48); }
 .composer-backdrop { bottom: auto; overflow: hidden; }
@@ -956,4 +983,5 @@ summary.track-cycle-summary::after { content: "+"; color: var(--muted); text-ali
   #root { width: 430px; background: var(--bg); box-shadow: 0 0 30px rgba(0, 0, 0, .12); }
   .mobile-page-frame__top { right: auto; left: 50%; width: 430px; transform: translateX(-50%); }
   .float-bar { right: auto; left: 50%; width: calc(430px - 2 * (var(--dashboard-page-gutter) + var(--dashboard-flat-inset))); transform: translateX(-50%); }
+  .floating-button { right: calc(50% - 215px + 12px); }
 }

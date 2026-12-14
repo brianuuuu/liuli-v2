@@ -7,8 +7,10 @@ describe("mobile card elevation", () => {
     const lightTheme = styles.match(/:root\s*\{([^}]*)\}/)?.[1] ?? "";
 
     expect(lightTheme).toMatch(/--shadow:\s*none;/);
-    expect(styles).toMatch(/\.floating-button\s*\{[^}]*width:\s*52px;[^}]*height:\s*52px;/s);
-    expect(styles).toMatch(/\.floating-button__surface\s*\{[^}]*width:\s*48px;[^}]*height:\s*48px;[^}]*box-shadow:\s*(?!none)[^;}]+;/s);
+    expect(styles).toMatch(/\.floating-button\s*\{[^}]*min-height:\s*48px;[^}]*color:\s*var\(--blue\);/s);
+    expect(styles).toMatch(/\.floating-button__surface\s*\{[^}]*height:\s*40px;[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--panel\);[^}]*box-shadow:\s*var\(--float-shadow\);/s);
+    expect(styles).toMatch(/\.portfolio-dashboard-mobile\s*\{[^}]*padding-bottom:\s*48px;/s);
+    expect(styles).toMatch(/\.notes-page \.note-list\s*\{[^}]*padding-bottom:\s*48px;/s);
   });
 
   it("renders notes as a continuous divided list on the page background", () => {

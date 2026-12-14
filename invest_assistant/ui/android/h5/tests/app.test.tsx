@@ -1173,6 +1173,8 @@ describe("mobile H5 app", () => {
     const ungroupedMeta = screen.getByText("无分组随手记").nextElementSibling;
     expect(ungroupedMeta?.querySelector("time")).toBeInTheDocument();
     expect(ungroupedMeta?.querySelector(".note-card-group, .note-card-tags")).toBeNull();
+    const noteEntry = screen.getByRole("button", { name: "写笔记" });
+    expect(noteEntry).toHaveClass("floating-button");
   });
 
   it("labels stock detail materials as 利好 or 利空 and leaves noise unlabelled", async () => {
@@ -2211,7 +2213,7 @@ describe("mobile H5 app", () => {
     const today = screen.getByRole("heading", { name: "今日表现" });
     const treemap = screen.getByRole("heading", { name: "持仓热力图" });
     const recentTrades = screen.getByRole("heading", { name: "最近调仓" });
-    const tradeEntry = screen.getByRole("button", { name: "记一笔调仓" });
+    const tradeEntry = screen.getByRole("button", { name: "记调仓" });
     const totalValue = screen.getByText("总市值");
 
     expect(screen.getByText("月度盈亏")).toBeInTheDocument();
@@ -2294,7 +2296,7 @@ describe("mobile H5 app", () => {
     expect(await screen.findByRole("heading", { name: "最近调仓" })).toBeInTheDocument();
     expect(await screen.findByText("−100 股")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "成长组合" }));
-    fireEvent.click(await screen.findByRole("button", { name: "记一笔调仓" }));
+    fireEvent.click(await screen.findByRole("button", { name: "记调仓" }));
 
     expect(await screen.findByRole("heading", { name: "记一笔调仓" })).toBeInTheDocument();
     await waitFor(() => expect(setNavigationState).toHaveBeenLastCalledWith("dashboard", false, true));

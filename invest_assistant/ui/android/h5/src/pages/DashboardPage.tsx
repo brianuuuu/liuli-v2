@@ -774,7 +774,7 @@ function PortfolioDashboard({ active }: { active: boolean }) {
         </SectionCard>
         {active ? createPortal(
           <FloatingAddButton
-            label="记一笔调仓"
+            label="记调仓"
             onClick={() => navigate(portfolioId ? `/portfolio/trade/new?portfolio_id=${portfolioId}` : "/portfolio/trade/new")}
           />,
           document.body
