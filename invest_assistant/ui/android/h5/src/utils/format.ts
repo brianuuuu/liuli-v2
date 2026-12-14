@@ -25,8 +25,11 @@ export function formatMoney(value?: number | null) {
   return `¥${amount.toFixed(0)}`;
 }
 
-export function formatNumber(value?: number | null, digits = 0) {
-  return (value ?? 0).toLocaleString("zh-CN", { maximumFractionDigits: digits });
+export function formatNumber(value?: number | null, digits = 0, fixed = false) {
+  return (value ?? 0).toLocaleString("zh-CN", {
+    minimumFractionDigits: fixed ? digits : 0,
+    maximumFractionDigits: digits
+  });
 }
 
 const MODULE_LABELS: Record<string, string> = {

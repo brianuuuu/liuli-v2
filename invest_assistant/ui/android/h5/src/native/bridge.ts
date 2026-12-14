@@ -41,3 +41,30 @@ export function publishNavigationState(section: SectionKey, showBottomBar: boole
 export function requestAppBack() {
   window.dispatchEvent(new CustomEvent("liuli:back"));
 }
+
+// 根页打开底部弹层时路由没变，仍需告知原生接管系统侧滑返回，优先关闭弹层而不是退出 App。
+let modalBackLayers = 0;
+const modalBackListeners = new Set<() => void>();
+
+export function activeModalBackLayers() {
+  return modalBackLayers;
+}
+
+export function registerModalBackLayer() {
+  modalBackLayers += 1;
+  modalBackListeners.forEach((listener) => listener());
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    modalBackLayers = Math.max(0, modalBackLayers - 1);
+    modalBackListeners.forEach((listener) => listener());
+  };
+}
+
+export function subscribeModalBackLayers(listener: () => void) {
+  modalBackListeners.add(listener);
+  return () => {
+    modalBackListeners.delete(listener);
+  };
+}

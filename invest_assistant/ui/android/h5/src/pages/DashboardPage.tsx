@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpDown } from "lucide-react";
+import { ArrowUpDown, ChevronRight } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
@@ -66,12 +66,14 @@ import {
   lastTrackView,
   rememberDashboardPortfolio,
   rememberDashboardTab,
+  rememberPortfolioScroll,
   rememberPoolSort,
   rememberPoolStatus,
   rememberStockView,
   rememberTrackSort,
   rememberTrackStatus,
-  rememberTrackView
+  rememberTrackView,
+  takePortfolioScroll
 } from "./dashboardViewState";
 import type { TagHeat } from "../types/api";
 import { ADVICE_STATUS_LABELS, REASON_TYPE_LABELS, adviceActionLabel, tradeDeltaLabel } from "./tradeRecord";
@@ -116,7 +118,7 @@ export function DashboardPage() {
   return (
     <MobilePageFrame navigation={<SecondaryNavigation ref={navigationMotion} items={dashboardTabs} activeKey={tab} onChange={(key) => pager.current?.requestChange(key)} />}>
       <HorizontalTabPager ref={pager} items={dashboardTabs} activeKey={tab} onChange={(key) => { rememberDashboardTab(key); setTab(key); }} motionSink={navigationMotion} renderPage={(key) => {
-        if (key === "today") return <TodayDashboard />;
+        if (key === "today") return <TodayDashboard onOpenPortfolio={() => pager.current?.requestChange("portfolio")} />;
         if (key === "market") return <MarketDashboard active={key === tab} />;
         if (key === "track") return <TrackDashboard active={key === tab} />;
         if (key === "stock") return <StockDashboard active={key === tab} />;
@@ -170,7 +172,7 @@ function WelcomeCard({ stats, quoteTimes, onOpenTasks }: {
   );
 }
 
-function TodayDashboard() {
+function TodayDashboard({ onOpenPortfolio }: { onOpenPortfolio: () => void }) {
   const navigate = useNavigate();
   // 今日三张卡同源：今日报告跟着 workbench-today 一起回，日界在后端按北京时间算。
   const market = useQuery({ queryKey: ["workbench-today"], queryFn: mobileApi.workbenchToday, staleTime: 300_000 });
@@ -210,24 +212,39 @@ function TodayDashboard() {
             {market.data.market_indices.items.map((item) => {
               const failed = item.status === "failed" || item.price === null || item.price === undefined;
               const tone = failed ? "flat" : (item.pct_chg ?? 0) > 0 ? "up" : (item.pct_chg ?? 0) < 0 ? "down" : "flat";
-              return <article className={`market-index-card market-index-card--${tone}`} key={item.code}><header><strong>{item.name}</strong><span>{item.code}</span></header><b>{failed ? "--" : formatNumber(item.price, 2)}</b><footer><span>{failed ? "行情不可用" : formatSigned(item.change)}</span><span>{failed ? "--" : formatSigned(item.pct_chg, "%")}</span></footer><time>{formatDateTime(item.quote_time ?? item.updated_at)}</time></article>;
+              return <article className={`market-index-card market-index-card--${tone}`} key={item.code}><header><strong>{item.name}</strong><span>{item.code}</span></header><b>{failed ? "--" : formatNumber(item.price, 2, true)}</b><footer><span>{failed ? "行情不可用" : formatSigned(item.change, "", true)}</span><span>{failed ? "--" : formatSigned(item.pct_chg, "%", true)}</span></footer><time>{formatDateTime(item.quote_time ?? item.updated_at)}</time></article>;
             })}
           </div>
         ) : <EmptyState title="暂无大盘行情" detail="等待行情任务写入数据" />}
       </SectionCard>
       {portfolio ? (
-        <SectionCard title="今日组合">
+        <section
+          className="section-card today-portfolio-card"
+          role="button"
+          tabIndex={0}
+          onClick={onOpenPortfolio}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              onOpenPortfolio();
+            }
+          }}
+        >
+          <header className="section-card__header">
+            <h2>今日组合</h2>
+            <ChevronRight size={16} className="section-card__chevron" aria-hidden="true" />
+          </header>
           <div className="today-portfolio-total">
             <span>总市值</span>
             <strong>{formatMoney(portfolio.total_value)}</strong>
           </div>
           <div className="today-portfolio-stats">
             <span>今日盈亏 <b className={valueTone(portfolio.day_pnl)}>{formatSignedMoney(portfolio.day_pnl)}</b></span>
-            <span>今日涨跌幅 <b className={valueTone(portfolio.day_pct)}>{formatSigned(portfolio.day_pct, "%")}</b></span>
+            <span>今日涨跌幅 <b className={valueTone(portfolio.day_pct)}>{formatSigned(portfolio.day_pct, "%", true)}</b></span>
             <span>{portfolio.portfolio_count} 个组合 · {portfolio.position_count} 个持仓</span>
             <time>报价 {formatDateTime(portfolio.latest_quote_time)}</time>
           </div>
-        </SectionCard>
+        </section>
       ) : null}
       <SectionCard
         title="今日报告"
@@ -701,6 +718,31 @@ function PortfolioDashboard({ active }: { active: boolean }) {
   const overview = useQuery({ queryKey: ["portfolio-overview", portfolioId], queryFn: () => mobileApi.portfolioOverview(portfolioId), staleTime: 300_000 });
   const trades = useQuery({ queryKey: ["portfolio-trades", portfolioId], queryFn: () => mobileApi.recentPositionChanges(portfolioId), staleTime: 300_000 });
   const advice = useQuery({ queryKey: ["portfolio-advice", portfolioId], queryFn: () => mobileApi.recentAdvice(portfolioId), staleTime: 300_000 });
+  useEffect(() => {
+    if (!active || !overview.data) return;
+    const target = takePortfolioScroll();
+    if (target === null) return;
+    let resizeTimer: number | null = null;
+    const restore = () => window.scrollTo({ top: target, behavior: "auto" });
+    const onResize = () => {
+      restore();
+      window.removeEventListener("resize", onResize);
+      if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+    };
+    const frame = window.requestAnimationFrame(() => {
+      restore();
+      // 记调仓页隐藏原生底栏导致视口临时变高，返回首帧若被最大滚动高度截断，等一次 resize 再补回
+      if (window.scrollY < target - 1) {
+        window.addEventListener("resize", onResize);
+        resizeTimer = window.setTimeout(() => window.removeEventListener("resize", onResize), 450);
+      }
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", onResize);
+      if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+    };
+  }, [active, overview.data]);
   if (overview.isLoading) return <LoadingState />;
   if (overview.isError) return <ErrorState onRetry={() => void overview.refetch()} />;
   const summary = overview.data?.summary;
@@ -723,7 +765,7 @@ function PortfolioDashboard({ active }: { active: boolean }) {
         <SectionCard title="今日表现">
           <div className="portfolio-day-row">
             <span className={(summary?.day_pnl ?? 0) >= 0 ? "positive" : "negative"}>{formatSignedMoney(summary?.day_pnl)}</span>
-            <span className={(summary?.day_pct ?? 0) >= 0 ? "positive" : "negative"}>{formatSigned(summary?.day_pct, "%")}</span>
+            <span className={(summary?.day_pct ?? 0) >= 0 ? "positive" : "negative"}>{formatSigned(summary?.day_pct, "%", true)}</span>
           </div>
         </SectionCard>
         <SectionCard title="持仓热力图">
@@ -758,10 +800,13 @@ function PortfolioDashboard({ active }: { active: boolean }) {
               {advice.data.map((item) => (
                 <button
                   type="button"
-                  className="recent-trade"
+                  className="recent-trade recent-trade--advice"
                   key={item.id}
                   disabled={item.status === "executed"}
-                  onClick={() => navigate("/portfolio/trade/new", { state: { advice: item } })}
+                  onClick={() => {
+                    rememberPortfolioScroll(window.scrollY);
+                    navigate("/portfolio/trade/new", { state: { advice: item } });
+                  }}
                 >
                   <time>{item.target_trade_date.slice(5)}</time>
                   <strong>{item.stock_name || item.stock_code}<small className="recent-trade-researcher">{item.researcher_name || item.researcher_code || "未标注研究员"}</small></strong>
@@ -775,7 +820,10 @@ function PortfolioDashboard({ active }: { active: boolean }) {
         {active ? createPortal(
           <FloatingAddButton
             label="记调仓"
-            onClick={() => navigate(portfolioId ? `/portfolio/trade/new?portfolio_id=${portfolioId}` : "/portfolio/trade/new")}
+            onClick={() => {
+              rememberPortfolioScroll(window.scrollY);
+              navigate(portfolioId ? `/portfolio/trade/new?portfolio_id=${portfolioId}` : "/portfolio/trade/new");
+            }}
           />,
           document.body
         ) : null}
@@ -790,10 +838,10 @@ function PortfolioDashboard({ active }: { active: boolean }) {
   );
 }
 
-function formatSigned(value?: number | null, suffix = "") {
+function formatSigned(value?: number | null, suffix = "", fixed = false) {
   if (value === null || value === undefined || Number.isNaN(Number(value))) return "--";
   const prefix = value > 0 ? "+" : "";
-  return `${prefix}${formatNumber(value, 2)}${suffix}`;
+  return `${prefix}${formatNumber(value, 2, fixed)}${suffix}`;
 }
 
 function formatSignedMoney(value?: number | null) {

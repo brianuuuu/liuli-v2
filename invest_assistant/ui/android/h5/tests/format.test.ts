@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { plainMarkdownText } from "../src/utils/format";
+import { formatNumber, plainMarkdownText } from "../src/utils/format";
+
+describe("formatNumber", () => {
+  it("pads trailing zeroes only when fixed precision is requested", () => {
+    expect(formatNumber(0.1, 2)).toBe("0.1");
+    expect(formatNumber(0.1, 2, true)).toBe("0.10");
+    expect(formatNumber(6522.5, 2, true)).toBe("6,522.50");
+  });
+});
 
 describe("plainMarkdownText", () => {
   it("strips markdown markers from a report summary but keeps the words", () => {

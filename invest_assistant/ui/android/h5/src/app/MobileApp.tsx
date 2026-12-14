@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { tokenStorageKey } from "../api/client";
-import { publishNavigationState } from "../native/bridge";
+import { activeModalBackLayers, publishNavigationState, subscribeModalBackLayers } from "../native/bridge";
 import { parentPathForDetail, rootSections, sectionForPath, type SectionKey } from "./navigation";
 import { LoginPage } from "../pages/LoginPage";
 
@@ -74,17 +74,19 @@ function RequireAuth({ children }: { children: ReactNode }) {
 function NativeRouteSync() {
   const location = useLocation();
   const navigate = useNavigate();
+  const modalBackLayers = useSyncExternalStore(subscribeModalBackLayers, activeModalBackLayers, activeModalBackLayers);
+  const fromSection = (location.state as { fromSection?: SectionKey } | null)?.fromSection ?? null;
   useEffect(() => {
     const isLogin = location.pathname === "/login";
     const isReportReader = /^\/reports\/\d+$/.test(location.pathname);
     // 记调仓是全屏表单，收起底栏，避免和键盘、底部按钮挤在一起
     const isTradeRecord = location.pathname === "/portfolio/trade/new";
     publishNavigationState(
-      sectionForPath(location.pathname),
+      sectionForPath(location.pathname, fromSection),
       !isLogin && !isReportReader && !isTradeRecord,
-      parentPathForDetail(location.pathname) !== null
+      parentPathForDetail(location.pathname, fromSection) !== null || modalBackLayers > 0
     );
-  }, [location.pathname]);
+  }, [fromSection, location.pathname, modalBackLayers]);
   useEffect(() => {
     const navigateFromNative = (event: Event) => {
       const section = (event as CustomEvent<{ section?: SectionKey }>).detail?.section;
@@ -92,7 +94,7 @@ function NativeRouteSync() {
       if (target) navigate(target.path, { replace: true });
     };
     const backFromNative = () => {
-      const fallback = parentPathForDetail(location.pathname);
+      const fallback = parentPathForDetail(location.pathname, fromSection);
       if (!fallback) return;
       const historyIndex = Number(window.history.state?.idx ?? 0);
       if (historyIndex > 0) navigate(-1);
@@ -104,7 +106,7 @@ function NativeRouteSync() {
       window.removeEventListener("liuli:navigate", navigateFromNative);
       window.removeEventListener("liuli:back", backFromNative);
     };
-  }, [location.pathname, navigate]);
+  }, [fromSection, location.pathname, navigate]);
   return null;
 }
 

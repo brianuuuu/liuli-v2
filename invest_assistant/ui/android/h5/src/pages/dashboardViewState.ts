@@ -29,6 +29,7 @@ const state: DashboardViewState = {
 
 // 组合页当前选中的组合，null 为全部；从记调仓页回来要停在原来的组合
 let portfolioId: number | null = null;
+let portfolioScrollY: number | null = null;
 
 export function rememberDashboardPortfolio(id: number | null) {
   portfolioId = id;
@@ -36,6 +37,16 @@ export function rememberDashboardPortfolio(id: number | null) {
 
 export function lastDashboardPortfolio() {
   return portfolioId;
+}
+
+export function rememberPortfolioScroll(y: number) {
+  portfolioScrollY = Math.max(0, y);
+}
+
+export function takePortfolioScroll() {
+  const saved = portfolioScrollY;
+  portfolioScrollY = null;
+  return saved;
 }
 
 export function rememberDashboardTab(tab: string) {
@@ -103,4 +114,5 @@ export function resetDashboardViewState() {
   state.trackStatus = DEFAULT_TRACK_STATUS;
   state.trackSort = DEFAULT_TRACK_SORT;
   portfolioId = null;
+  portfolioScrollY = null;
 }

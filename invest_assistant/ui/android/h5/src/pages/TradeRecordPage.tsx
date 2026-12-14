@@ -103,6 +103,10 @@ export function TradeRecordPage() {
   const matchingCandidates = withPrefill.filter((item) => item.action === adviceAction);
 
   const positions = detail.data?.positions ?? [];
+  const sortedPositions = useMemo(
+    () => [...positions].sort((left, right) => Number(right.market_value ?? 0) - Number(left.market_value ?? 0)),
+    [positions]
+  );
   const holding: PortfolioPositionRow | undefined = stock ? positions.find((item) => item.stock_id === stock.id) : undefined;
   const held = holding?.quantity ?? 0;
   const quantity = side === "close" ? held : parseNumber(quantityText);
@@ -298,7 +302,7 @@ export function TradeRecordPage() {
                       <strong>{item.stock_name || item.name || item.stock_code}<small>{item.stock_code}</small></strong>
                     </button>
                   ))
-                  : positions.map((item) => (
+                  : sortedPositions.map((item) => (
                     <button type="button" key={item.stock_id} onClick={() => pickStock({ id: item.stock_id, name: item.stock_name || item.stock_code || "未命名标的", code: item.stock_code })}>
                       <strong>{item.stock_name || item.stock_code}<small>{item.stock_code}</small></strong>
                       <em>{totalValue > 0 ? `${formatRatio(Number(item.market_value ?? 0) / totalValue)} · ` : ""}{formatTradeQuantity(item.quantity)} 股</em>

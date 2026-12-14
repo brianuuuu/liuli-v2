@@ -75,7 +75,38 @@ describe("PullToRefresh", () => {
     touch(region, "touchEnd", 80, 120);
 
     expect(onRefresh).not.toHaveBeenCalled();
-    expect(region).toHaveStyle({ "--pull-distance": "0px" });
+    expect(region.querySelector(".pull-to-refresh__content")).toHaveStyle({ transform: "translate3d(0, 0px, 0)" });
+  });
+
+  it("updates pull transform without re-rendering children on every touchmove frame", () => {
+    const onRefresh = vi.fn(async () => undefined);
+    let childRenders = 0;
+    function Body() {
+      childRenders += 1;
+      return <div>列表内容</div>;
+    }
+    const rafCallbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    render(<PullToRefresh onRefresh={onRefresh}><Body /></PullToRefresh>);
+    const region = screen.getByLabelText("下拉刷新");
+    const content = region.querySelector(".pull-to-refresh__content") as HTMLElement;
+
+    touch(region, "touchStart", 100, 100);
+    touch(region, "touchMove", 100, 120);
+    const rendersAfterEnterPulling = childRenders;
+    touch(region, "touchMove", 100, 130);
+    touch(region, "touchMove", 100, 145);
+    act(() => {
+      rafCallbacks.splice(0).forEach((cb) => cb(16));
+    });
+
+    expect(childRenders).toBe(rendersAfterEnterPulling);
+    expect(content.style.transform).toBe("translate3d(0, 24.75px, 0)");
+    touch(region, "touchEnd", 100, 145);
+    expect(content.style.transform).toBe("translate3d(0, 0px, 0)");
   });
 
   it("does not refresh when the current page is scrolled", () => {

@@ -1,5 +1,27 @@
 import { ChevronRight, Plus, RefreshCw } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { registerModalBackLayer } from "../native/bridge";
+
+/**
+ * 底部弹层打开期间向原生声明接管返回，捕获阶段拦截 liuli:back 优先关闭弹层。
+ */
+export function useSheetDismiss(open: boolean, onClose: () => void) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const release = registerModalBackLayer();
+    const onBack = (event: Event) => {
+      event.stopImmediatePropagation();
+      onCloseRef.current();
+    };
+    window.addEventListener("liuli:back", onBack, { capture: true });
+    return () => {
+      window.removeEventListener("liuli:back", onBack, { capture: true });
+      release();
+    };
+  }, [open]);
+}
 
 export function SectionCard({ title, action, children, className = "" }: {
   title?: string;

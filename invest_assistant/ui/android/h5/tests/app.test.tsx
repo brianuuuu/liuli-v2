@@ -336,6 +336,8 @@ describe("mobile H5 app", () => {
 
     expect(await screen.findByText("上证指数", {}, { timeout: 3_000 })).toBeInTheDocument();
     expect(screen.getByText("深证成指")).toBeInTheDocument();
+    expect(screen.getByText("+12.30")).toBeInTheDocument();
+    expect(screen.getByText("-0.20%")).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/rankings"))).toBe(false);
     fireEvent.click(screen.getByRole("tab", { name: "市场" }));
     await waitFor(() => {
@@ -2300,7 +2302,11 @@ describe("mobile H5 app", () => {
 
     expect(await screen.findByRole("heading", { name: "记一笔调仓" })).toBeInTheDocument();
     await waitFor(() => expect(setNavigationState).toHaveBeenLastCalledWith("dashboard", false, true));
-    fireEvent.click(await screen.findByRole("button", { name: /宁德时代/ }));
+    // 当前持仓按仓位占比降序展示：贵州茅台（30,000）排在宁德时代（10,000）前面
+    const maotai = await screen.findByRole("button", { name: /贵州茅台/ });
+    const catl = screen.getByRole("button", { name: /宁德时代/ });
+    expect(maotai.compareDocumentPosition(catl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(catl);
     expect(screen.getByText("持有 1,000 股")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "AI 建议" }));
     expect(await screen.findByRole("button", { name: /组合趋势进攻师/ })).toBeInTheDocument();
@@ -2691,5 +2697,82 @@ describe("mobile H5 app", () => {
     expect(screen.getByRole("button", { name: "返回" })).toBeInTheDocument();
     // 计数降级成 0 而不是抛异常
     expect(screen.getAllByText("0").length).toBeGreaterThan(0);
+  });
+
+  it("点今日组合卡片直达组合页签", async () => {
+    window.localStorage.setItem(tokenStorageKey, "token");
+    window.location.hash = "#/dashboard";
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/console/workbench-today")) {
+        return new Response(JSON.stringify({
+          market_indices: { items: [] },
+          portfolio_today: { portfolio_count: 1, position_count: 2, total_value: 50000, position_market_value: 40000, cash_amount: 10000, day_pnl: 500, day_pct: 1.0, latest_quote_time: null }
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.includes("/api/portfolios/overview")) {
+        return new Response(JSON.stringify({ portfolio_options: [], summary: { total_value: 50000 }, pie_items: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ items: [], total: 0, limit: 30, offset: 0, has_more: false }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+
+    renderApp();
+
+    const todayPortfolioCard = await screen.findByRole("button", { name: /今日组合/ });
+    expect(todayPortfolioCard).toHaveTextContent("+1.00%");
+    fireEvent.click(todayPortfolioCard);
+    await waitFor(() => expect(screen.getByRole("tab", { name: "组合" })).toHaveAttribute("aria-selected", "true"));
+  });
+
+  it("笔记弹层支持点遮罩和系统返回关闭，并在打开期间接管返回", async () => {
+    window.localStorage.setItem(tokenStorageKey, "token");
+    window.location.hash = "#/notes";
+    const setNavigationState = vi.fn();
+    window.LiuliNative = { setNavigationState };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const body = url.includes("note-groups") || url.includes("market-radar/tags")
+        ? []
+        : { items: [], total: 0, limit: 30, offset: 0, has_more: false };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+
+    renderApp();
+
+    const addButton = await screen.findByRole("button", { name: "写笔记" });
+    await waitFor(() => expect(setNavigationState).toHaveBeenLastCalledWith("notes", true, false));
+
+    fireEvent.click(addButton);
+    expect(screen.getByText("现在的想法是…")).toBeInTheDocument();
+    await waitFor(() => expect(setNavigationState).toHaveBeenLastCalledWith("notes", true, true));
+
+    act(() => { window.dispatchEvent(new CustomEvent("liuli:back")); });
+    await waitFor(() => expect(screen.queryByText("现在的想法是…")).not.toBeInTheDocument());
+    await waitFor(() => expect(setNavigationState).toHaveBeenLastCalledWith("notes", true, false));
+
+    fireEvent.click(addButton);
+    const backdrop = screen.getByText("现在的想法是…").closest(".sheet-backdrop") as HTMLElement;
+    fireEvent.click(backdrop);
+    expect(screen.queryByText("现在的想法是…")).not.toBeInTheDocument();
+  });
+
+  it("从我的进入报告中心保持底栏高亮在我的", async () => {
+    window.localStorage.setItem(tokenStorageKey, "token");
+    window.location.hash = "#/me";
+    const setNavigationState = vi.fn();
+    window.LiuliNative = { setNavigationState };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const body = url.includes("/api/auth/me")
+        ? { id: 1, username: "admin", display_name: null }
+        : { items: [], total: 0, limit: 50, offset: 0, has_more: false };
+      return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+    }));
+
+    renderApp();
+
+    fireEvent.click(await screen.findByRole("button", { name: "报告中心" }));
+    expect(await screen.findByRole("heading", { name: "报告中心" })).toBeInTheDocument();
+    await waitFor(() => expect(setNavigationState).toHaveBeenLastCalledWith("me", true, true));
   });
 });

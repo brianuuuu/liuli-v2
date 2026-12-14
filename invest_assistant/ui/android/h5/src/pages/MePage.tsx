@@ -6,7 +6,7 @@ import { mobileApi } from "../api/mobileApi";
 import { tokenStorageKey } from "../api/client";
 import { MobilePageFrame } from "../components/MobilePageFrame";
 import { SecondaryNavigation } from "../components/SecondaryNavigation";
-import { ErrorState, LoadingState, SectionCard } from "../components/Ui";
+import { ErrorState, LoadingState, SectionCard, useSheetDismiss } from "../components/Ui";
 import { nativeBridge, type ThemeMode } from "../native/bridge";
 
 const tabs = [{ key: "settings", label: "设置" }] as const;
@@ -40,6 +40,7 @@ export function MePage() {
     if (!canSaveServer) return;
     nativeBridge.setServer(normalizedServer);
   }
+  useSheetDismiss(editingServer, () => setEditingServer(false));
   return (
     <MobilePageFrame navigation={<SecondaryNavigation items={tabs} activeKey="settings" onChange={() => undefined} />}>
       {me.isLoading ? <LoadingState /> : me.isError ? <ErrorState onRetry={() => void me.refetch()} /> : (
@@ -61,7 +62,7 @@ export function MePage() {
             </div>
           </SectionCard>
           <SectionCard title="应用">
-            <button type="button" className="settings-row" onClick={() => navigate("/reports")}><span>报告中心</span><ChevronRight /></button>
+            <button type="button" className="settings-row" onClick={() => navigate("/reports", { state: { fromSection: "me" } })}><span>报告中心</span><ChevronRight /></button>
             <button type="button" className="settings-row" onClick={() => setPasswordOpen(true)}><span>修改密码</span><ChevronRight /></button>
             <button type="button" className="settings-row" aria-label="编辑服务地址" onClick={startEditingServer}>
               <span>服务地址</span>
@@ -73,7 +74,7 @@ export function MePage() {
         </div>
       )}
       {editingServer ? (
-        <div className="sheet-backdrop">
+        <div className="sheet-backdrop" onClick={(event) => { if (event.target === event.currentTarget) setEditingServer(false); }}>
           <section className="composer-sheet">
             <header><strong>服务地址</strong><button type="button" onClick={() => setEditingServer(false)}>关闭</button></header>
             <input aria-label="服务地址" value={server} onChange={(event) => setServer(event.target.value)} autoFocus />
@@ -90,5 +91,7 @@ function PasswordSheet({ onClose }: { onClose: () => void }) {
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const mutation = useMutation({ mutationFn: () => mobileApi.changePassword(oldPassword, newPassword), onSuccess: onClose });
-  return <div className="sheet-backdrop"><section className="composer-sheet"><header><strong>修改密码</strong><button onClick={onClose}>关闭</button></header><input type="password" value={oldPassword} onChange={(event) => setOldPassword(event.target.value)} placeholder="原密码" /><input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="新密码" /><button className="primary-button" disabled={!oldPassword || !newPassword || mutation.isPending} onClick={() => mutation.mutate()}>确认修改</button></section></div>;
+  const close = () => { if (!mutation.isPending) onClose(); };
+  useSheetDismiss(true, close);
+  return <div className="sheet-backdrop" onClick={(event) => { if (event.target === event.currentTarget) close(); }}><section className="composer-sheet"><header><strong>修改密码</strong><button type="button" onClick={close}>关闭</button></header><input type="password" value={oldPassword} onChange={(event) => setOldPassword(event.target.value)} placeholder="原密码" /><input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="新密码" /><button type="button" className="primary-button" disabled={!oldPassword || !newPassword || mutation.isPending} onClick={() => mutation.mutate()}>确认修改</button></section></div>;
 }

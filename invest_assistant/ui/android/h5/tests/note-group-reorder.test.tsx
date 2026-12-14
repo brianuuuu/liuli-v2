@@ -27,7 +27,8 @@ function setRowRects() {
 
 function renderGroups({
   onReorder = vi.fn(async () => undefined),
-  onRename = vi.fn(async () => undefined)
+  onRename = vi.fn(async () => undefined),
+  onArchive = vi.fn(async () => undefined)
 } = {}) {
   render(
     <ReorderableNoteGroups
@@ -35,11 +36,11 @@ function renderGroups({
       disabled={false}
       onReorder={onReorder}
       onRename={onRename}
-      onArchive={vi.fn(async () => undefined)}
+      onArchive={onArchive}
     />
   );
   setRowRects();
-  return { onRename, onReorder };
+  return { onArchive, onRename, onReorder };
 }
 
 describe("ReorderableNoteGroups", () => {
@@ -98,5 +99,18 @@ describe("ReorderableNoteGroups", () => {
     fireEvent.pointerUp(remove, { pointerId: 4, clientX: 250, clientY: 75 });
 
     expect(onReorder).not.toHaveBeenCalled();
+  });
+
+  it("requires an inline confirmation before archiving a group", () => {
+    const { onArchive } = renderGroups();
+
+    fireEvent.click(screen.getByRole("button", { name: "移除复盘" }));
+    expect(onArchive).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.getByRole("button", { name: "移除复盘" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "移除复盘" }));
+    fireEvent.click(screen.getByRole("button", { name: "确认移除复盘" }));
+    expect(onArchive).toHaveBeenCalledWith(groups[0]);
   });
 });

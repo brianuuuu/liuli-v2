@@ -205,7 +205,8 @@ html.horizontal-tab-pager-document body { touch-action: pan-y; }
 .welcome-card__date em { color: var(--muted); font-size: 15px; font-style: normal; font-weight: 500; }
 /* 待办数字跟在日期下面一行排开，不再用分割线另起一块；数字和说明同一行按基线对齐 */
 .welcome-card__stats { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px; }
-.welcome-card__stats button { display: inline-flex; align-items: baseline; gap: 5px; padding: 0; color: var(--muted); font-size: 11px; text-align: left; }
+/* 视觉保持紧贴文字，用对称内外边距撑开触控热区避免难点。 */
+.welcome-card__stats button { display: inline-flex; align-items: baseline; gap: 5px; margin: -8px -6px; padding: 8px 6px; color: var(--muted); font-size: 11px; text-align: left; }
 .welcome-card__stats b { color: var(--text); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .welcome-card__hint { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -232,8 +233,8 @@ html.horizontal-tab-pager-document body { touch-action: pan-y; }
 .market-index-card header { display: flex; min-width: 0; align-items: baseline; justify-content: space-between; gap: 6px; }
 .market-index-card header strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .market-index-card header span, .market-index-card time { color: var(--subtle); font-size: 10px; }
-.market-index-card b { display: block; margin-top: 7px; font-size: 17px; }
-.market-index-card footer { display: flex; justify-content: space-between; gap: 4px; margin: 4px 0; color: var(--muted); font-size: 11px; }
+.market-index-card b { display: block; margin-top: 7px; font-size: 17px; font-variant-numeric: tabular-nums; }
+.market-index-card footer { display: flex; justify-content: space-between; gap: 4px; margin: 4px 0; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .market-index-card--up b, .market-index-card--up footer { color: #dc2626; }
 .market-index-card--down b, .market-index-card--down footer { color: #16a34a; }
 .section-card {
@@ -249,6 +250,7 @@ html.horizontal-tab-pager-document body { touch-action: pan-y; }
 .section-card__header h2 { margin: 0; font-size: 15px; font-weight: 680; }
 .section-card__hint { color: var(--muted); font-size: 11px; font-style: normal; }
 .section-card__actions { display: flex; align-items: center; gap: 10px; }
+.section-card__chevron { flex: none; color: var(--subtle); }
 .market-ranking-card { min-width: 0; }
 .market-ranking-content { min-width: 0; }
 /* 热度排行筛选器沉底吸附：排行条数会变，跟随内容就会忽上忽下。 */
@@ -324,7 +326,7 @@ html.horizontal-tab-pager-document body { touch-action: pan-y; }
 .hero-number { display: block; margin: 8px 0 4px; font-size: 27px; }
 /* 容器越接近正方形，按仓位切出的块越接近方块，小仓位也放得下名字；按宽度自适应，宽屏封顶 */
 .portfolio-treemap { width: 100%; min-width: 0; aspect-ratio: 1 / 1; max-height: 420px; }
-.pull-to-refresh { --pull-distance: 0px; position: relative; min-width: 0; }
+.pull-to-refresh { position: relative; min-width: 0; }
 .pull-to-refresh__indicator {
   position: absolute;
   z-index: 1;
@@ -336,15 +338,18 @@ html.horizontal-tab-pager-document body { touch-action: pan-y; }
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transform: translate3d(0, calc(var(--pull-distance) - 40px), 0);
+  transform: translate3d(0, -40px, 0);
   color: var(--muted);
   font-size: 12px;
   pointer-events: none;
 }
 .pull-to-refresh__content {
   min-width: 0;
-  transform: translate3d(0, var(--pull-distance), 0);
+  transform: translate3d(0, 0, 0);
 }
+.pull-to-refresh--refreshing .pull-to-refresh__indicator,
+.pull-to-refresh--error .pull-to-refresh__indicator,
+.pull-to-refresh--idle .pull-to-refresh__indicator,
 .pull-to-refresh--refreshing .pull-to-refresh__content,
 .pull-to-refresh--error .pull-to-refresh__content,
 .pull-to-refresh--idle .pull-to-refresh__content {
@@ -352,17 +357,23 @@ html.horizontal-tab-pager-document body { touch-action: pan-y; }
 }
 .pull-to-refresh__spinner { animation: pull-to-refresh-spin .8s linear infinite; }
 @keyframes pull-to-refresh-spin { to { transform: rotate(360deg); } }
+.today-portfolio-card { cursor: pointer; transition: background .15s ease; }
+html:not(.pager-dragging) .today-portfolio-card:active { background: var(--blue-soft); }
 .today-portfolio-total { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .today-portfolio-total span { color: var(--muted); font-size: 12px; }
-.today-portfolio-total strong { font-size: 22px; }
+.today-portfolio-total strong { font-size: 22px; font-variant-numeric: tabular-nums; }
 .today-portfolio-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin-top: 12px; color: var(--muted); font-size: 11px; }
+.today-portfolio-stats b { font-variant-numeric: tabular-nums; }
 .today-portfolio-stats span, .today-portfolio-stats time { min-width: 0; }
 .portfolio-segments, .pill-segments { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .portfolio-segments::-webkit-scrollbar, .pill-segments::-webkit-scrollbar { display: none; }
 .portfolio-segments button, .pill-segments button { flex: 0 0 auto; padding: 7px 11px; border-radius: 999px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .portfolio-segments button.is-active, .pill-segments button.is-active { background: var(--blue-soft); color: var(--blue); font-weight: 650; }
 .pill-segments { margin-bottom: 10px; }
-.pill-segments--compact button { padding: 5px 9px; font-size: 12px; }
+/* 紧凑胶囊行保持 28px 视觉高度，外延 6px 纵向缓冲让按钮 ::after 热区不被横向滚动容器裁掉。 */
+.pill-segments--compact { margin: -6px 0 4px; padding: 6px 0; }
+.pill-segments--compact button { position: relative; padding: 6px 10px; font-size: 12px; }
+.pill-segments--compact button::after { position: absolute; inset: -6px -2px; content: ""; }
 .pill-segments--compact button i { margin-left: 4px; color: var(--subtle); font-size: 10px; font-style: normal; font-variant-numeric: tabular-nums; }
 .pill-segments--compact button.is-active i { color: var(--blue); }
 /* 排序按钮不是分组，推到行尾和前面的筛选项拉开距离；只显示当前维度，点一下换下一个。 */
@@ -380,7 +391,7 @@ html.horizontal-tab-pager-document body { touch-action: pan-y; }
 /* 组合页右下角有悬浮胶囊，底部留白防止滚到底时遮住「组合选择」。 */
 .portfolio-dashboard-mobile { padding-bottom: 48px; }
 .portfolio-day-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.portfolio-day-row span { padding: 10px; border-radius: 8px; background: var(--panel-soft); font-size: 17px; font-weight: 680; text-align: center; }
+.portfolio-day-row span { padding: 10px; border-radius: 8px; background: var(--panel-soft); font-size: 17px; font-weight: 680; font-variant-numeric: tabular-nums; text-align: center; }
 
 .login-page { display: flex; min-height: 100dvh; flex-direction: column; justify-content: center; padding: 28px 26px; background: var(--panel); }
 .login-brand { margin-bottom: 40px; text-align: center; }
@@ -471,8 +482,10 @@ html:not(.pager-dragging) .floating-button:active .floating-button__surface {
 .group-row--reorderable { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; min-width: 0; padding: 0 2px; user-select: none; }
 .group-row--reorderable > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-row__grip { display: grid; width: 32px; height: 42px; place-items: center; color: var(--muted); cursor: grab; touch-action: none; }
-.group-row__actions { display: flex; align-items: center; gap: 10px; }
+.group-row__actions { display: flex; align-items: center; gap: 14px; }
+.group-row__actions button { min-height: 36px; padding: 0 4px; }
 .group-row__actions button:first-child { color: var(--blue); }
+.group-row__actions .danger-text { font-weight: 600; }
 .group-row__editor { display: grid; grid-column: 2 / -1; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 7px; }
 .group-row__editor input { width: 100%; min-width: 0; height: 34px; margin: 0; padding: 0 8px; }
 .group-row__editor button { color: var(--blue); }
@@ -511,7 +524,7 @@ html:not(.pager-dragging) .floating-button:active .floating-button__surface {
 .sentiment-head { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--subtle); font-size: 12px; }
 .sentiment-head time { margin-left: auto; flex-shrink: 0; }
 .sentiment-head b { color: #ea580c; font-weight: 600; }
-.sentiment-author { overflow: hidden; max-width: 60%; padding: 0; border: 0; background: none; color: var(--text); font-size: var(--content-font-size); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.sentiment-author { overflow: hidden; max-width: 60%; margin: -9px -6px; padding: 9px 6px; border: 0; background: none; color: var(--text); font-size: var(--content-font-size); font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
 .sentiment-item p { margin-top: 6px; color: var(--text); -webkit-line-clamp: 4; }
 .news-author-filter { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 6px 10px; border-radius: 8px; background: var(--panel); color: var(--text); font-size: 13px; }
 .news-author-filter button { display: inline-flex; padding: 2px; border: 0; background: none; color: var(--subtle); }
@@ -617,10 +630,11 @@ html:not(.pager-dragging) .floating-button:active .floating-button__surface {
 .trade-confirm dd { display: grid; gap: 2px; margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .trade-confirm dd small { color: var(--muted); font-size: 12px; font-weight: 400; }
 .recent-trades { display: grid; }
-.recent-trade { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto 64px; align-items: center; gap: 8px; min-height: 40px; font-size: 13px; }
+.recent-trade { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto 86px; align-items: center; gap: 8px; min-height: 40px; font-size: 13px; }
+.recent-trade--advice { grid-template-columns: 40px minmax(0, 1fr) auto 48px; }
 .recent-trade + .recent-trade { border-top: 1px solid var(--border); }
 .recent-trade time, .recent-trade em { color: var(--muted); font-size: 12px; font-style: normal; }
-.recent-trade em { text-align: right; }
+.recent-trade em { overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .recent-trade strong { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .recent-trade strong small { margin-left: 6px; color: var(--muted); font-size: 11px; font-weight: 400; }
 .recent-trade strong .recent-trade-researcher { display: block; margin-left: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -733,8 +747,8 @@ html:not(.pager-dragging) .pool-card--pager:active { border-color: var(--blue); 
 :root[data-theme="dark"] .stock-status--watching { background: #2a2113; color: #f59e0b; }
 /* 状态分档与排序共一行：左边分档可横向滚动，右边排序定宽不被挤压。 */
 .track-filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.track-filter-bar .pill-segments { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
-.track-sort-toggle { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 3px; padding: 5px 0 5px 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.track-filter-bar .pill-segments { flex: 1 1 auto; min-width: 0; margin: -6px 0; }
+.track-sort-toggle { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 3px; margin: -4px 0; padding: 9px 0 9px 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 
 /* 赛道库列表：赛道只有十几条，密度不是矛盾，一行带出核心判断比卡片角标信息量大 */
 .track-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }

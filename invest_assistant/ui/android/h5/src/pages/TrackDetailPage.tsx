@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { mobileApi } from "../api/mobileApi";
+import { HorizontalTabPager, type HorizontalTabPagerHandle } from "../components/HorizontalTabPager";
 import { EmptyState, ErrorState, ListRow, LoadingState, SectionCard } from "../components/Ui";
 import { MaterialCard, materialDetailPath } from "../components/MaterialCard";
 import { DetailFrame } from "./DetailPages";
@@ -37,6 +38,7 @@ const TRACK_DETAIL_SECTIONS: { value: TrackDetailSection; label: string }[] = [
   { value: "notes", label: "笔记" },
   { value: "materials", label: "材料" }
 ];
+const TRACK_DETAIL_TABS = TRACK_DETAIL_SECTIONS.map((item) => ({ key: item.value, label: item.label }));
 
 /**
  * 赛道卡的两个角标，和赛道库列表同一套样式。
@@ -57,36 +59,54 @@ function TrackBadges({ grade, tier }: { grade?: string | null; tier?: string | n
 export function TrackDetailPage() {
   const id = Number(useParams().id);
   const [section, setSection] = useState<TrackDetailSection>("overview");
+  const pager = useRef<HorizontalTabPagerHandle<TrackDetailSection>>(null);
+  const tabRefs = useRef<Partial<Record<TrackDetailSection, HTMLButtonElement | null>>>({});
   // 研究报告导入后要马上看到新评级/估值/快照：每次进入都在后台重取，先显示缓存再替换。
   // 全局 refetchOnMount=false 会让离开不到 5 分钟的重进一直停在旧数据。
   const query = useQuery({ queryKey: ["track-detail", id], queryFn: () => mobileApi.trackDetail(id), refetchOnMount: "always" });
+  useEffect(() => {
+    tabRefs.current[section]?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [section]);
   if (query.isLoading) return <DetailFrame title="赛道详情"><LoadingState /></DetailFrame>;
   if (query.isError || !query.data) {
     return <DetailFrame title="赛道详情"><ErrorState message="赛道详情加载失败" onRetry={() => void query.refetch()} /></DetailFrame>;
   }
   const detail = query.data;
+  const openSection = (next: TrackDetailSection) => pager.current?.requestChange(next);
+  const renderSection = (key: TrackDetailSection) => {
+    if (key === "overview") return <OverviewSection detail={detail} />;
+    if (key === "snapshots") return <SnapshotsSection detail={detail} />;
+    if (key === "stocks") return <StocksSection detail={detail} />;
+    if (key === "notes") return <EntityNotesSection notes={detail.notes ?? []} emptyDetail="给笔记打上这条赛道绑定的标签，就会出现在这里" />;
+    return <MaterialsSection detail={detail} />;
+  };
   return (
     <DetailFrame title="赛道详情">
       <div className="page-stack">
         <TrackProfile detail={detail} />
-        <div className="pill-segments pill-segments--compact" role="group" aria-label="赛道详情分区">
+        <div className="pill-segments pill-segments--compact" data-horizontal-scroll="true" role="group" aria-label="赛道详情分区">
           {TRACK_DETAIL_SECTIONS.map((item) => (
             <button
               type="button"
               key={item.value}
+              ref={(element) => { tabRefs.current[item.value] = element; }}
               className={section === item.value ? "is-active" : ""}
               aria-pressed={section === item.value}
-              onClick={() => setSection(item.value)}
+              onClick={() => openSection(item.value)}
             >
               {item.label}
             </button>
           ))}
         </div>
-        {section === "overview" ? <OverviewSection detail={detail} /> : null}
-        {section === "snapshots" ? <SnapshotsSection detail={detail} /> : null}
-        {section === "stocks" ? <StocksSection detail={detail} /> : null}
-        {section === "notes" ? <EntityNotesSection notes={detail.notes ?? []} emptyDetail="给笔记打上这条赛道绑定的标签，就会出现在这里" /> : null}
-        {section === "materials" ? <MaterialsSection detail={detail} /> : null}
+        <div className="stock-detail-pager">
+          <HorizontalTabPager
+            ref={pager}
+            items={TRACK_DETAIL_TABS}
+            activeKey={section}
+            onChange={setSection}
+            renderPage={(key) => <div className="page-stack">{renderSection(key)}</div>}
+          />
+        </div>
       </div>
     </DetailFrame>
   );

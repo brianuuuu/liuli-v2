@@ -1,6 +1,5 @@
 import { RefreshCw } from "lucide-react";
 import {
-  type CSSProperties,
   type ReactNode,
   useEffect,
   useRef,
@@ -9,6 +8,7 @@ import {
 
 const TRIGGER_DISTANCE = 64;
 const MAX_DISTANCE = 88;
+const INDICATOR_HEIGHT = 40;
 const AXIS_LOCK_DISTANCE = 8;
 const VERTICAL_BIAS = 1.2;
 const ERROR_DURATION = 1200;
@@ -43,9 +43,13 @@ export function PullToRefresh({
   ariaLabel = "下拉刷新"
 }: PullToRefreshProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const indicatorRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const onRefreshRef = useRef(onRefresh);
   const disabledRef = useRef(disabled);
   const statusRef = useRef<PullStatus>("idle");
+  const dragFrameRef = useRef<number | null>(null);
+  const pendingDistanceRef = useRef<number | null>(null);
   const gestureRef = useRef({
     tracking: false,
     axis: "pending" as GestureAxis,
@@ -60,7 +64,6 @@ export function PullToRefresh({
   const suppressClickFor = useRef<Element | null>(null);
   const mountedRef = useRef(true);
   const [status, setStatus] = useState<PullStatus>("idle");
-  const [distance, setDistance] = useState(0);
 
   onRefreshRef.current = onRefresh;
   disabledRef.current = disabled;
@@ -75,6 +78,44 @@ export function PullToRefresh({
     const surface = root.closest<HTMLElement>(".mobile-page-frame__content") ?? root;
     const isOnCurrentPage = () => !root.closest(".horizontal-tab-pager__page--off");
 
+    // 拖拽位移直接写到指示器与内容层的 transform，不走父级 CSS 变量和 React state，
+    // 避免长列表每一帧整棵子树重算样式和重渲染。
+    const writeDistance = (px: number) => {
+      const y = Math.round(px * 100) / 100;
+      if (indicatorRef.current) {
+        indicatorRef.current.style.transform = `translate3d(0, ${y - INDICATOR_HEIGHT}px, 0)`;
+      }
+      if (contentRef.current) {
+        contentRef.current.style.transform = `translate3d(0, ${y}px, 0)`;
+      }
+    };
+
+    const cancelDragFrame = () => {
+      if (dragFrameRef.current !== null) {
+        window.cancelAnimationFrame(dragFrameRef.current);
+        dragFrameRef.current = null;
+      }
+      pendingDistanceRef.current = null;
+    };
+
+    const queueDistance = (px: number) => {
+      pendingDistanceRef.current = px;
+      if (dragFrameRef.current !== null) return;
+      dragFrameRef.current = window.requestAnimationFrame(() => {
+        dragFrameRef.current = null;
+        if (pendingDistanceRef.current === null) return;
+        const next = pendingDistanceRef.current;
+        pendingDistanceRef.current = null;
+        writeDistance(next);
+      });
+    };
+
+    const updateStatus = (next: PullStatus) => {
+      if (statusRef.current === next) return;
+      statusRef.current = next;
+      setStatus(next);
+    };
+
     const resetGesture = () => {
       gestureRef.current = {
         tracking: false,
@@ -86,23 +127,22 @@ export function PullToRefresh({
     };
 
     const settleToIdle = () => {
-      statusRef.current = "idle";
-      setStatus("idle");
-      setDistance(0);
+      cancelDragFrame();
+      updateStatus("idle");
+      writeDistance(0);
     };
 
     const refresh = async () => {
-      statusRef.current = "refreshing";
-      setStatus("refreshing");
-      setDistance(40);
+      cancelDragFrame();
+      updateStatus("refreshing");
+      writeDistance(INDICATOR_HEIGHT);
       try {
         await onRefreshRef.current();
         if (mountedRef.current) settleToIdle();
       } catch {
         if (!mountedRef.current) return;
-        statusRef.current = "error";
-        setStatus("error");
-        setDistance(40);
+        updateStatus("error");
+        writeDistance(INDICATOR_HEIGHT);
         errorTimerRef.current = window.setTimeout(settleToIdle, ERROR_DURATION);
       }
     };
@@ -150,10 +190,8 @@ export function PullToRefresh({
       event.preventDefault();
       suppressClickFor.current = pullStartTarget.current;
       const resistedDistance = Math.min(MAX_DISTANCE, Math.max(0, deltaY) * 0.55);
-      setDistance(resistedDistance);
-      const nextStatus: PullStatus = deltaY >= TRIGGER_DISTANCE ? "ready" : "pulling";
-      statusRef.current = nextStatus;
-      setStatus(nextStatus);
+      queueDistance(resistedDistance);
+      updateStatus(deltaY >= TRIGGER_DISTANCE ? "ready" : "pulling");
     };
 
     const onTouchEnd = () => {
@@ -183,6 +221,7 @@ export function PullToRefresh({
       event.stopPropagation();
     };
 
+    writeDistance(0);
     surface.addEventListener("touchstart", onTouchStart, { passive: true });
     surface.addEventListener("touchmove", onTouchMove, { passive: false });
     surface.addEventListener("touchend", onTouchEnd);
@@ -190,6 +229,7 @@ export function PullToRefresh({
     surface.addEventListener("click", onClickCapture, true);
     return () => {
       mountedRef.current = false;
+      cancelDragFrame();
       surface.removeEventListener("touchstart", onTouchStart);
       surface.removeEventListener("touchmove", onTouchMove);
       surface.removeEventListener("touchend", onTouchEnd);
@@ -213,14 +253,13 @@ export function PullToRefresh({
     <div
       ref={rootRef}
       className={`pull-to-refresh pull-to-refresh--${status}`}
-      style={{ "--pull-distance": `${distance}px` } as CSSProperties}
       aria-label={ariaLabel}
     >
-      <div className="pull-to-refresh__indicator" role="status" aria-live="polite">
+      <div ref={indicatorRef} className="pull-to-refresh__indicator" role="status" aria-live="polite">
         {status === "refreshing" ? <RefreshCw className="pull-to-refresh__spinner" size={15} /> : null}
         {message}
       </div>
-      <div className="pull-to-refresh__content">{children}</div>
+      <div ref={contentRef} className="pull-to-refresh__content">{children}</div>
     </div>
   );
 }

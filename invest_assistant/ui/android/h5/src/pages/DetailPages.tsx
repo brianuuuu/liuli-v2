@@ -2,12 +2,12 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { Archive, ArrowLeft, Check, ExternalLink, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { mobileApi } from "../api/mobileApi";
 import { GroupPicker } from "../components/GroupPicker";
 import { MarkdownBody } from "../components/MarkdownBody";
 import { TagPicker } from "../components/TagPicker";
-import { EmptyState, ErrorState, LoadingState, SectionCard } from "../components/Ui";
+import { EmptyState, ErrorState, LoadingState, SectionCard, useSheetDismiss } from "../components/Ui";
 import { nativeBridge, requestAppBack } from "../native/bridge";
 import { formatDateTime, formatModule, plainMarkdownText } from "../utils/format";
 
@@ -76,9 +76,10 @@ export function NoteDetailPage() {
     textarea.style.height = "auto";
     textarea.style.height = `${textarea.scrollHeight + 2}px`;
   }, [currentContent]);
+  useSheetDismiss(Boolean(pendingAction), () => setPendingAction(null));
   // 有未保存的修改时拦下返回：标题栏返回键和系统返回键都走 liuli:back，捕获阶段先于路由处理
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty || pendingAction) return;
     const guard = (event: Event) => {
       if (leavingRef.current) return;
       event.stopImmediatePropagation();
@@ -86,7 +87,7 @@ export function NoteDetailPage() {
     };
     window.addEventListener("liuli:back", guard, { capture: true });
     return () => window.removeEventListener("liuli:back", guard, { capture: true });
-  }, [dirty]);
+  }, [dirty, pendingAction]);
   if (query.isLoading) return <DetailFrame title="编辑笔记"><LoadingState /></DetailFrame>;
   if (query.isError || !query.data) return <DetailFrame title="编辑笔记"><ErrorState onRetry={() => void query.refetch()} /></DetailFrame>;
   const note = query.data;
@@ -126,7 +127,7 @@ export function NoteDetailPage() {
         {archive.isError || remove.isError ? <span className="form-error">操作失败，请重试</span> : null}
       </div>
       {pendingAction ? (
-        <div className="sheet-backdrop" data-swipe-ignore="true">
+        <div className="sheet-backdrop" data-swipe-ignore="true" onClick={(event) => { if (event.target === event.currentTarget) setPendingAction(null); }}>
           <section className="composer-sheet note-action-confirm" role="dialog" aria-modal="true" aria-labelledby="note-action-title">
             <header><strong id="note-action-title">{confirmCopy[pendingAction].title}</strong></header>
             <p>{confirmCopy[pendingAction].text}</p>
@@ -168,6 +169,7 @@ const REPORT_KINDS = [
 ] as const;
 
 export function ReportsPage() {
+  const location = useLocation();
   const navigate = useNavigate();
   const [kind, setKind] = useState<(typeof REPORT_KINDS)[number]["value"]>("all");
   const query = useInfiniteQuery({
@@ -184,7 +186,7 @@ export function ReportsPage() {
         <>
           <div className="report-list">
             {reports.map((report) => (
-              <button type="button" key={report.id} onClick={() => navigate(`/reports/${report.id}`)}>
+              <button type="button" key={report.id} onClick={() => navigate(`/reports/${report.id}`, { state: location.state })}>
                 <span>{formatModule(report.source_module)}</span><strong>{report.title}</strong>
                 <p>{plainMarkdownText(report.summary)}</p><time>{formatDateTime(report.publish_time ?? report.created_at)}</time>
               </button>

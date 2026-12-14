@@ -30,6 +30,8 @@ it("renders an unscored report and its history without turning missing scores in
     cycle_resilience_score: null, current_market_size_score: null, future_market_size_score: null,
   };
   renderDetail({ latest_snapshot: snapshot, trend_snapshots: [snapshot] });
+  expect(screen.getByTestId("horizontal-tab-pager")).toBeInTheDocument();
+  expect(screen.getByRole("group", { name: "赛道详情分区" })).toHaveAttribute("data-horizontal-scroll", "true");
   expect(screen.getByText("仅更新短期判断")).toBeTruthy();
   expect(screen.queryByText("0.00")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "趋势快照" }));

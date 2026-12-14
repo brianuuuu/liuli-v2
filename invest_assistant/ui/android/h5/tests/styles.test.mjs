@@ -124,8 +124,11 @@ describe("mobile card elevation", () => {
     expect(indicatorRule).toMatch(/position:\s*absolute;/);
     expect(indicatorRule).toMatch(/height:\s*40px;/);
     expect(indicatorRule).not.toMatch(/position:\s*(fixed|sticky)/);
-    expect(contentRule).toMatch(/transform:\s*translate3d\(0,\s*var\(--pull-distance\),\s*0\);/);
+    expect(contentRule).toMatch(/transform:\s*translate3d\(0,\s*0,\s*0\);/);
+    expect(styles).not.toMatch(/--pull-distance/);
     expect(styles).toMatch(/\.pull-to-refresh__spinner\s*\{[^}]*animation:\s*pull-to-refresh-spin \.8s linear infinite;/s);
+    expect(styles).toMatch(/\.recent-trade\s*\{[^}]*grid-template-columns:\s*40px minmax\(0, 1fr\) auto 86px;/s);
+    expect(styles).toMatch(/\.recent-trade em\s*\{[^}]*white-space:\s*nowrap;/s);
   });
 
   it("market ranking filters share one floating pill with a divider between the two groups", () => {

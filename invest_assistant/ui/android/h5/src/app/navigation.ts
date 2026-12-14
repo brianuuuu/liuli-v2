@@ -22,17 +22,19 @@ export const dashboardTabs = [
   { key: "stock", label: "标的" }
 ] as const;
 
-export function sectionForPath(pathname: string): SectionKey {
+export function sectionForPath(pathname: string, fromSection?: SectionKey | null): SectionKey {
   const direct = rootSections.find(({ path }) => pathname === path || pathname.startsWith(`${path}/`));
   if (direct) return direct.key;
-  if (pathname.startsWith("/reports/")) return "dashboard";
+  if (pathname === "/reports" || pathname.startsWith("/reports/")) {
+    return fromSection === "me" ? "me" : "dashboard";
+  }
   if (pathname.startsWith("/stocks/")) return "dashboard";
   if (pathname.startsWith("/tracks/")) return "dashboard";
   if (pathname.startsWith("/materials/")) return "dashboard";
   return "dashboard";
 }
 
-export function parentPathForDetail(pathname: string): string | null {
+export function parentPathForDetail(pathname: string, fromSection?: SectionKey | null): string | null {
   if (/^\/news\/\d+$/.test(pathname)) return "/news";
   if (/^\/notes\/\d+$/.test(pathname)) return "/notes";
   if (/^\/tasks\/alerts\/\d+$/.test(pathname)) return "/tasks";
@@ -43,6 +45,6 @@ export function parentPathForDetail(pathname: string): string | null {
   if (/^\/materials\/(track|stock)\/\d+$/.test(pathname)) return "/dashboard";
   if (pathname === "/portfolio/trade/new") return "/dashboard";
   if (/^\/reports\/\d+$/.test(pathname)) return "/reports";
-  if (pathname === "/reports") return "/dashboard";
+  if (pathname === "/reports") return fromSection === "me" ? "/me" : "/dashboard";
   return null;
 }

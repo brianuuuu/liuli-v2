@@ -24,6 +24,7 @@ export function ReorderableNoteGroups({ groups, disabled, onReorder, onRename, o
   const [orderedGroups, setOrderedGroups] = useState(groups);
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [confirmArchiveId, setConfirmArchiveId] = useState<number | null>(null);
   const [draftName, setDraftName] = useState("");
   const [renamePending, setRenamePending] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -80,6 +81,7 @@ export function ReorderableNoteGroups({ groups, disabled, onReorder, onRename, o
       changed: false
     };
     pointerYRef.current = event.clientY;
+    setConfirmArchiveId(null);
     setDraggingId(groupId);
     event.currentTarget.setPointerCapture?.(event.pointerId);
   };
@@ -126,6 +128,7 @@ export function ReorderableNoteGroups({ groups, disabled, onReorder, onRename, o
   };
 
   const startRename = (group: NoteGroup) => {
+    setConfirmArchiveId(null);
     setEditingId(group.id);
     setDraftName(group.name);
     setRenameError(null);
@@ -204,8 +207,25 @@ export function ReorderableNoteGroups({ groups, disabled, onReorder, onRename, o
               <>
                 <span>{group.name}</span>
                 <div className="group-row__actions">
-                  <button type="button" disabled={disabled} aria-label={`编辑${group.name}`} onClick={() => startRename(group)}>编辑</button>
-                  <button type="button" disabled={disabled} aria-label={`移除${group.name}`} onClick={() => void onArchive(group)}>移除</button>
+                  {confirmArchiveId === group.id ? (
+                    <>
+                      <button
+                        type="button"
+                        className="danger-text"
+                        disabled={disabled}
+                        aria-label={`确认移除${group.name}`}
+                        onClick={() => { setConfirmArchiveId(null); void onArchive(group); }}
+                      >
+                        确认移除
+                      </button>
+                      <button type="button" disabled={disabled} onClick={() => setConfirmArchiveId(null)}>取消</button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" disabled={disabled} aria-label={`编辑${group.name}`} onClick={() => startRename(group)}>编辑</button>
+                      <button type="button" disabled={disabled} aria-label={`移除${group.name}`} onClick={() => setConfirmArchiveId(group.id)}>移除</button>
+                    </>
+                  )}
                 </div>
               </>
             )}
