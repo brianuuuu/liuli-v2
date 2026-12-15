@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_POOL_STATUS,
-  DEFAULT_STOCK_TAB_VIEW,
   POOL_STATUS_OPTIONS,
-  STOCK_TAB_VIEWS,
   annualizedValuationSpace,
   filterPoolByStatus,
   poolStatusCounts,
@@ -23,11 +21,9 @@ import {
   lastDashboardTab,
   lastPoolSort,
   lastPoolStatus,
-  lastStockView,
   rememberDashboardTab,
   rememberPoolSort,
   rememberPoolStatus,
-  rememberStockView,
   resetDashboardViewState
 } from "../src/pages/dashboardViewState";
 import type { StockPoolItem } from "../src/types/api";
@@ -40,16 +36,9 @@ const items = [
   { id: 5, stock_id: 15, stock_name: "金山办公", status: "watching", tracks: [{ id: 4, name: "AI应用" }, { id: 5, name: "云计算" }, { id: 6, name: "SaaS" }] }
 ] as StockPoolItem[];
 
-describe("标的 tab 视图切换", () => {
-  it("标的池排在前，默认落在标的池，单次上限 100", () => {
-    expect(DEFAULT_STOCK_TAB_VIEW).toBe("pool");
-    expect(STOCK_TAB_VIEWS.map((item) => item.label)).toEqual(["标的池", "标的材料"]);
-    expect(STOCK_POOL_LIMIT).toBe(100);
-  });
-});
-
 describe("标的池状态分组", () => {
-  it("分组按重点跟踪、候选、观察排列，徽章文案仍认得归档", () => {
+  it("分组按重点跟踪、候选、观察排列，单次上限 100，徽章文案仍认得归档", () => {
+    expect(STOCK_POOL_LIMIT).toBe(100);
     expect(DEFAULT_POOL_STATUS).toBe("focused");
     expect(POOL_STATUS_OPTIONS.map((item) => item.label)).toEqual(["全部", "重点跟踪", "候选", "观察"]);
     expect(poolStatusLabel("focused")).toBe("重点跟踪");
@@ -70,17 +59,14 @@ describe("标的池状态分组", () => {
 });
 
 describe("看板视图记忆", () => {
-  it("记住看板 tab、标的视图和标的池分组，从详情返回时不回到今日", () => {
+  it("记住看板 tab 和标的池分组，从详情返回时不回到今日", () => {
     resetDashboardViewState();
     expect(lastDashboardTab()).toBe("today");
-    expect(lastStockView()).toBe("pool");
     expect(lastPoolStatus()).toBe("focused");
 
     rememberDashboardTab("stock");
-    rememberStockView("materials");
     rememberPoolStatus("watching");
     expect(lastDashboardTab()).toBe("stock");
-    expect(lastStockView()).toBe("materials");
     expect(lastPoolStatus()).toBe("watching");
     resetDashboardViewState();
   });

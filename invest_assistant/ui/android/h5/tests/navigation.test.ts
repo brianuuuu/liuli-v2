@@ -27,6 +27,9 @@ describe("mobile navigation", () => {
     // 标的和赛道详情都是从看板进去的，原生底栏要停在看板那一档
     expect(sectionForPath("/stocks/7")).toBe("dashboard");
     expect(sectionForPath("/tracks/7")).toBe("dashboard");
+    expect(sectionForPath("/materials/stock/12")).toBe("dashboard");
+    expect(sectionForPath("/materials/stock/12", "news")).toBe("news");
+    expect(sectionForPath("/materials/track/12", "news")).toBe("news");
   });
 
   it("provides deterministic parents for directly opened detail routes", () => {
@@ -40,6 +43,9 @@ describe("mobile navigation", () => {
     // 没有这两条，原生返回键拿不到兜底路径会直接不响应，用户退不出详情页
     expect(parentPathForDetail("/stocks/7")).toBe("/dashboard");
     expect(parentPathForDetail("/tracks/7")).toBe("/dashboard");
+    expect(parentPathForDetail("/materials/stock/12")).toBe("/dashboard");
+    expect(parentPathForDetail("/materials/stock/12", "news")).toBe("/news");
+    expect(parentPathForDetail("/materials/track/12", "news")).toBe("/news");
     // 记调仓从看板组合页进来，直接打开时也要能退回看板
     expect(parentPathForDetail("/portfolio/trade/new")).toBe("/dashboard");
     expect(sectionForPath("/portfolio/trade/new")).toBe("dashboard");

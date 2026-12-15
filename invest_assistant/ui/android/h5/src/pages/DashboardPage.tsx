@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpDown, ChevronRight } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -7,8 +7,6 @@ import { mobileApi, type MarketRankingType, type MarketRankingWindow } from "../
 import { dashboardTabs } from "../app/navigation";
 import { marketSession, shanghaiClock } from "./marketSession";
 import { rememberTaskTab, type TaskTab } from "./tasksViewState";
-import { DashboardMaterialFeed, type DashboardMaterialItem } from "../components/DashboardMaterialFeed";
-import { materialDetailPath } from "../components/MaterialCard";
 import { HorizontalTabPager, type HorizontalTabPagerHandle } from "../components/HorizontalTabPager";
 import { MobilePageFrame } from "../components/MobilePageFrame";
 import type { PagerMotionSink } from "../components/pagerMotion";
@@ -18,7 +16,6 @@ import { EmptyState, ErrorState, FloatingAddButton, ListRow, LoadingState, Metri
 import {
   POOL_STATUS_OPTIONS,
   STOCK_POOL_LIMIT,
-  STOCK_TAB_VIEWS,
   filterPoolByStatus,
   nextPoolSort,
   poolSortLabel,
@@ -31,8 +28,7 @@ import {
   sortPool,
   type PoolCardBadgeSet,
   type PoolSortKey,
-  type PoolStatusKey,
-  type StockTabView
+  type PoolStatusKey
 } from "./stockPoolGroups";
 import {
   TRACK_CYCLE_LABELS,
@@ -40,7 +36,6 @@ import {
   TRACK_INDUSTRY_PHASE_LABELS,
   TRACK_MARKET_PHASE_LABELS,
   TRACK_STATUS_OPTIONS,
-  TRACK_TAB_VIEWS,
   buildTrackRow,
   filterTracksByStatus,
   nextTrackSort,
@@ -49,27 +44,22 @@ import {
   trackStatusCounts,
   trackSortLabel,
   type TrackSortKey,
-  type TrackStatusKey,
-  type TrackTabView
+  type TrackStatusKey
 } from "./trackLibraryGroups";
 import {
   lastDashboardPortfolio,
   lastDashboardTab,
   lastPoolSort,
   lastPoolStatus,
-  lastStockView,
   lastTrackSort,
   lastTrackStatus,
-  lastTrackView,
   rememberDashboardPortfolio,
   rememberDashboardTab,
   rememberPortfolioScroll,
   rememberPoolSort,
   rememberPoolStatus,
-  rememberStockView,
   rememberTrackSort,
   rememberTrackStatus,
-  rememberTrackView,
   takePortfolioScroll
 } from "./dashboardViewState";
 import type { TagHeat } from "../types/api";
@@ -117,8 +107,8 @@ export function DashboardPage() {
       <HorizontalTabPager ref={pager} items={dashboardTabs} activeKey={tab} onChange={(key) => { rememberDashboardTab(key); setTab(key); }} motionSink={navigationMotion} renderPage={(key) => {
         if (key === "today") return <TodayDashboard onOpenPortfolio={() => pager.current?.requestChange("portfolio")} />;
         if (key === "market") return <MarketDashboard active={key === tab} />;
-        if (key === "track") return <TrackDashboard active={key === tab} />;
-        if (key === "stock") return <StockDashboard active={key === tab} />;
+        if (key === "track") return <TrackDashboard />;
+        if (key === "stock") return <StockDashboard />;
         return <PortfolioDashboard active={key === tab} />;
       }} />
     </MobilePageFrame>
@@ -262,9 +252,9 @@ function TodayDashboard({ onOpenPortfolio }: { onOpenPortfolio: () => void }) {
 }
 
 /**
- * 热度排行筛选器与标的页的视图切换器同样沉底：排行条数随类型和时间窗口变化，
- * 跟着内容走就会忽上忽下，条数多时还会被挤出首屏。挂到 body 上做 fixed 的理由
- * 与 StockDashboard 一致，只有当前 tab 渲染它，避免预渲染的相邻页把它带出来。
+ * 热度排行筛选器沉底：排行条数随类型和时间窗口变化，跟着内容走就会忽上忽下，
+ * 条数多时还会被挤出首屏。挂到 body 上做 fixed 避免受横滑容器 transform 影响，
+ * 只有当前 tab 渲染它，避免预渲染的相邻页把它带出来。
  */
 function MarketDashboard({ active }: { active: boolean }) {
   const [rankingType, setRankingType] = useState<MarketRankingType>("all");
@@ -332,48 +322,17 @@ function MarketDashboard({ active }: { active: boolean }) {
   );
 }
 
-/**
- * 赛道页和标的页同构：底部分段器切「赛道库 / 赛道材料」，分段器 portal 到 body，
- * 原因见下面 StockDashboard 的注释——横滑容器的 transform 会让页内 fixed 失效。
- */
-function TrackDashboard({ active }: { active: boolean }) {
-  const [view, setView] = useState<TrackTabView>(lastTrackView);
+function TrackDashboard() {
   const client = useQueryClient();
   const refresh = async () => {
-    const queryKey = view === "materials" ? ["track-materials"] : ["track-library"];
-    if (view === "materials") {
-      client.setQueryData<{ pages: unknown[]; pageParams: unknown[] }>(queryKey, (current) => current ? {
-        ...current,
-        pages: current.pages.slice(0, 1),
-        pageParams: current.pageParams.slice(0, 1)
-      } : current);
-    }
-    await client.refetchQueries({ queryKey, exact: view === "materials" });
-    const failed = client.getQueryCache().findAll({ queryKey }).find((entry) => entry.state.status === "error");
+    await client.refetchQueries({ queryKey: ["track-library"] });
+    const failed = client.getQueryCache().findAll({ queryKey: ["track-library"] }).find((entry) => entry.state.status === "error");
     if (failed) throw failed.state.error;
   };
   return (
     <PullToRefresh ariaLabel="赛道页下拉刷新" onRefresh={refresh}>
-      <div className="page-stack track-view-stack">
-        {view === "materials" ? <TrackMaterialsView /> : <TrackLibraryView />}
-        {active ? createPortal(
-          <div className="float-bar stock-view-bar" data-swipe-ignore="true">
-            <div className="float-bar__group" role="group" aria-label="赛道视图">
-              {TRACK_TAB_VIEWS.map((item) => (
-                <button
-                  type="button"
-                  key={item.value}
-                  className={view === item.value ? "is-active" : ""}
-                  aria-pressed={view === item.value}
-                  onClick={() => { rememberTrackView(item.value); setView(item.value); }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>,
-          document.body
-        ) : null}
+      <div className="page-stack">
+        <TrackLibraryView />
       </div>
     </PullToRefresh>
   );
@@ -464,95 +423,17 @@ function TrackLibraryView() {
   );
 }
 
-function TrackMaterialsView() {
+function StockDashboard() {
   const client = useQueryClient();
-  const navigate = useNavigate();
-  const query = useInfiniteQuery({
-    queryKey: ["track-materials"],
-    initialPageParam: 0,
-    queryFn: ({ pageParam }) => mobileApi.trackMaterials(pageParam, 10),
-    getNextPageParam: (lastPage) =>
-      lastPage.has_more ? lastPage.offset + lastPage.items.length : undefined,
-    staleTime: 300_000
-  });
-  const items: DashboardMaterialItem[] = query.data?.pages.flatMap((page) => page.items.map((item) => ({
-    id: item.id,
-    owner: "track" as const,
-    entityId: item.track_id,
-    entityName: item.track_name ?? "赛道",
-    direction: item.direction,
-    title: item.material_title,
-    summary: item.material_summary,
-    sourceName: item.material_source_name,
-    materialTime: item.material_time
-  }))) ?? [];
-  void client;
-  return (
-    <SectionCard className="dashboard-flat-section">
-      {query.isLoading ? <LoadingState /> : query.isError && !query.data ? (
-        <ErrorState message="最新材料加载失败" onRetry={() => void query.refetch()} />
-      ) : (
-        <DashboardMaterialFeed
-          items={items}
-          hasNextPage={query.hasNextPage}
-          isFetchingNextPage={query.isFetchingNextPage}
-          isFetchNextPageError={query.isFetchNextPageError}
-          onLoadMore={() => void query.fetchNextPage()}
-          onOpen={(item) => navigate(materialDetailPath(item))}
-        />
-      )}
-    </SectionCard>
-  );
-}
-
-/**
- * 视图分段器挂到 body 上做 fixed：横滑分页容器带 transform 和 contain，
- * 页内的 fixed 会以分页容器为包含块，sticky 又要靠整列高度撑，都不稳。
- * 只有当前 tab 渲染它，避免相邻预渲染页把分段器带到别的 tab 上。
- */
-function StockDashboard({ active }: { active: boolean }) {
-  const [view, setView] = useState<StockTabView>(lastStockView);
-  const client = useQueryClient();
-  /**
-   * 两个视图各自持有查询，一次下拉只刷当前视图：材料流顺带把分页收回第一页，
-   * 标的池是一次性拉全量，重拉即可。
-   * 标的池按常规/回收站分成两个 key，所以按前缀匹配刷新，不能用 exact。
-   */
   const refresh = async () => {
-    const queryKey = view === "materials" ? ["stock-materials"] : ["stock-pool"];
-    if (view === "materials") {
-      client.setQueryData<{ pages: unknown[]; pageParams: unknown[] }>(queryKey, (current) => current ? {
-        ...current,
-        pages: current.pages.slice(0, 1),
-        pageParams: current.pageParams.slice(0, 1)
-      } : current);
-    }
-    await client.refetchQueries({ queryKey, exact: view === "materials" });
-    const failed = client.getQueryCache().findAll({ queryKey }).find((entry) => entry.state.status === "error");
+    await client.refetchQueries({ queryKey: ["stock-pool"] });
+    const failed = client.getQueryCache().findAll({ queryKey: ["stock-pool"] }).find((entry) => entry.state.status === "error");
     if (failed) throw failed.state.error;
   };
   return (
     <PullToRefresh ariaLabel="标的页下拉刷新" onRefresh={refresh}>
-      <div className="page-stack stock-view-stack">
-        {view === "materials" ? <StockMaterialsView /> : <StockPoolView />}
-        {active ? createPortal(
-          <div className="float-bar stock-view-bar" data-swipe-ignore="true">
-            <div className="float-bar__group" role="group" aria-label="标的视图">
-              {STOCK_TAB_VIEWS.map((item) => (
-                <button
-                  type="button"
-                  key={item.value}
-                  className={view === item.value ? "is-active" : ""}
-                  aria-pressed={view === item.value}
-                  onClick={() => { rememberStockView(item.value); setView(item.value); }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>,
-          document.body
-        ) : null}
+      <div className="page-stack">
+        <StockPoolView />
       </div>
     </PullToRefresh>
   );
@@ -639,46 +520,6 @@ function PoolCardBadges({ badges }: { badges: PoolCardBadgeSet }) {
         <i className={`pool-card__badge ${badgeTierClass(valuationSpaceTier(space))}`} aria-label={`三年空间 ${space}`}>{space}</i>
       ) : null}
     </span>
-  );
-}
-
-function StockMaterialsView() {
-  const navigate = useNavigate();
-  const query = useInfiniteQuery({
-    queryKey: ["stock-materials"],
-    initialPageParam: 0,
-    queryFn: ({ pageParam }) => mobileApi.stockMaterials(pageParam, 10),
-    getNextPageParam: (lastPage) =>
-      lastPage.has_more ? lastPage.offset + lastPage.items.length : undefined,
-    staleTime: 300_000
-  });
-  const items: DashboardMaterialItem[] = query.data?.pages.flatMap((page) => page.items.map((item) => ({
-    id: item.id,
-    owner: "stock" as const,
-    entityId: item.stock_id,
-    entityName: item.stock_name ?? "标的",
-    entityCode: item.stock_code,
-    direction: item.impact_direction,
-    title: item.material_title,
-    summary: item.material_summary,
-    sourceName: item.material_source_name,
-    materialTime: item.material_time
-  }))) ?? [];
-  return (
-    <SectionCard className="dashboard-flat-section">
-      {query.isLoading ? <LoadingState /> : query.isError && !query.data ? (
-        <ErrorState message="最新材料加载失败" onRetry={() => void query.refetch()} />
-      ) : (
-        <DashboardMaterialFeed
-          items={items}
-          hasNextPage={query.hasNextPage}
-          isFetchingNextPage={query.isFetchingNextPage}
-          isFetchNextPageError={query.isFetchNextPageError}
-          onLoadMore={() => void query.fetchNextPage()}
-          onOpen={(item) => navigate(materialDetailPath(item))}
-        />
-      )}
-    </SectionCard>
   );
 }
 

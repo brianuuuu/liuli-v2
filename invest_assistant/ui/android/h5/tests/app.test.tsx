@@ -89,7 +89,7 @@ describe("mobile H5 app", () => {
 
     renderApp();
 
-    expect(await screen.findByRole("tab", { name: "个股" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "材料" })).toBeInTheDocument();
     expect(screen.getByRole("tablist")).toHaveAttribute("data-height", "44");
   });
 
@@ -210,7 +210,7 @@ describe("mobile H5 app", () => {
     renderApp();
 
     const tabNames = (await screen.findAllByRole("tab")).map((tab) => tab.textContent);
-    expect(tabNames).toEqual(["全部", "舆情", "重要", "公告", "个股"]);
+    expect(tabNames).toEqual(["全部", "舆情", "重要", "材料", "公告"]);
     // “全部”照常包含舆情，舆情卡片先显示作者、直接显示正文、不显示标题
     expect(await screen.findByText("光伏产能出清比预期慢")).toBeInTheDocument();
     expect(screen.queryByText("光伏观点标题")).not.toBeInTheDocument();
@@ -569,9 +569,9 @@ describe("mobile H5 app", () => {
     ))).toBe(false);
   });
 
-  it("shows the track material feed and appends the next page", async () => {
+  it("shows the track material feed in news materials and appends the next page", async () => {
     window.localStorage.setItem(tokenStorageKey, "token");
-    window.location.hash = "#/dashboard";
+    window.location.hash = "#/news";
     vi.stubGlobal("IntersectionObserver", DashboardObserverFake);
     const firstItems = Array.from({ length: 10 }, (_, index) => ({
       id: index + 1,
@@ -602,16 +602,7 @@ describe("mobile H5 app", () => {
           has_more: !secondPage
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      if (url.includes("/api/track-discovery/tracks") || url.includes("/api/stock-analysis/pool")) {
-        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
-      }
-      if (url.includes("/api/console/workbench-today")) {
-        return new Response(JSON.stringify({ market_indices: { items: [] } }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" }
-        });
-      }
-      return new Response(JSON.stringify({ items: [], total: 0, limit: 4, offset: 0, has_more: false }), {
+      return new Response(JSON.stringify({ items: [], total: 0, limit: 10, offset: 0, has_more: false }), {
         status: 200,
         headers: { "Content-Type": "application/json" }
       });
@@ -619,15 +610,14 @@ describe("mobile H5 app", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     renderApp();
-    const trackTab = await screen.findByRole("tab", { name: "赛道" });
-    fireEvent.click(trackTab);
-    await waitFor(() => expect(trackTab).toHaveAttribute("aria-selected", "true"));
-    fireEvent.click(await screen.findByRole("button", { name: "赛道材料" }));
+    const materialsTab = await screen.findByRole("tab", { name: "材料" });
+    fireEvent.click(materialsTab);
+    await waitFor(() => expect(materialsTab).toHaveAttribute("aria-selected", "true"));
+    fireEvent.click(await screen.findByRole("button", { name: "赛道" }));
     expect(await screen.findByText("先进制程取得进展")).toBeInTheDocument();
     expect(screen.getByText("半导体")).toBeInTheDocument();
     expect(screen.getByText("产业链验证进度加快")).toBeInTheDocument();
     expect(screen.getByText("利好")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "标的材料" })).not.toBeInTheDocument();
     expect(screen.queryByText("升温赛道")).not.toBeInTheDocument();
     expect(screen.queryByText("重点赛道")).not.toBeInTheDocument();
     expect(screen.queryByText("赛道热度")).not.toBeInTheDocument();
@@ -644,11 +634,11 @@ describe("mobile H5 app", () => {
     expect(materialUrls.some((url) => url.includes("offset=10") && url.includes("limit=10"))).toBe(true);
   });
 
-  it("refreshes the track material feed on pull and rewinds its paging", async () => {
+  it("refreshes the active news material feed on pull and rewinds its paging", async () => {
     window.localStorage.setItem(tokenStorageKey, "token");
-    window.location.hash = "#/dashboard";
+    window.location.hash = "#/news";
     vi.stubGlobal("IntersectionObserver", DashboardObserverFake);
-    const firstItems = Array.from({ length: 10 }, (_, index) => ({
+    const firstTrackItems = Array.from({ length: 10 }, (_, index) => ({
       id: index + 1,
       track_id: 8,
       track_name: `赛道 ${index + 1}`,
@@ -669,44 +659,40 @@ describe("mobile H5 app", () => {
             direction: "neutral",
             material_title: "第二页赛道材料",
             material_source_name: "来源 B"
-          }] : firstItems,
+          }] : firstTrackItems,
           total: 11,
           limit: 10,
           offset: secondPage ? 10 : 0,
           has_more: !secondPage
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      if (url.includes("/api/track-discovery/tracks") || url.includes("/api/stock-analysis/pool")) {
-        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
-      }
-      if (url.includes("/api/console/workbench-today")) {
-        return new Response(JSON.stringify({ market_indices: { items: [] } }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" }
-        });
-      }
-      return new Response(JSON.stringify({ items: [], total: 0, limit: 4, offset: 0, has_more: false }), {
+      return new Response(JSON.stringify({ items: [], total: 0, limit: 10, offset: 0, has_more: false }), {
         status: 200,
         headers: { "Content-Type": "application/json" }
       });
     });
     vi.stubGlobal("fetch", fetchMock);
-    const materialUrls = () => fetchMock.mock.calls
+    const trackMaterialUrls = () => fetchMock.mock.calls
       .map(([input]) => String(input))
       .filter((url) => url.includes("/api/track-discovery/materials"));
+    const stockMaterialUrls = () => fetchMock.mock.calls
+      .map(([input]) => String(input))
+      .filter((url) => url.includes("/api/stock-analysis/materials"));
 
     renderApp();
-    const trackTab = await screen.findByRole("tab", { name: "赛道" });
-    fireEvent.click(trackTab);
-    await waitFor(() => expect(trackTab).toHaveAttribute("aria-selected", "true"));
-    fireEvent.click(await screen.findByRole("button", { name: "赛道材料" }));
+    const materialsTab = await screen.findByRole("tab", { name: "材料" });
+    fireEvent.click(materialsTab);
+    await waitFor(() => expect(materialsTab).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() => expect(stockMaterialUrls()).toHaveLength(1));
+    fireEvent.click(await screen.findByRole("button", { name: "赛道" }));
     expect(await screen.findByText("首页赛道材料")).toBeInTheDocument();
 
     DashboardObserverFake.instances.at(-1)?.intersect();
     expect(await screen.findByText("第二页赛道材料")).toBeInTheDocument();
-    expect(materialUrls()).toHaveLength(2);
+    expect(trackMaterialUrls()).toHaveLength(2);
+    const stockCountBeforePull = stockMaterialUrls().length;
 
-    const region = await screen.findByLabelText("赛道页下拉刷新");
+    const region = await screen.findByLabelText("材料页下拉刷新");
     fireEvent.touchStart(region, {
       touches: [{ identifier: 1, clientX: 120, clientY: 100, target: region }]
     });
@@ -718,12 +704,13 @@ describe("mobile H5 app", () => {
       changedTouches: [{ identifier: 1, clientX: 122, clientY: 230, target: region }]
     });
 
-    // 分页收回第一页，重拉只补一次 offset=0，不会把第二页一起重拉
-    await waitFor(() => expect(materialUrls()).toHaveLength(3));
-    expect(materialUrls().at(-1)).toContain("offset=0");
-    expect(materialUrls().filter((url) => url.includes("offset=10"))).toHaveLength(1);
+    // 分页收回第一页，重拉只补一次 offset=0，不会把第二页或标的材料一起重拉
+    await waitFor(() => expect(trackMaterialUrls()).toHaveLength(3));
+    expect(trackMaterialUrls().at(-1)).toContain("offset=0");
+    expect(trackMaterialUrls().filter((url) => url.includes("offset=10"))).toHaveLength(1);
     expect(screen.queryByText("第二页赛道材料")).not.toBeInTheDocument();
     expect(screen.getByText("首页赛道材料")).toBeInTheDocument();
+    expect(stockMaterialUrls()).toHaveLength(stockCountBeforePull);
   });
 
   it("refreshes the market ranking on pull keeping the selected filters", async () => {
@@ -792,9 +779,11 @@ describe("mobile H5 app", () => {
     expect(screen.getByText("1. 标的热度")).toBeInTheDocument();
   });
 
-  it("shows the stock material feed and appends the next page", async () => {
+  it("defaults news materials to stock feed, appends next page, and keeps news highlighted in detail", async () => {
     window.localStorage.setItem(tokenStorageKey, "token");
-    window.location.hash = "#/dashboard";
+    window.location.hash = "#/news";
+    const setNavigationState = vi.fn();
+    window.LiuliNative = { setNavigationState };
     vi.stubGlobal("IntersectionObserver", DashboardObserverFake);
     const firstItems = Array.from({ length: 10 }, (_, index) => ({
       id: index + 1,
@@ -809,6 +798,19 @@ describe("mobile H5 app", () => {
     }));
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url.includes("/api/stock-analysis/materials/1")) {
+        return new Response(JSON.stringify({
+          id: 1,
+          stock_id: 18,
+          stock_name: "宁德时代",
+          stock_code: "300750",
+          impact_direction: "weaken",
+          material_title: "海外订单增速放缓",
+          material_content: "海外订单增速放缓的完整正文",
+          material_source_name: "来源 C",
+          status: "confirmed"
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
       if (url.includes("/api/stock-analysis/materials")) {
         const secondPage = url.includes("offset=10");
         return new Response(JSON.stringify({
@@ -827,16 +829,7 @@ describe("mobile H5 app", () => {
           has_more: !secondPage
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      if (url.includes("/api/stock-analysis/pool") || url.includes("/api/track-discovery/tracks")) {
-        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
-      }
-      if (url.includes("/api/console/workbench-today")) {
-        return new Response(JSON.stringify({ market_indices: { items: [] } }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" }
-        });
-      }
-      return new Response(JSON.stringify({ items: [], total: 0, limit: 4, offset: 0, has_more: false }), {
+      return new Response(JSON.stringify({ items: [], total: 0, limit: 10, offset: 0, has_more: false }), {
         status: 200,
         headers: { "Content-Type": "application/json" }
       });
@@ -844,22 +837,18 @@ describe("mobile H5 app", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     renderApp();
-    const stockTab = await screen.findByRole("tab", { name: "标的" });
-    fireEvent.click(stockTab);
-    await waitFor(() => expect(stockTab).toHaveAttribute("aria-selected", "true"));
-    expect(await screen.findByText("该状态下暂无标的")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "标的池" })).not.toBeInTheDocument();
+    const materialsTab = await screen.findByRole("tab", { name: "材料" });
+    fireEvent.click(materialsTab);
+    await waitFor(() => expect(materialsTab).toHaveAttribute("aria-selected", "true"));
 
-    fireEvent.click(screen.getByRole("button", { name: "标的材料" }));
+    // 默认停在标的，底部胶囊提供「标的 / 赛道」切换
     expect(await screen.findByText("海外订单增速放缓")).toBeInTheDocument();
     expect(screen.getByText("宁德时代")).toBeInTheDocument();
     expect(screen.getByText("300750")).toBeInTheDocument();
     expect(screen.getByText("短期需求承压")).toBeInTheDocument();
     expect(screen.getByText("利空")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "最新材料" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "标的池" })).toBeInTheDocument();
-    expect(screen.queryByText("重点标的")).not.toBeInTheDocument();
-    expect(screen.queryByText("评分排行")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "标的" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "赛道" })).toHaveAttribute("aria-pressed", "false");
 
     DashboardObserverFake.instances.at(-1)?.intersect();
     expect(await screen.findByText("第二页标的材料")).toBeInTheDocument();
@@ -872,44 +861,17 @@ describe("mobile H5 app", () => {
     expect(materialUrls.some((url) => url.includes("offset=0") && url.includes("limit=10"))).toBe(true);
     expect(materialUrls.some((url) => url.includes("offset=10") && url.includes("limit=10"))).toBe(true);
 
-    fireEvent.click(screen.getByRole("button", { name: "标的池" }));
-    expect(await screen.findByText("该状态下暂无标的")).toBeInTheDocument();
+    // 从资讯材料点进详情，原生底栏保持高亮在「资讯」
+    fireEvent.click(screen.getByText("海外订单增速放缓"));
+    expect(await screen.findByText("海外订单增速放缓的完整正文")).toBeInTheDocument();
+    await waitFor(() => expect(setNavigationState).toHaveBeenLastCalledWith("news", true, true));
   });
 
-  it("refreshes only the active stock view on pull and rewinds material paging", async () => {
+  it("refreshes the stock pool on pull without rendering a bottom switcher", async () => {
     window.localStorage.setItem(tokenStorageKey, "token");
     window.location.hash = "#/dashboard";
-    vi.stubGlobal("IntersectionObserver", DashboardObserverFake);
-    const firstItems = Array.from({ length: 10 }, (_, index) => ({
-      id: index + 1,
-      stock_id: 18,
-      stock_name: `标的 ${index + 1}`,
-      stock_code: `${300750 + index}`,
-      impact_direction: "noise",
-      material_title: index === 0 ? "首页标的材料" : `标的材料 ${index + 1}`,
-      material_source_name: "来源 C",
-      material_time: "2026-07-29T11:00:00+08:00"
-    }));
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes("/api/stock-analysis/materials")) {
-        const secondPage = url.includes("offset=10");
-        return new Response(JSON.stringify({
-          items: secondPage ? [{
-            id: 11,
-            stock_id: 19,
-            stock_name: "贵州茅台",
-            stock_code: "600519",
-            impact_direction: "support",
-            material_title: "第二页标的材料",
-            material_source_name: "来源 D"
-          }] : firstItems,
-          total: 11,
-          limit: 10,
-          offset: secondPage ? 10 : 0,
-          has_more: !secondPage
-        }), { status: 200, headers: { "Content-Type": "application/json" } });
-      }
       if (url.includes("/api/stock-analysis/pool") || url.includes("/api/track-discovery/tracks")) {
         return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
       }
@@ -925,58 +887,33 @@ describe("mobile H5 app", () => {
       });
     });
     vi.stubGlobal("fetch", fetchMock);
-    const materialUrls = () => fetchMock.mock.calls
-      .map(([input]) => String(input))
-      .filter((url) => url.includes("/api/stock-analysis/materials"));
     const poolUrls = () => fetchMock.mock.calls
       .map(([input]) => String(input))
       .filter((url) => url.includes("/api/stock-analysis/pool"));
-    const pull = async () => {
-      const region = await screen.findByLabelText("标的页下拉刷新");
-      fireEvent.touchStart(region, {
-        touches: [{ identifier: 1, clientX: 120, clientY: 100, target: region }]
-      });
-      fireEvent.touchMove(region, {
-        touches: [{ identifier: 1, clientX: 122, clientY: 230, target: region }]
-      });
-      fireEvent.touchEnd(region, {
-        touches: [],
-        changedTouches: [{ identifier: 1, clientX: 122, clientY: 230, target: region }]
-      });
-    };
 
     renderApp();
     const stockTab = await screen.findByRole("tab", { name: "标的" });
     fireEvent.click(stockTab);
     await waitFor(() => expect(stockTab).toHaveAttribute("aria-selected", "true"));
     expect(await screen.findByText("该状态下暂无标的")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "标的材料" }));
-    expect(await screen.findByText("首页标的材料")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "标的视图" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "标的材料" })).not.toBeInTheDocument();
 
-    DashboardObserverFake.instances.at(-1)?.intersect();
-    expect(await screen.findByText("第二页标的材料")).toBeInTheDocument();
-    expect(materialUrls()).toHaveLength(2);
     const poolCountBeforePull = poolUrls().length;
+    const region = await screen.findByLabelText("标的页下拉刷新");
+    fireEvent.touchStart(region, {
+      touches: [{ identifier: 1, clientX: 120, clientY: 100, target: region }]
+    });
+    fireEvent.touchMove(region, {
+      touches: [{ identifier: 1, clientX: 122, clientY: 230, target: region }]
+    });
+    fireEvent.touchEnd(region, {
+      touches: [],
+      changedTouches: [{ identifier: 1, clientX: 122, clientY: 230, target: region }]
+    });
 
-    await pull();
-
-    // 分页已收回第一页，重拉只补一次 offset=0，不会把第二页一起重拉
-    await waitFor(() => expect(materialUrls()).toHaveLength(3));
-    expect(materialUrls().at(-1)).toContain("offset=0");
-    expect(materialUrls().filter((url) => url.includes("offset=10"))).toHaveLength(1);
-    expect(screen.queryByText("第二页标的材料")).not.toBeInTheDocument();
-    // 另一个视图不该被这次下拉带着刷
-    expect(poolUrls()).toHaveLength(poolCountBeforePull);
-
-    fireEvent.click(screen.getByRole("button", { name: "标的池" }));
-    expect(await screen.findByText("该状态下暂无标的")).toBeInTheDocument();
-    const materialCountBeforePoolPull = materialUrls().length;
-    const poolCountBeforePoolPull = poolUrls().length;
-
-    await pull();
-
-    await waitFor(() => expect(poolUrls()).toHaveLength(poolCountBeforePoolPull + 1));
-    expect(materialUrls()).toHaveLength(materialCountBeforePoolPull);
+    await waitFor(() => expect(poolUrls()).toHaveLength(poolCountBeforePull + 1));
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/api/stock-analysis/materials"))).toBe(false);
   });
 
   it("keeps edit groups as the pinned note navigation action", async () => {
@@ -2628,8 +2565,8 @@ describe("mobile H5 app", () => {
     expect(screen.queryByText("AI算力")).not.toBeInTheDocument();
     expect(screen.getByText("待研究赛道")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^全部/ }));
-    fireEvent.click(screen.getByRole("button", { name: "赛道材料" }));
-    fireEvent.click(screen.getByRole("button", { name: "赛道库" }));
+    expect(screen.queryByRole("group", { name: "赛道视图" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "赛道材料" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "赛道排序：短期" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByText("AI算力"));

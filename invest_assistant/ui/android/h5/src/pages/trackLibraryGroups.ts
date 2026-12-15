@@ -8,15 +8,6 @@ import type { TrackCycle, TrackCycleView, TrackDetail, TrackListItem, TrackTrend
  * heat_tier，不在前端按分数重算。
  */
 
-export type TrackTabView = "library" | "materials";
-
-export const TRACK_TAB_VIEWS: { value: TrackTabView; label: string }[] = [
-  { value: "library", label: "赛道库" },
-  { value: "materials", label: "赛道材料" }
-];
-
-// 与标的页一致：分段顺序是「库在左、材料在右」，默认直接进入赛道库，切到材料流后会被记住。
-export const DEFAULT_TRACK_TAB_VIEW: TrackTabView = "library";
 export const DEFAULT_TRACK_STATUS: TrackStatusKey = "all";
 
 export const ARCHIVED_TRACK_STATUS = "archived";

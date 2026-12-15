@@ -30,7 +30,7 @@ export function sectionForPath(pathname: string, fromSection?: SectionKey | null
   }
   if (pathname.startsWith("/stocks/")) return "dashboard";
   if (pathname.startsWith("/tracks/")) return "dashboard";
-  if (pathname.startsWith("/materials/")) return "dashboard";
+  if (pathname.startsWith("/materials/")) return fromSection === "news" ? "news" : "dashboard";
   return "dashboard";
 }
 
@@ -41,8 +41,8 @@ export function parentPathForDetail(pathname: string, fromSection?: SectionKey |
   if (/^\/tasks\/suggestions\/\d+$/.test(pathname)) return "/tasks";
   if (/^\/stocks\/\d+$/.test(pathname)) return "/dashboard";
   if (/^\/tracks\/\d+$/.test(pathname)) return "/dashboard";
-  // 材料详情可以从看板信息流、赛道详情、标的详情三处进来，没有固定父页，兜底回看板。
-  if (/^\/materials\/(track|stock)\/\d+$/.test(pathname)) return "/dashboard";
+  // 材料详情可从资讯「材料」页签、赛道详情、标的详情进来，按来源决定兜底返回模块。
+  if (/^\/materials\/(track|stock)\/\d+$/.test(pathname)) return fromSection === "news" ? "/news" : "/dashboard";
   if (pathname === "/portfolio/trade/new") return "/dashboard";
   if (/^\/reports\/\d+$/.test(pathname)) return "/reports";
   if (pathname === "/reports") return fromSection === "me" ? "/me" : "/dashboard";

@@ -1,6 +1,7 @@
-export type NewsTab = "all" | "sentiment" | "important" | "announcement" | "stock";
+export type NewsTab = "all" | "sentiment" | "important" | "materials" | "announcement";
+export type NewsSourceTab = Exclude<NewsTab, "materials">;
 
-export function newsQueryForTab(tab: NewsTab): Record<string, string | boolean> {
+export function newsQueryForTab(tab: NewsSourceTab): Record<string, string | boolean> {
   switch (tab) {
     case "sentiment":
       return { source_type: "sentiment" };
@@ -8,8 +9,6 @@ export function newsQueryForTab(tab: NewsTab): Record<string, string | boolean> 
       return { important_only: true };
     case "announcement":
       return { source_type: "announcement" };
-    case "stock":
-      return { source_name: "东方财富" };
     default:
       return {};
   }

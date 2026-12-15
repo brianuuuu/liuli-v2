@@ -253,10 +253,9 @@ html.horizontal-tab-pager-document body { touch-action: pan-y; }
 .section-card__chevron { flex: none; color: var(--subtle); }
 .market-ranking-card { min-width: 0; }
 .market-ranking-content { min-width: 0; }
-/* 热度排行筛选器沉底吸附：排行条数会变，跟随内容就会忽上忽下。 */
-/* 同样 Portal 到 body 上 fixed，页面自己留出被盖住的高度。 */
-.market-filter-stack { padding-bottom: 62px; }
-/* 底部浮动工具栏：市场页排行筛选、赛道页与标的页视图切换共用一套。
+/* 热度排行筛选器与资讯材料切换器沉底吸附：Portal 到 body 上 fixed，页面自己留出被盖住的高度。 */
+.market-filter-stack, .news-materials-stack { padding-bottom: 62px; }
+/* 底部浮动工具栏：市场页排行筛选、资讯材料页切换与报告中心筛选共用一套。
    胶囊外形、白底、只用阴影说明层级，不描边；选中态和全站筛选一致走浅蓝底。
    Portal 到 body，继承不到页框与看板内容的两层内缩，左右显式算回同一条内容列。
    一条里放两组时，组间用竖分隔线，不再给每组套灰色轨道。 */
@@ -695,12 +694,6 @@ html:not(.pager-dragging) .pool-card:active { background: var(--blue-soft); tran
 :root[data-theme="dark"] .pool-card__badge--tier-mid { background: #272b33; color: #c3cad6; }
 :root[data-theme="dark"] .pool-card__badge--tier-weak { background: #1f2228; color: #7b8494; font-weight: 500; }
 .pool-limit-hint { margin: 8px 2px 0; color: var(--subtle); font-size: 11px; }
-/* 标的视图切换沉到页面底部并贴底吸附：标的材料是无限流，不吸附就永远够不到。 */
-/* 分段器 Portal 到 body 上 fixed 悬浮，页面自己留出被盖住的高度。 */
-.stock-view-stack { padding-bottom: 62px; }
-/* 这里不描边：它是浮在滚动内容之上的一层，用阴影说明层级，
-   一圈近似色的线只会让滚过去的卡片像粘在它上面。外框与内部胶囊同为全圆角，
-   两层圆角才不打架。 */
 .segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 3px; border-radius: 8px; background: var(--panel-soft); }
 .segmented button { display: flex; height: 34px; align-items: center; justify-content: center; gap: 4px; border-radius: 6px; color: var(--muted); font-size: 12px; }
 .segmented button.is-active { background: var(--panel); color: var(--blue); box-shadow: var(--shadow); }
@@ -831,9 +824,6 @@ summary.track-cycle-summary::after { content: "+"; color: var(--muted); text-ali
 .track-snapshot-row__cycles { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; color: var(--subtle); font-size: 11px; }
 .track-snapshot-row p { margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .track-snapshot-row__foot { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; color: var(--subtle); font-size: 11px; }
-
-/* 底部分段器是 fixed 的，列表尾部要留出它的高度，否则最后一条被压住 */
-.track-view-stack { padding-bottom: 62px; }
 
 /* 档案卡和胶囊页签固定在上面，只有下面的子页面跟着横滑 */
 .stock-detail-pager { min-width: 0; }

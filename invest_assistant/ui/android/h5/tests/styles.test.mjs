@@ -140,7 +140,7 @@ describe("mobile card elevation", () => {
     expect(styles).toMatch(/\.float-bar__divider\s*\{[^}]*flex:\s*0 0 1px;[^}]*background:\s*var\(--border\);/s);
     // 两组不再各套一条灰色轨道
     expect(styles).not.toMatch(/\.market-ranking-filters/);
-    expect(styles).toMatch(/\.market-filter-stack\s*\{[^}]*padding-bottom:\s*62px;/s);
+    expect(styles).toMatch(/\.market-filter-stack,\s*\.news-materials-stack\s*\{[^}]*padding-bottom:\s*62px;/s);
     expect(styles).toMatch(/@media \(max-width:\s*359px\)\s*\{[\s\S]*?\.float-bar button\s*\{[^}]*font-size:\s*12px;/s);
   });
 
@@ -197,7 +197,8 @@ describe("mobile card elevation", () => {
     expect(styles).not.toMatch(/\.stock-view-bar\s*\{/s);
     expect(styles).toMatch(/:root\s*\{[^}]*--float-shadow:[^;}]+;/s);
     expect(styles).toMatch(/:root\[data-theme="dark"\]\s*\{[^}]*--float-shadow:[^;}]+;/s);
-    expect(styles).toMatch(/\.stock-view-stack\s*\{[^}]*padding-bottom:\s*62px;/s);
+    expect(styles).not.toMatch(/\.stock-view-stack\s*\{/s);
+    expect(styles).not.toMatch(/\.track-view-stack\s*\{/s);
     expect(styles).not.toMatch(/\.float-bar\s*\{[^}]*position:\s*sticky;/s);
   });
 

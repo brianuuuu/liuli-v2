@@ -1,14 +1,5 @@
 import type { StockPoolItem } from "../types/api";
 
-export type StockTabView = "materials" | "pool";
-
-export const DEFAULT_STOCK_TAB_VIEW: StockTabView = "pool";
-
-export const STOCK_TAB_VIEWS: { value: StockTabView; label: string }[] = [
-  { value: "pool", label: "标的池" },
-  { value: "materials", label: "标的材料" }
-];
-
 export type PoolStatusKey = "all" | "focused" | "watching" | "candidate";
 
 /** 归档 = 软删除，等同回收站，不进"全部"也不进任何默认列表。 */

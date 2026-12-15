@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   ARCHIVED_TRACK_STATUS,
-  DEFAULT_TRACK_TAB_VIEW,
-  TRACK_TAB_VIEWS,
   buildDetailScoreRows,
   buildTrackRow,
   filterTracksByStatus,
@@ -15,7 +13,6 @@ import {
   TRACK_INDUSTRY_PHASE_LABELS,
   type TrackRowView
 } from "../src/pages/trackLibraryGroups";
-import { lastTrackView, rememberTrackView, resetDashboardViewState } from "../src/pages/dashboardViewState";
 import type { TrackCycleView, TrackListItem, TrackTrendSnapshot } from "../src/types/api";
 
 function track(overrides: Partial<TrackListItem> = {}): TrackListItem {
@@ -61,19 +58,6 @@ function row(overrides: Partial<TrackRowView> = {}): TrackRowView {
 function cycle(direction: TrackCycleView["direction"], snapshot_id = 1): TrackCycleView {
   return { direction, judgment: "周期判断", confidence: "medium", research_date: "2026-11-08", snapshot_id };
 }
-
-describe("赛道 tab 视图切换", () => {
-  it("赛道库排在前，默认落在赛道库并记住切换结果", () => {
-    resetDashboardViewState();
-    expect(DEFAULT_TRACK_TAB_VIEW).toBe("library");
-    expect(TRACK_TAB_VIEWS.map((item) => item.label)).toEqual(["赛道库", "赛道材料"]);
-    expect(lastTrackView()).toBe("library");
-
-    rememberTrackView("materials");
-    expect(lastTrackView()).toBe("materials");
-    resetDashboardViewState();
-  });
-});
 
 describe("buildTrackRow", () => {
   it("使用列表聚合的评分、阶段和各自来源不同的周期判断", () => {

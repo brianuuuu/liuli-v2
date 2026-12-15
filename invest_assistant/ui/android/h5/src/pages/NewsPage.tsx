@@ -1,30 +1,42 @@
 import { infiniteQueryOptions, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { X } from "lucide-react";
-import { newsQueryForTab, type NewsTab } from "../api/filters";
+import { newsQueryForTab, type NewsSourceTab, type NewsTab } from "../api/filters";
 import { mobileApi } from "../api/mobileApi";
+import { DashboardMaterialFeed, type DashboardMaterialItem } from "../components/DashboardMaterialFeed";
+import { materialDetailPath, type MaterialOwner } from "../components/MaterialCard";
 import { useRestoreListPosition } from "../components/listReturn";
 import { HorizontalTabPager, type HorizontalTabPagerHandle } from "../components/HorizontalTabPager";
 import { MobilePageFrame } from "../components/MobilePageFrame";
 import type { PagerMotionSink } from "../components/pagerMotion";
 import { PullToRefresh } from "../components/PullToRefresh";
 import { SecondaryNavigation } from "../components/SecondaryNavigation";
-import { EmptyState, ErrorState, LoadingState } from "../components/Ui";
+import { EmptyState, ErrorState, LoadingState, SectionCard } from "../components/Ui";
 import type { SourceItem } from "../types/api";
 import { formatDateTime, formatDay } from "../utils/format";
-import { lastNewsAuthor, lastNewsTab, newsReturn, rememberNewsAuthor, rememberNewsTab } from "./newsViewState";
+import {
+  NEWS_MATERIAL_VIEWS,
+  lastNewsAuthor,
+  lastNewsMaterialOwner,
+  lastNewsTab,
+  newsReturn,
+  rememberNewsAuthor,
+  rememberNewsMaterialOwner,
+  rememberNewsTab
+} from "./newsViewState";
 
 const tabs = [
   { key: "all", label: "全部" },
   { key: "sentiment", label: "舆情" },
   { key: "important", label: "重要" },
-  { key: "announcement", label: "公告" },
-  { key: "stock", label: "个股" }
+  { key: "materials", label: "材料" },
+  { key: "announcement", label: "公告" }
 ] as const;
 
 // 作者筛选只作用在舆情页签：其他页签的 key 不带作者，切换作者不会让它们重拉。
-function newsTimelineQuery(tab: NewsTab, author = "") {
+function newsTimelineQuery(tab: NewsSourceTab, author = "") {
   const authorFilter = tab === "sentiment" && author ? author : "";
   return infiniteQueryOptions({
     queryKey: ["news", tab, authorFilter],
@@ -49,10 +61,137 @@ export function NewsPage() {
     setAuthor(name);
     pager.current?.requestChange("sentiment");
   };
-  return <MobilePageFrame navigation={<SecondaryNavigation ref={navigationMotion} items={tabs} activeKey={tab} onChange={(key) => pager.current?.requestChange(key)} />}><HorizontalTabPager ref={pager} items={tabs} activeKey={tab} onChange={setTab} motionSink={navigationMotion} renderPage={(key) => <NewsTimeline tab={key} author={author} onSelectAuthor={selectAuthor} onClearAuthor={() => setAuthor("")} />} /></MobilePageFrame>;
+  return (
+    <MobilePageFrame navigation={<SecondaryNavigation ref={navigationMotion} items={tabs} activeKey={tab} onChange={(key) => pager.current?.requestChange(key)} />}>
+      <HorizontalTabPager
+        ref={pager}
+        items={tabs}
+        activeKey={tab}
+        onChange={setTab}
+        motionSink={navigationMotion}
+        renderPage={(key) => key === "materials"
+          ? <NewsMaterialsPanel active={key === tab} />
+          : <NewsTimeline tab={key} author={author} onSelectAuthor={selectAuthor} onClearAuthor={() => setAuthor("")} />}
+      />
+    </MobilePageFrame>
+  );
 }
 
-function NewsTimeline({ tab, author, onSelectAuthor, onClearAuthor }: { tab: NewsTab; author: string; onSelectAuthor: (name: string) => void; onClearAuthor: () => void }) {
+/**
+ * 标的材料与赛道材料合在资讯「材料」页签下，底部浮动胶囊切「标的 / 赛道」。
+ * 分段器 portal 到 body 上做 fixed：横滑分页容器带 transform 和 contain，
+ * 只有当前页签激活时渲染，避免相邻预加载页把胶囊带到别的页签上。
+ */
+function NewsMaterialsPanel({ active }: { active: boolean }) {
+  const [owner, setOwner] = useState<MaterialOwner>(lastNewsMaterialOwner);
+  const client = useQueryClient();
+  const refresh = async () => {
+    const queryKey = owner === "stock" ? ["stock-materials"] : ["track-materials"];
+    client.setQueryData<{ pages: unknown[]; pageParams: unknown[] }>(queryKey, (current) => current ? {
+      ...current,
+      pages: current.pages.slice(0, 1),
+      pageParams: current.pageParams.slice(0, 1)
+    } : current);
+    await client.refetchQueries({ queryKey, exact: true });
+    const failed = client.getQueryCache().findAll({ queryKey }).find((entry) => entry.state.status === "error");
+    if (failed) throw failed.state.error;
+  };
+  return (
+    <PullToRefresh ariaLabel="材料页下拉刷新" onRefresh={refresh}>
+      <div className="page-stack news-materials-stack">
+        <NewsMaterialsFeed key={owner} owner={owner} />
+        {active ? createPortal(
+          <div className="float-bar" data-swipe-ignore="true">
+            <div className="float-bar__group" role="group" aria-label="材料类型">
+              {NEWS_MATERIAL_VIEWS.map((item) => (
+                <button
+                  type="button"
+                  key={item.value}
+                  className={owner === item.value ? "is-active" : ""}
+                  aria-pressed={owner === item.value}
+                  onClick={() => { rememberNewsMaterialOwner(item.value); setOwner(item.value); }}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>,
+          document.body
+        ) : null}
+      </div>
+    </PullToRefresh>
+  );
+}
+
+function NewsMaterialsFeed({ owner }: { owner: MaterialOwner }) {
+  const navigate = useNavigate();
+  const query = useInfiniteQuery({
+    queryKey: [owner === "stock" ? "stock-materials" : "track-materials"],
+    initialPageParam: 0,
+    queryFn: async ({ pageParam }): Promise<{ items: DashboardMaterialItem[]; offset: number; has_more: boolean }> => {
+      if (owner === "stock") {
+        const page = await mobileApi.stockMaterials(pageParam, 10);
+        return {
+          offset: page.offset,
+          has_more: page.has_more,
+          items: page.items.map((item) => ({
+            id: item.id,
+            owner: "stock",
+            entityId: item.stock_id,
+            entityName: item.stock_name ?? "标的",
+            entityCode: item.stock_code,
+            direction: item.impact_direction,
+            title: item.material_title,
+            summary: item.material_summary,
+            sourceName: item.material_source_name,
+            materialTime: item.material_time
+          }))
+        };
+      }
+      const page = await mobileApi.trackMaterials(pageParam, 10);
+      return {
+        offset: page.offset,
+        has_more: page.has_more,
+        items: page.items.map((item) => ({
+          id: item.id,
+          owner: "track",
+          entityId: item.track_id,
+          entityName: item.track_name ?? "赛道",
+          direction: item.direction,
+          title: item.material_title,
+          summary: item.material_summary,
+          sourceName: item.material_source_name,
+          materialTime: item.material_time
+        }))
+      };
+    },
+    getNextPageParam: (lastPage) =>
+      lastPage.has_more ? lastPage.offset + lastPage.items.length : undefined,
+    staleTime: 300_000
+  });
+  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  return (
+    <SectionCard className="dashboard-flat-section">
+      {query.isLoading ? <LoadingState /> : query.isError && !query.data ? (
+        <ErrorState message="最新材料加载失败" onRetry={() => void query.refetch()} />
+      ) : (
+        <DashboardMaterialFeed
+          items={items}
+          hasNextPage={query.hasNextPage}
+          isFetchingNextPage={query.isFetchingNextPage}
+          isFetchNextPageError={query.isFetchNextPageError}
+          onLoadMore={() => void query.fetchNextPage()}
+          onOpen={(item) => {
+            rememberNewsTab("materials");
+            navigate(materialDetailPath(item), { state: { fromSection: "news" } });
+          }}
+        />
+      )}
+    </SectionCard>
+  );
+}
+
+function NewsTimeline({ tab, author, onSelectAuthor, onClearAuthor }: { tab: NewsSourceTab; author: string; onSelectAuthor: (name: string) => void; onClearAuthor: () => void }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const timelineQuery = newsTimelineQuery(tab, author);
