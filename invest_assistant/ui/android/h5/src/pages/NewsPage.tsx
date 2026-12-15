@@ -178,7 +178,11 @@ function NewsMaterialsFeed({ owner }: { owner: MaterialOwner }) {
       lastPage.has_more ? lastPage.offset + lastPage.items.length : undefined,
     staleTime: 300_000
   });
-  const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
+  const items = useMemo(() => {
+    const map = new Map<number, DashboardMaterialItem>();
+    query.data?.pages.flatMap((page) => page.items).forEach((item) => map.set(item.id, item));
+    return [...map.values()];
+  }, [query.data]);
   const dayStats = useMemo(() => {
     const merged: Record<string, MaterialDayStat> = {};
     query.data?.pages.forEach((page) => {
