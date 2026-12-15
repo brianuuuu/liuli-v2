@@ -13,7 +13,7 @@ import { MobilePageFrame } from "../components/MobilePageFrame";
 import type { PagerMotionSink } from "../components/pagerMotion";
 import { PullToRefresh } from "../components/PullToRefresh";
 import { SecondaryNavigation } from "../components/SecondaryNavigation";
-import { EmptyState, ErrorState, LoadingState, SectionCard } from "../components/Ui";
+import { EmptyState, ErrorState, LoadingState } from "../components/Ui";
 import type { MaterialDayStat, SourceItem } from "../types/api";
 import { formatDateTime, formatDay } from "../utils/format";
 import {
@@ -193,7 +193,7 @@ function NewsMaterialsFeed({ owner }: { owner: MaterialOwner }) {
     return merged;
   }, [query.data]);
   return (
-    <SectionCard className="dashboard-flat-section">
+    <section className="dashboard-flat-section">
       {query.isLoading ? <LoadingState /> : query.isError && !query.data ? (
         <ErrorState message="最新材料加载失败" onRetry={() => void query.refetch()} />
       ) : (
@@ -210,7 +210,7 @@ function NewsMaterialsFeed({ owner }: { owner: MaterialOwner }) {
           }}
         />
       )}
-    </SectionCard>
+    </section>
   );
 }
 

@@ -27,7 +27,7 @@ describe("mobile card elevation", () => {
   it("renders the market, track, and stock dashboard content directly on the page background", () => {
     const styles = readFileSync("src/styles.css", "utf8");
 
-    expect(styles).toMatch(/\.dashboard-flat-section\s*\{[^}]*padding:\s*0 var\(--dashboard-flat-inset\);[^}]*border:\s*0;[^}]*border-radius:\s*0;[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;/s);
+    expect(styles).toMatch(/\.dashboard-flat-section\s*\{[^}]*padding:\s*0 var\(--dashboard-flat-inset\);[^}]*border:\s*0;[^}]*border-radius:\s*0;[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;[^}]*overflow:\s*visible;/s);
     // 轮廓线去掉：白底压灰底已经分层，卡片之间靠 .page-stack 的间距撑开。
     expect(styles).toMatch(/\.section-card\s*\{[^}]*border:\s*0;[^}]*background:\s*var\(--panel\);/s);
     expect(styles).toMatch(/\.metric\s*\{[^}]*border:\s*0;[^}]*background:\s*var\(--panel\);/s);
