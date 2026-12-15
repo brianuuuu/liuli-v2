@@ -15,7 +15,28 @@ export function formatDay(value?: string | null) {
   if (!value) return "较早";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value.slice(0, 10);
-  return new Intl.DateTimeFormat("zh-CN", { month: "long", day: "numeric", weekday: "short" }).format(date);
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    month: "long",
+    day: "numeric",
+    weekday: "short"
+  }).format(date);
+}
+
+/** 与后端 BEIJING_TZ 对齐的 YYYY-MM-DD 日键，用于匹配按日汇总统计。 */
+export function formatDayKey(value?: string | null) {
+  if (!value) return "unknown";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    const match = /^\d{4}-\d{2}-\d{2}/.exec(value.trim());
+    return match ? match[0] : "unknown";
+  }
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(date);
 }
 
 export function formatMoney(value?: number | null) {

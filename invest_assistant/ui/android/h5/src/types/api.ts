@@ -8,6 +8,17 @@ export type PageDto<T> = {
   has_more: boolean;
 };
 
+export type MaterialDayStat = {
+  day: string;
+  total: number;
+  positive: number;
+  negative: number;
+};
+
+export type MaterialPageDto<T> = PageDto<T> & {
+  day_stats?: MaterialDayStat[];
+};
+
 export type UserMe = { id: number; username: string; display_name?: string | null };
 export type Tag = { id: number; name: string; status?: string };
 export type SourceItem = {
@@ -265,6 +276,7 @@ export type TrackMaterial = {
   material_source_name?: string | null;
   material_url?: string | null;
   material_time?: string | null;
+  updated_at?: string | null;
 };
 export type StockMaterial = {
   id: number;
@@ -278,6 +290,7 @@ export type StockMaterial = {
   material_summary?: string | null;
   material_source_name?: string | null;
   material_time?: string | null;
+  updated_at?: string | null;
 };
 /** 材料详情：在列表字段基础上多一份未截断的正文，公告类材料正文为空。 */
 type MaterialDetailBase = {

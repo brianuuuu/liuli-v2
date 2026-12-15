@@ -266,7 +266,7 @@ H5 是路由真相来源；每次路由变化必须同步当前父模块和底�
 
 - 舆情：`source_type=sentiment`（支持按作者筛选）
 - 重要：`important_only=true`
-- 材料：底部固定浮动胶囊切换 `标的｜赛道`（默认 `标的`，会话内记忆），分别读取 `/api/stock-analysis/materials` 与 `/api/track-discovery/materials`；从此处进入材料详情时底栏保持高亮“资讯”。
+- 材料：底部固定浮动胶囊切换 `标的｜赛道`（默认 `标的`，会话内记忆），分别读取 `/api/stock-analysis/materials` 与 `/api/track-discovery/materials`（每页 20 条，按发布时间 `material_time` 倒序）；列表按北京自然日展示吸顶日期横栏，右侧显示后端按日真实汇总的总条数、利好数与利空数；从此处进入材料详情时底栏保持高亮“资讯”。
 - 公告：`source_type=announcement`
 
 资讯采用日期吸顶、左侧时间轨道和节点的 7×24 时间线。二级 Tab 支持点击和左右滑动；分页每次读取 30 条；切换筛选时通过 `AbortSignal` 取消旧请求，旧结果不得覆盖新筛选结果；按 ID 去重并保存 TanStack Query 缓存。模块路由继续使用 `/news`。

@@ -288,6 +288,15 @@ html.horizontal-tab-pager-document body { touch-action: pan-y; }
 /* 材料卡：看板信息流、赛道详情、标的详情共用一套。三处都是"标题 + 方向标 / 两行摘要 /
    来源时间"，整卡点进材料详情，样式分家只会让三个页面慢慢长歪。 */
 .material-list { display: grid; min-width: 0; gap: 0; }
+.material-day-group + .material-day-group { margin-top: 8px; }
+.material-day { position: sticky; z-index: 4; top: var(--top-nav-height); display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 0 6px; background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 650; }
+.material-day__stats { display: inline-flex; align-items: baseline; gap: 8px; color: var(--subtle); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.material-day__stats em { font-style: normal; font-weight: 600; }
+.material-day__stat--positive { color: #dc2626; }
+.material-day__stat--negative { color: #16a34a; }
+.material-day__stat--zero { color: var(--subtle); font-weight: 500; }
+:root[data-theme="dark"] .material-day__stat--positive { color: #f87171; }
+:root[data-theme="dark"] .material-day__stat--negative { color: #4ade80; }
 .material-card { display: block; width: 100%; min-width: 0; padding: 12px 0; text-align: left; }
 .material-card + .material-card { border-top: 1px solid var(--border); }
 .material-card__entity { display: flex; min-width: 0; align-items: center; gap: 7px; }

@@ -1,4 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import type { MaterialDayStat } from "../types/api";
+import { formatDay, formatDayKey } from "../utils/format";
+import { materialDirectionPresentation } from "../utils/materialDirection";
 import { EmptyState } from "./Ui";
 import { MaterialCard, type MaterialCardItem } from "./MaterialCard";
 
@@ -8,6 +11,7 @@ export type DashboardMaterialItem = MaterialCardItem & {
 
 type Props = {
   items: DashboardMaterialItem[];
+  dayStats?: Record<string, MaterialDayStat>;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   isFetchNextPageError: boolean;
@@ -16,8 +20,20 @@ type Props = {
   onOpen: (item: DashboardMaterialItem) => void;
 };
 
+function summarizeDayItems(dayKey: string, items: DashboardMaterialItem[]): MaterialDayStat {
+  let positive = 0;
+  let negative = 0;
+  for (const item of items) {
+    const tone = materialDirectionPresentation(item.direction)?.tone;
+    if (tone === "positive") positive += 1;
+    else if (tone === "negative") negative += 1;
+  }
+  return { day: dayKey, total: items.length, positive, negative };
+}
+
 export function DashboardMaterialFeed({
   items,
+  dayStats,
   hasNextPage,
   isFetchingNextPage,
   isFetchNextPageError,
@@ -51,13 +67,40 @@ export function DashboardMaterialFeed({
     return () => observer.disconnect();
   }, [hasNextPage, isFetchNextPageError, isFetchingNextPage, onLoadMore, supportsObserver]);
 
+  // sticky 只在父容器范围内吸附：同一天的材料必须和它的日期横栏同处一个 section。
+  const dayGroups = useMemo(() => {
+    const groups: { dayKey: string; label: string; items: DashboardMaterialItem[] }[] = [];
+    items.forEach((item) => {
+      const dayKey = formatDayKey(item.materialTime);
+      const last = groups.at(-1);
+      if (last?.dayKey === dayKey) last.items.push(item);
+      else groups.push({ dayKey, label: formatDay(item.materialTime), items: [item] });
+    });
+    return groups;
+  }, [items]);
+
   if (!items.length) return <EmptyState title="暂无最新材料" />;
 
   return (
     <div className="material-list">
-      {items.map((item) => (
-        <MaterialCard key={item.id} item={item} onOpen={() => onOpen(item)} />
-      ))}
+      {dayGroups.map((group) => {
+        const stat = dayStats?.[group.dayKey] ?? summarizeDayItems(group.dayKey, group.items);
+        return (
+          <section key={`${group.dayKey}-${group.items[0].id}`} className="material-day-group">
+            <div className="material-day">
+              <span>{group.label}</span>
+              <span className="material-day__stats" aria-label={`共 ${stat.total} 条，利好 ${stat.positive}，利空 ${stat.negative}`}>
+                <span>{stat.total} 条</span>
+                <em className={stat.positive > 0 ? "material-day__stat--positive" : "material-day__stat--zero"}>利好 {stat.positive}</em>
+                <em className={stat.negative > 0 ? "material-day__stat--negative" : "material-day__stat--zero"}>利空 {stat.negative}</em>
+              </span>
+            </div>
+            {group.items.map((item) => (
+              <MaterialCard key={item.id} item={item} onOpen={() => onOpen(item)} />
+            ))}
+          </section>
+        );
+      })}
       <div className="material-load" ref={sentinelRef}>
         {isFetchNextPageError ? (
           <button type="button" className="load-more" onClick={onLoadMore}>重试加载</button>

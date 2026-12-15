@@ -573,7 +573,7 @@ describe("mobile H5 app", () => {
     window.localStorage.setItem(tokenStorageKey, "token");
     window.location.hash = "#/news";
     vi.stubGlobal("IntersectionObserver", DashboardObserverFake);
-    const firstItems = Array.from({ length: 10 }, (_, index) => ({
+    const firstItems = Array.from({ length: 20 }, (_, index) => ({
       id: index + 1,
       track_id: 8,
       track_name: index === 0 ? "半导体" : `赛道 ${index + 1}`,
@@ -586,23 +586,25 @@ describe("mobile H5 app", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/api/track-discovery/materials")) {
-        const secondPage = url.includes("offset=10");
+        const secondPage = url.includes("offset=20");
         return new Response(JSON.stringify({
           items: secondPage ? [{
-            id: 11,
+            id: 21,
             track_id: 9,
             track_name: "机器人",
             direction: "neutral",
             material_title: "第二页材料",
-            material_source_name: "来源 B"
+            material_source_name: "来源 B",
+            material_time: "2026-07-29T08:00:00+08:00"
           }] : firstItems,
-          total: 11,
-          limit: 10,
-          offset: secondPage ? 10 : 0,
-          has_more: !secondPage
+          total: 21,
+          limit: 20,
+          offset: secondPage ? 20 : 0,
+          has_more: !secondPage,
+          day_stats: [{ day: "2026-07-29", total: 21, positive: 4, negative: 1 }]
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      return new Response(JSON.stringify({ items: [], total: 0, limit: 10, offset: 0, has_more: false }), {
+      return new Response(JSON.stringify({ items: [], total: 0, limit: 20, offset: 0, has_more: false }), {
         status: 200,
         headers: { "Content-Type": "application/json" }
       });
@@ -615,6 +617,9 @@ describe("mobile H5 app", () => {
     await waitFor(() => expect(materialsTab).toHaveAttribute("aria-selected", "true"));
     fireEvent.click(await screen.findByRole("button", { name: "赛道" }));
     expect(await screen.findByText("先进制程取得进展")).toBeInTheDocument();
+    expect(screen.getByText("21 条")).toBeInTheDocument();
+    expect(screen.getByText("利好 4")).toBeInTheDocument();
+    expect(screen.getByText("利空 1")).toBeInTheDocument();
     expect(screen.getByText("半导体")).toBeInTheDocument();
     expect(screen.getByText("产业链验证进度加快")).toBeInTheDocument();
     expect(screen.getByText("利好")).toBeInTheDocument();
@@ -630,15 +635,15 @@ describe("mobile H5 app", () => {
       .filter((url) => url.includes("/api/track-discovery/materials"));
     expect(materialUrls).toHaveLength(2);
     expect(materialUrls.every((url) => url.includes("status=confirmed"))).toBe(true);
-    expect(materialUrls.some((url) => url.includes("offset=0") && url.includes("limit=10"))).toBe(true);
-    expect(materialUrls.some((url) => url.includes("offset=10") && url.includes("limit=10"))).toBe(true);
+    expect(materialUrls.some((url) => url.includes("offset=0") && url.includes("limit=20"))).toBe(true);
+    expect(materialUrls.some((url) => url.includes("offset=20") && url.includes("limit=20"))).toBe(true);
   });
 
   it("refreshes the active news material feed on pull and rewinds its paging", async () => {
     window.localStorage.setItem(tokenStorageKey, "token");
     window.location.hash = "#/news";
     vi.stubGlobal("IntersectionObserver", DashboardObserverFake);
-    const firstTrackItems = Array.from({ length: 10 }, (_, index) => ({
+    const firstTrackItems = Array.from({ length: 20 }, (_, index) => ({
       id: index + 1,
       track_id: 8,
       track_name: `赛道 ${index + 1}`,
@@ -650,23 +655,24 @@ describe("mobile H5 app", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/api/track-discovery/materials")) {
-        const secondPage = url.includes("offset=10");
+        const secondPage = url.includes("offset=20");
         return new Response(JSON.stringify({
           items: secondPage ? [{
-            id: 11,
+            id: 21,
             track_id: 9,
             track_name: "机器人",
             direction: "neutral",
             material_title: "第二页赛道材料",
-            material_source_name: "来源 B"
+            material_source_name: "来源 B",
+            material_time: "2026-07-29T08:00:00+08:00"
           }] : firstTrackItems,
-          total: 11,
-          limit: 10,
-          offset: secondPage ? 10 : 0,
+          total: 21,
+          limit: 20,
+          offset: secondPage ? 20 : 0,
           has_more: !secondPage
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      return new Response(JSON.stringify({ items: [], total: 0, limit: 10, offset: 0, has_more: false }), {
+      return new Response(JSON.stringify({ items: [], total: 0, limit: 20, offset: 0, has_more: false }), {
         status: 200,
         headers: { "Content-Type": "application/json" }
       });
@@ -707,7 +713,7 @@ describe("mobile H5 app", () => {
     // 分页收回第一页，重拉只补一次 offset=0，不会把第二页或标的材料一起重拉
     await waitFor(() => expect(trackMaterialUrls()).toHaveLength(3));
     expect(trackMaterialUrls().at(-1)).toContain("offset=0");
-    expect(trackMaterialUrls().filter((url) => url.includes("offset=10"))).toHaveLength(1);
+    expect(trackMaterialUrls().filter((url) => url.includes("offset=20"))).toHaveLength(1);
     expect(screen.queryByText("第二页赛道材料")).not.toBeInTheDocument();
     expect(screen.getByText("首页赛道材料")).toBeInTheDocument();
     expect(stockMaterialUrls()).toHaveLength(stockCountBeforePull);
@@ -785,7 +791,7 @@ describe("mobile H5 app", () => {
     const setNavigationState = vi.fn();
     window.LiuliNative = { setNavigationState };
     vi.stubGlobal("IntersectionObserver", DashboardObserverFake);
-    const firstItems = Array.from({ length: 10 }, (_, index) => ({
+    const firstItems = Array.from({ length: 20 }, (_, index) => ({
       id: index + 1,
       stock_id: 18,
       stock_name: index === 0 ? "宁德时代" : `标的 ${index + 1}`,
@@ -812,24 +818,26 @@ describe("mobile H5 app", () => {
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
       if (url.includes("/api/stock-analysis/materials")) {
-        const secondPage = url.includes("offset=10");
+        const secondPage = url.includes("offset=20");
         return new Response(JSON.stringify({
           items: secondPage ? [{
-            id: 11,
+            id: 21,
             stock_id: 19,
             stock_name: "贵州茅台",
             stock_code: "600519",
             impact_direction: "support",
             material_title: "第二页标的材料",
-            material_source_name: "来源 D"
+            material_source_name: "来源 D",
+            material_time: "2026-07-29T09:00:00+08:00"
           }] : firstItems,
-          total: 11,
-          limit: 10,
-          offset: secondPage ? 10 : 0,
-          has_more: !secondPage
+          total: 21,
+          limit: 20,
+          offset: secondPage ? 20 : 0,
+          has_more: !secondPage,
+          day_stats: [{ day: "2026-07-29", total: 21, positive: 6, negative: 3 }]
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      return new Response(JSON.stringify({ items: [], total: 0, limit: 10, offset: 0, has_more: false }), {
+      return new Response(JSON.stringify({ items: [], total: 0, limit: 20, offset: 0, has_more: false }), {
         status: 200,
         headers: { "Content-Type": "application/json" }
       });
@@ -841,8 +849,11 @@ describe("mobile H5 app", () => {
     fireEvent.click(materialsTab);
     await waitFor(() => expect(materialsTab).toHaveAttribute("aria-selected", "true"));
 
-    // 默认停在标的，底部胶囊提供「标的 / 赛道」切换
+    // 默认停在标的，顶部吸顶日期横栏展示后端真实日汇总，底部胶囊提供「标的 / 赛道」切换
     expect(await screen.findByText("海外订单增速放缓")).toBeInTheDocument();
+    expect(screen.getByText("21 条")).toBeInTheDocument();
+    expect(screen.getByText("利好 6")).toBeInTheDocument();
+    expect(screen.getByText("利空 3")).toBeInTheDocument();
     expect(screen.getByText("宁德时代")).toBeInTheDocument();
     expect(screen.getByText("300750")).toBeInTheDocument();
     expect(screen.getByText("短期需求承压")).toBeInTheDocument();
@@ -858,8 +869,8 @@ describe("mobile H5 app", () => {
       .filter((url) => url.includes("/api/stock-analysis/materials"));
     expect(materialUrls).toHaveLength(2);
     expect(materialUrls.every((url) => url.includes("status=confirmed"))).toBe(true);
-    expect(materialUrls.some((url) => url.includes("offset=0") && url.includes("limit=10"))).toBe(true);
-    expect(materialUrls.some((url) => url.includes("offset=10") && url.includes("limit=10"))).toBe(true);
+    expect(materialUrls.some((url) => url.includes("offset=0") && url.includes("limit=20"))).toBe(true);
+    expect(materialUrls.some((url) => url.includes("offset=20") && url.includes("limit=20"))).toBe(true);
 
     // 从资讯材料点进详情，原生底栏保持高亮在「资讯」
     fireEvent.click(screen.getByText("海外订单增速放缓"));

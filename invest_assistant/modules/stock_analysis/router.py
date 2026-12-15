@@ -31,7 +31,7 @@ from invest_assistant.modules.stock_analysis.schemas import (
 )
 from invest_assistant.modules.market_radar.schemas import TagBindingCreate, TagBindingRead
 from invest_assistant.modules.market_radar import service as market_radar_service
-from invest_assistant.shared.pagination import Page
+from invest_assistant.shared.pagination import MaterialPage
 
 router = APIRouter(prefix="/api/stock-analysis", tags=["stock_analysis"], dependencies=[Depends(get_current_user)])
 
@@ -241,14 +241,14 @@ def disable_stock_track_relation(relation_id: int, db: Session = Depends(get_db)
     return binding
 
 
-@router.get("/materials", response_model=Page[StockMaterialRead])
+@router.get("/materials", response_model=MaterialPage[StockMaterialRead])
 def list_all_stock_materials(
     stock_id: int | None = None,
     status: str | None = None,
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
-) -> Page[dict]:
+) -> MaterialPage[dict]:
     return service.list_all_stock_materials_page(
         db,
         stock_id=stock_id,
@@ -266,14 +266,14 @@ def get_stock_material(material_id: int, db: Session = Depends(get_db)) -> dict:
     return material
 
 
-@router.get("/stocks/{stock_id}/materials", response_model=Page[StockMaterialRead])
+@router.get("/stocks/{stock_id}/materials", response_model=MaterialPage[StockMaterialRead])
 def list_stock_materials(
     stock_id: int,
     status: str | None = None,
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
-) -> Page[dict]:
+) -> MaterialPage[dict]:
     return service.list_stock_materials_page(
         db,
         stock_id,

@@ -27,7 +27,15 @@ from invest_assistant.modules.track_discovery.schemas import (
     TrackTrendSnapshotCreate,
     TrackUpdate,
 )
-from invest_assistant.shared.pagination import Page, make_page, normalize_limit, normalize_offset
+from invest_assistant.shared.pagination import (
+    MaterialPage,
+    build_material_day_stats,
+    make_material_page,
+    material_day_window,
+    normalize_limit,
+    normalize_offset,
+    to_beijing_date,
+)
 from invest_assistant.shared.time_utils import beijing_now
 
 ARCHIVED_STATUS = "archived"
@@ -594,27 +602,18 @@ def list_materials(
     return _material_dicts(db, list(db.scalars(stmt)))
 
 
+def _track_material_effective_time():
+    return func.coalesce(SourceItem.publish_time, SourceItem.created_at, TrackMaterial.updated_at)
+
+
 def list_materials_page(
     db: Session,
     track_id: int,
     statuses: list[str] | None = None,
     limit: int | None = 50,
     offset: int = 0,
-) -> Page[dict]:
-    safe_limit = normalize_limit(limit)
-    safe_offset = normalize_offset(offset)
-    stmt = (
-        select(TrackMaterial)
-        .where(TrackMaterial.track_id == track_id)
-        .order_by(TrackMaterial.updated_at.desc(), TrackMaterial.id.desc())
-    )
-    count_stmt = select(func.count(TrackMaterial.id)).where(TrackMaterial.track_id == track_id)
-    if statuses:
-        stmt = stmt.where(TrackMaterial.status.in_(statuses))
-        count_stmt = count_stmt.where(TrackMaterial.status.in_(statuses))
-    total = int(db.scalar(count_stmt) or 0)
-    items = list(db.scalars(stmt.limit(safe_limit).offset(safe_offset)))
-    return make_page(_material_dicts(db, items), total, safe_limit, safe_offset)
+) -> MaterialPage[dict]:
+    return list_all_materials_page(db, track_id=track_id, statuses=statuses, limit=limit, offset=offset)
 
 
 def list_all_materials(
@@ -645,22 +644,54 @@ def list_all_materials_page(
     statuses: list[str] | None = None,
     limit: int | None = 50,
     offset: int = 0,
-) -> Page[dict]:
+) -> MaterialPage[dict]:
     safe_limit = normalize_limit(limit)
     safe_offset = normalize_offset(offset)
-    stmt = select(TrackMaterial).order_by(TrackMaterial.updated_at.desc(), TrackMaterial.id.desc())
-    count_stmt = select(func.count(TrackMaterial.id))
+    effective_time = _track_material_effective_time()
+    filters = []
     if track_id is not None:
-        stmt = stmt.where(TrackMaterial.track_id == track_id)
-        count_stmt = count_stmt.where(TrackMaterial.track_id == track_id)
+        filters.append(TrackMaterial.track_id == track_id)
     if statuses:
-        stmt = stmt.where(TrackMaterial.status.in_(statuses))
-        count_stmt = count_stmt.where(TrackMaterial.status.in_(statuses))
+        filters.append(TrackMaterial.status.in_(statuses))
+
+    count_stmt = select(func.count(TrackMaterial.id))
+    if filters:
+        count_stmt = count_stmt.where(*filters)
     total = int(db.scalar(count_stmt) or 0)
-    items = list(db.scalars(stmt.limit(safe_limit).offset(safe_offset)))
-    track_ids = {item.track_id for item in items}
+
+    joined_from = select(TrackMaterial, SourceItem, effective_time.label("effective_time")).outerjoin(
+        SourceItem,
+        and_(TrackMaterial.material_type == "source_item", TrackMaterial.material_id == SourceItem.id),
+    )
+    if filters:
+        joined_from = joined_from.where(*filters)
+    rows = db.execute(
+        joined_from.order_by(effective_time.desc(), TrackMaterial.id.desc()).limit(safe_limit).offset(safe_offset)
+    ).all()
+    track_ids = {item.track_id for item, _source, _ts in rows}
     track_by_id = {track.id: track for track in db.scalars(select(Track).where(Track.id.in_(track_ids)))} if track_ids else {}
-    return make_page(_material_dicts(db, items, track_by_id=track_by_id), total, safe_limit, safe_offset)
+    source_by_id = {source.id: source for _item, source, _ts in rows if source is not None}
+    page_days = {day for _item, _source, ts in rows if (day := to_beijing_date(ts)) is not None}
+    day_stats = []
+    if page_days:
+        start_dt, end_dt = material_day_window(page_days)
+        stat_stmt = (
+            select(effective_time, TrackMaterial.direction)
+            .select_from(TrackMaterial)
+            .outerjoin(
+                SourceItem,
+                and_(TrackMaterial.material_type == "source_item", TrackMaterial.material_id == SourceItem.id),
+            )
+            .where(*filters, effective_time >= start_dt, effective_time < end_dt)
+        )
+        day_stats = build_material_day_stats(db.execute(stat_stmt).all(), page_days)
+    return make_material_page(
+        [_material_dict_from_references(item, source_by_id, track_by_id) for item, _source, _ts in rows],
+        total,
+        safe_limit,
+        safe_offset,
+        day_stats,
+    )
 
 
 def get_material_detail(db: Session, material_id: int) -> dict | None:

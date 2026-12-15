@@ -5,7 +5,7 @@ import math
 import json
 import re
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from invest_assistant.modules.basic.report_library.models import Report
@@ -50,7 +50,15 @@ from invest_assistant.modules.stock_analysis.schemas import (
     StockValuationSnapshotCreate,
 )
 from invest_assistant.services.tushare import client as tushare_client
-from invest_assistant.shared.pagination import Page, make_page, normalize_limit, normalize_offset
+from invest_assistant.shared.pagination import (
+    MaterialPage,
+    build_material_day_stats,
+    make_material_page,
+    material_day_window,
+    normalize_limit,
+    normalize_offset,
+    to_beijing_date,
+)
 from invest_assistant.shared.time_utils import BEIJING_TZ
 
 
@@ -1953,7 +1961,17 @@ def _track_dict(track: Track) -> dict:
     }
 
 
-def _stock_material_dict(db: Session, item: "StockMaterial", stock: Stock | None = None) -> dict:
+_UNSET = object()
+
+
+def _stock_material_dict(
+    db: Session,
+    item: "StockMaterial",
+    stock: Stock | None = None,
+    *,
+    source: SourceItem | None | object = _UNSET,
+    disclosure: CompanyDisclosure | None | object = _UNSET,
+) -> dict:
     material = {
         "id": item.id,
         "stock_id": item.stock_id,
@@ -1977,29 +1995,29 @@ def _stock_material_dict(db: Session, item: "StockMaterial", stock: Stock | None
         "parse_status": None,
     }
     if item.material_type == "source_item":
-        source = db.get(SourceItem, item.material_id)
-        if source is not None:
+        resolved_source = db.get(SourceItem, item.material_id) if source is _UNSET else source
+        if resolved_source is not None:
             material.update(
-                material_title=source.title,
-                material_summary=_summary(source.content),
-                material_source_name=source.source_name,
-                material_url=source.source_url,
-                material_time=source.publish_time.isoformat() if source.publish_time else _isoformat(source.created_at),
+                material_title=resolved_source.title,
+                material_summary=_summary(resolved_source.content),
+                material_source_name=resolved_source.source_name,
+                material_url=resolved_source.source_url,
+                material_time=resolved_source.publish_time.isoformat() if resolved_source.publish_time else _isoformat(resolved_source.created_at),
             )
     elif item.material_type == "company_disclosure":
-        disclosure = db.get(CompanyDisclosure, item.material_id)
-        if disclosure is not None:
+        resolved_disclosure = db.get(CompanyDisclosure, item.material_id) if disclosure is _UNSET else disclosure
+        if resolved_disclosure is not None:
             material.update(
-                material_title=disclosure.title,
-                material_summary=disclosure.title,
-                material_source_name=disclosure.source,
-                material_url=disclosure.source_url,
-                material_time=disclosure.publish_time.isoformat()
-                if disclosure.publish_time
-                else _isoformat(disclosure.created_at),
-                disclosure_type=disclosure.disclosure_type,
-                report_period=disclosure.report_period,
-                parse_status=disclosure.parse_status,
+                material_title=resolved_disclosure.title,
+                material_summary=resolved_disclosure.title,
+                material_source_name=resolved_disclosure.source,
+                material_url=resolved_disclosure.source_url,
+                material_time=resolved_disclosure.publish_time.isoformat()
+                if resolved_disclosure.publish_time
+                else _isoformat(resolved_disclosure.created_at),
+                disclosure_type=resolved_disclosure.disclosure_type,
+                report_period=resolved_disclosure.report_period,
+                parse_status=resolved_disclosure.parse_status,
             )
     return material
 
@@ -2033,6 +2051,16 @@ def list_stock_materials(db: Session, stock_id: int) -> list[dict]:
     return _sort_material_dicts_desc([_stock_material_dict(db, item) for item in db.scalars(stmt)])
 
 
+def _stock_material_effective_time():
+    return func.coalesce(
+        SourceItem.publish_time,
+        SourceItem.created_at,
+        CompanyDisclosure.publish_time,
+        CompanyDisclosure.created_at,
+        StockMaterial.updated_at,
+    )
+
+
 def _stock_materials_page(
     db: Session,
     *,
@@ -2040,28 +2068,74 @@ def _stock_materials_page(
     statuses: list[str] | None = None,
     limit: int | None = 50,
     offset: int = 0,
-) -> Page[dict]:
+) -> MaterialPage[dict]:
     safe_limit = normalize_limit(limit)
     safe_offset = normalize_offset(offset)
-    stmt = select(StockMaterial).order_by(StockMaterial.updated_at.desc(), StockMaterial.id.desc())
-    count_stmt = select(func.count(StockMaterial.id))
+    effective_time = _stock_material_effective_time()
+    filters = []
     if stock_id is not None:
-        stmt = stmt.where(StockMaterial.stock_id == stock_id)
-        count_stmt = count_stmt.where(StockMaterial.stock_id == stock_id)
+        filters.append(StockMaterial.stock_id == stock_id)
     if statuses:
-        stmt = stmt.where(StockMaterial.status.in_(statuses))
-        count_stmt = count_stmt.where(StockMaterial.status.in_(statuses))
+        filters.append(StockMaterial.status.in_(statuses))
+
+    count_stmt = select(func.count(StockMaterial.id))
+    if filters:
+        count_stmt = count_stmt.where(*filters)
     total = int(db.scalar(count_stmt) or 0)
-    items = list(db.scalars(stmt.limit(safe_limit).offset(safe_offset)))
-    stock_ids = {item.stock_id for item in items}
+
+    joined_from = (
+        select(StockMaterial, SourceItem, CompanyDisclosure, effective_time.label("effective_time"))
+        .outerjoin(
+            SourceItem,
+            and_(StockMaterial.material_type == "source_item", StockMaterial.material_id == SourceItem.id),
+        )
+        .outerjoin(
+            CompanyDisclosure,
+            and_(StockMaterial.material_type == "company_disclosure", StockMaterial.material_id == CompanyDisclosure.id),
+        )
+    )
+    if filters:
+        joined_from = joined_from.where(*filters)
+    rows = db.execute(
+        joined_from.order_by(effective_time.desc(), StockMaterial.id.desc()).limit(safe_limit).offset(safe_offset)
+    ).all()
+    stock_ids = {item.stock_id for item, _source, _disclosure, _ts in rows}
     stocks_by_id = (
         {stock.id: stock for stock in db.scalars(select(Stock).where(Stock.id.in_(stock_ids)))} if stock_ids else {}
     )
-    return make_page(
-        [_stock_material_dict(db, item, stocks_by_id.get(item.stock_id)) for item in items],
+    page_days = {day for _item, _source, _disclosure, ts in rows if (day := to_beijing_date(ts)) is not None}
+    day_stats = []
+    if page_days:
+        start_dt, end_dt = material_day_window(page_days)
+        stat_stmt = (
+            select(effective_time, StockMaterial.impact_direction)
+            .select_from(StockMaterial)
+            .outerjoin(
+                SourceItem,
+                and_(StockMaterial.material_type == "source_item", StockMaterial.material_id == SourceItem.id),
+            )
+            .outerjoin(
+                CompanyDisclosure,
+                and_(StockMaterial.material_type == "company_disclosure", StockMaterial.material_id == CompanyDisclosure.id),
+            )
+            .where(*filters, effective_time >= start_dt, effective_time < end_dt)
+        )
+        day_stats = build_material_day_stats(db.execute(stat_stmt).all(), page_days)
+    return make_material_page(
+        [
+            _stock_material_dict(
+                db,
+                item,
+                stocks_by_id.get(item.stock_id),
+                source=source,
+                disclosure=disclosure,
+            )
+            for item, source, disclosure, _ts in rows
+        ],
         total,
         safe_limit,
         safe_offset,
+        day_stats,
     )
 
 
@@ -2071,7 +2145,7 @@ def list_stock_materials_page(
     statuses: list[str] | None = None,
     limit: int | None = 50,
     offset: int = 0,
-) -> Page[dict]:
+) -> MaterialPage[dict]:
     return _stock_materials_page(db, stock_id=stock_id, statuses=statuses, limit=limit, offset=offset)
 
 
@@ -2089,7 +2163,7 @@ def list_all_stock_materials_page(
     stock_id: int | None = None,
     limit: int | None = 50,
     offset: int = 0,
-) -> Page[dict]:
+) -> MaterialPage[dict]:
     return _stock_materials_page(db, stock_id=stock_id, statuses=statuses, limit=limit, offset=offset)
 
 

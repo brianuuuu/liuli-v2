@@ -8,6 +8,7 @@ import type {
   HotwordOption,
   KnowledgeNote,
   MarketOverview,
+  MaterialPageDto,
   NoteGroup,
   PageDto,
   PendingReport,
@@ -71,8 +72,8 @@ export const mobileApi = {
   // 赛道总量是十几条量级，一次取回在端上排序分档，不做分页
   trackList: (limit = 50, status?: string) =>
     apiClient.get<TrackListItem[]>("/api/track-discovery/tracks", status ? { limit, status } : { limit }),
-  trackMaterials: (offset = 0, limit = 10) =>
-    apiClient.get<PageDto<TrackMaterial>>("/api/track-discovery/materials", { status: "confirmed", offset, limit }),
+  trackMaterials: (offset = 0, limit = 20) =>
+    apiClient.get<MaterialPageDto<TrackMaterial>>("/api/track-discovery/materials", { status: "confirmed", offset, limit }),
   // 材料详情按关联记录 id 取，不是 source_item / note 的 id：同一条资讯挂到两条赛道就是两条材料。
   trackMaterialDetail: (materialId: number) =>
     apiClient.get<TrackMaterialDetail>(`/api/track-discovery/materials/${materialId}`),
@@ -83,8 +84,8 @@ export const mobileApi = {
   stockScores: (stockId: number) => apiClient.get<StockScoreSnapshot[]>(`/api/stock-analysis/stocks/${stockId}/scores`),
   stockPool: (limit = 100) =>
     apiClient.get<StockPoolItem[]>("/api/stock-analysis/pool", { limit }),
-  stockMaterials: (offset = 0, limit = 10) =>
-    apiClient.get<PageDto<StockMaterial>>("/api/stock-analysis/materials", { status: "confirmed", offset, limit }),
+  stockMaterials: (offset = 0, limit = 20) =>
+    apiClient.get<MaterialPageDto<StockMaterial>>("/api/stock-analysis/materials", { status: "confirmed", offset, limit }),
   stockMaterialDetail: (materialId: number) =>
     apiClient.get<StockMaterialDetail>(`/api/stock-analysis/materials/${materialId}`),
   portfolioOverview: (portfolioId?: number | null) =>

@@ -229,5 +229,8 @@ describe("mobile card elevation", () => {
     expect(styles).toMatch(/\.material-direction--positive\s*\{[^}]*color:\s*#dc2626;/s);
     expect(styles).toMatch(/\.material-direction--negative\s*\{[^}]*color:\s*#16a34a;/s);
     expect(styles).toMatch(/\.material-direction--neutral\s*\{[^}]*color:\s*var\(--muted\);/s);
+    expect(styles).toMatch(/\.material-day\s*\{[^}]*position:\s*sticky;[^}]*top:\s*var\(--top-nav-height\);/s);
+    expect(styles).toMatch(/\.material-day__stat--positive\s*\{[^}]*color:\s*#dc2626;/s);
+    expect(styles).toMatch(/\.material-day__stat--negative\s*\{[^}]*color:\s*#16a34a;/s);
   });
 });

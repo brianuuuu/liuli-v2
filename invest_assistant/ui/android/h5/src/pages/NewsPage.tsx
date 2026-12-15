@@ -14,7 +14,7 @@ import type { PagerMotionSink } from "../components/pagerMotion";
 import { PullToRefresh } from "../components/PullToRefresh";
 import { SecondaryNavigation } from "../components/SecondaryNavigation";
 import { EmptyState, ErrorState, LoadingState, SectionCard } from "../components/Ui";
-import type { SourceItem } from "../types/api";
+import type { MaterialDayStat, SourceItem } from "../types/api";
 import { formatDateTime, formatDay } from "../utils/format";
 import {
   NEWS_MATERIAL_VIEWS,
@@ -123,17 +123,25 @@ function NewsMaterialsPanel({ active }: { active: boolean }) {
   );
 }
 
+const NEWS_MATERIAL_PAGE_SIZE = 20;
+
 function NewsMaterialsFeed({ owner }: { owner: MaterialOwner }) {
   const navigate = useNavigate();
   const query = useInfiniteQuery({
     queryKey: [owner === "stock" ? "stock-materials" : "track-materials"],
     initialPageParam: 0,
-    queryFn: async ({ pageParam }): Promise<{ items: DashboardMaterialItem[]; offset: number; has_more: boolean }> => {
+    queryFn: async ({ pageParam }): Promise<{
+      items: DashboardMaterialItem[];
+      dayStats: MaterialDayStat[];
+      offset: number;
+      has_more: boolean;
+    }> => {
       if (owner === "stock") {
-        const page = await mobileApi.stockMaterials(pageParam, 10);
+        const page = await mobileApi.stockMaterials(pageParam, NEWS_MATERIAL_PAGE_SIZE);
         return {
           offset: page.offset,
           has_more: page.has_more,
+          dayStats: page.day_stats ?? [],
           items: page.items.map((item) => ({
             id: item.id,
             owner: "stock",
@@ -144,14 +152,15 @@ function NewsMaterialsFeed({ owner }: { owner: MaterialOwner }) {
             title: item.material_title,
             summary: item.material_summary,
             sourceName: item.material_source_name,
-            materialTime: item.material_time
+            materialTime: item.material_time ?? item.updated_at
           }))
         };
       }
-      const page = await mobileApi.trackMaterials(pageParam, 10);
+      const page = await mobileApi.trackMaterials(pageParam, NEWS_MATERIAL_PAGE_SIZE);
       return {
         offset: page.offset,
         has_more: page.has_more,
+        dayStats: page.day_stats ?? [],
         items: page.items.map((item) => ({
           id: item.id,
           owner: "track",
@@ -161,7 +170,7 @@ function NewsMaterialsFeed({ owner }: { owner: MaterialOwner }) {
           title: item.material_title,
           summary: item.material_summary,
           sourceName: item.material_source_name,
-          materialTime: item.material_time
+          materialTime: item.material_time ?? item.updated_at
         }))
       };
     },
@@ -169,7 +178,16 @@ function NewsMaterialsFeed({ owner }: { owner: MaterialOwner }) {
       lastPage.has_more ? lastPage.offset + lastPage.items.length : undefined,
     staleTime: 300_000
   });
-  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
+  const dayStats = useMemo(() => {
+    const merged: Record<string, MaterialDayStat> = {};
+    query.data?.pages.forEach((page) => {
+      page.dayStats.forEach((stat) => {
+        if (!merged[stat.day]) merged[stat.day] = stat;
+      });
+    });
+    return merged;
+  }, [query.data]);
   return (
     <SectionCard className="dashboard-flat-section">
       {query.isLoading ? <LoadingState /> : query.isError && !query.data ? (
@@ -177,6 +195,7 @@ function NewsMaterialsFeed({ owner }: { owner: MaterialOwner }) {
       ) : (
         <DashboardMaterialFeed
           items={items}
+          dayStats={dayStats}
           hasNextPage={query.hasNextPage}
           isFetchingNextPage={query.isFetchingNextPage}
           isFetchNextPageError={query.isFetchNextPageError}
