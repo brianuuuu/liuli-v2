@@ -16,7 +16,7 @@ import {
 } from "./AdjustAdviceReview";
 import { AdviceStatsReview } from "./AdviceStatsReview";
 import { HintTitle } from "./HintTitle";
-import { PortfolioScopeBar } from "./PortfolioScopeBar";
+import { PortfolioScopeBar, type PortfolioScopeBarProps } from "./PortfolioScopeBar";
 import {
   PositionChangeTable,
   SOURCE_FILTER_OPTIONS,
@@ -31,12 +31,6 @@ import { buildPositionChangeReviewRange, positionChangeReviewRangeParams } from 
 type StatsView = "changes" | "signals" | "risks" | "market";
 
 const initialReviewSnapshot = { scopeKey: "", changes: initialPositionChangeReview, advice: initialAdviceReviews };
-
-type TradeReviewProps = {
-  portfolioId: number | null;
-  portfolioOptions: { value: number; label: string }[];
-  onPortfolioChange: (portfolioId: number | null) => void;
-};
 
 /** 没有样本时写 NA，不用一排横线让人误以为出错；下方小字只放数字（样本数或比值） */
 function Kpi({ label, value, note, hint }: { label: string; value: string | number | null; note: string | number; hint?: string }) {
@@ -53,7 +47,8 @@ function Kpi({ label, value, note, hint }: { label: string; value: string | numb
  * 调仓复盘：组合、研究员和日期共同筛选明细及汇总。
  * 指标（实际调仓 / AI 建议两组）→ 统计表（分段切换）→ 微操报告明细，由浅到深。
  */
-export function TradeReview({ portfolioId, portfolioOptions, onPortfolioChange }: TradeReviewProps) {
+export function TradeReview(scope: PortfolioScopeBarProps) {
+  const { value: portfolioId, options: portfolioOptions } = scope;
   const [dateRange, setDateRange] = useState(() => buildPositionChangeReviewRange());
   const [researcherCode, setResearcherCode] = useState<string | undefined>();
   const { start_date: startDate, end_date: endDate } = positionChangeReviewRangeParams(dateRange);
@@ -95,9 +90,7 @@ export function TradeReview({ portfolioId, portfolioOptions, onPortfolioChange }
   return (
     <div className="portfolio-dashboard trade-review">
       <PortfolioScopeBar
-        value={portfolioId}
-        options={portfolioOptions}
-        onChange={onPortfolioChange}
+        {...scope}
         extra={(
           <Space wrap>
             <Select

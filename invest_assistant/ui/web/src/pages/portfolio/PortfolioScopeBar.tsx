@@ -1,7 +1,7 @@
 import { Button, Space } from "antd";
 import type { ReactNode } from "react";
 
-type PortfolioScopeBarProps = {
+export type PortfolioScopeBarProps = {
   value: number | null;
   options: { value: number; label: string }[];
   onChange: (portfolioId: number | null) => void;

@@ -1,0 +1,35 @@
+.weekly-review-loading {
+  display: block;
+  padding: 48px 0;
+}
+
+.weekly-review .md-body {
+  max-width: 1120px;
+  margin: 0 auto;
+  overflow-wrap: anywhere;
+}
+
+.weekly-review .md-body > :first-child {
+  margin-top: 0;
+}
+
+.weekly-review .md-body h1 {
+  font-size: 22px;
+}
+
+.weekly-review .md-body h2 {
+  font-size: 18px;
+}
+
+.weekly-review .md-body table {
+  display: block;
+  overflow-x: auto;
+}
+
+.weekly-review .md-body th {
+  white-space: nowrap;
+}
+
+.weekly-review .md-body td {
+  min-width: 6em;
+}

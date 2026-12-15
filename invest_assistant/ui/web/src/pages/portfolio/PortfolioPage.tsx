@@ -31,6 +31,7 @@ import { PerformanceReview, type ReviewPeriod } from "./PerformanceReview";
 import { AllocationPieCard, PortfolioValueCurveCard } from "./PortfolioOverviewCharts";
 import { PortfolioScopeBar } from "./PortfolioScopeBar";
 import { TradeReview } from "./TradeReview";
+import { WeeklyReview } from "./WeeklyReview";
 import { formatPercent, pnlColor } from "./portfolioFormat";
 import { formatSignedPct } from "./performanceReviewModel";
 import { formatMoney, formatSignedMoney, snapshotRequestDays, type SnapshotRangeKey } from "./portfolioOverviewChartModel";
@@ -131,6 +132,7 @@ export function PortfolioPage() {
   const [snapshotRange, setSnapshotRange] = useState<SnapshotRangeKey>("6m");
   const [selectedPortfolioId, setSelectedPortfolioId] = useState<number | null>(null);
   const [reviewPortfolioId, setReviewPortfolioId] = useState<number | null>(null);
+  const [reviewView, setReviewView] = useState<"trade" | "weekly">("trade");
   const [reviewPeriod, setReviewPeriod] = useState<ReviewPeriod>("year");
   const [tradesView, setTradesView] = useState<TradesView>("changes");
   const [portfolioModalOpen, setPortfolioModalOpen] = useState(false);
@@ -832,13 +834,24 @@ export function PortfolioPage() {
   }
 
   function renderReview() {
-    return (
-      <TradeReview
-        portfolioId={reviewPortfolioId}
-        portfolioOptions={portfolioOptions}
-        onPortfolioChange={setReviewPortfolioId}
-      />
-    );
+    const scope = {
+      value: reviewPortfolioId,
+      options: portfolioOptions,
+      onChange: setReviewPortfolioId,
+      children: (
+        <Segmented
+          size="small"
+          aria-label="复盘视图"
+          value={reviewView}
+          onChange={setReviewView}
+          options={[
+            { value: "trade", label: "调仓复盘" },
+            { value: "weekly", label: "周复盘" }
+          ]}
+        />
+      )
+    };
+    return reviewView === "weekly" ? <WeeklyReview {...scope} /> : <TradeReview {...scope} />;
   }
 
   function renderContent() {

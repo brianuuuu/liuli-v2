@@ -48,8 +48,8 @@ assert.doesNotMatch(overviewCharts, /center: \["63%", "52%"\]/);
 assert.match(chartTheme, /return "transparent"/);
 assert.match(page, /现金余额/);
 assert.match(page, /资金流水/);
-// 收益分析独立成子页，只在切到该页时挂载并请求基准行情；调仓复盘只按组合筛选
-assert.match(navigation, /\{ key: "portfolios", label: "组合看板" \},\s*\{ key: "performance", label: "收益分析" \},\s*\{ key: "positions", label: "实盘持仓" \},\s*\{ key: "risk", label: "调仓记录" \},\s*\{ key: "review", label: "调仓复盘" \}/);
+// 收益分析和组合复盘独立，调仓复盘与周复盘共用组合复盘入口
+assert.match(navigation, /\{ key: "portfolios", label: "组合看板" \},\s*\{ key: "performance", label: "收益分析" \},\s*\{ key: "positions", label: "实盘持仓" \},\s*\{ key: "risk", label: "调仓记录" \},\s*\{ key: "review", label: "组合复盘" \}/);
 assert.match(page, /activeTab === "performance"\) return renderPerformance\(\)/);
 assert.match(page, /<PerformanceReview/);
 assert.doesNotMatch(page, /getPortfolioReviewPerformance/);
@@ -77,6 +77,9 @@ assert.match(performance, /portfolio-review-metrics/);
 assert.match(performance, /基准行情可能暂时不可用/);
 // 调仓复盘：指标条 → 三张统计表 → 微操报告；口径说明收进标题 ⓘ，正文不再铺说明文字
 assert.match(page, /<TradeReview/);
+assert.match(page, /<WeeklyReview/);
+assert.match(page, /value: "trade", label: "调仓复盘"/);
+assert.match(page, /value: "weekly", label: "周复盘"/);
 assert.match(tradeReview, /getAdjustAdviceReviews/);
 assert.match(tradeReview, /getPositionChangeReview/);
 assert.match(tradeReview, /review-kpi-strip/);
