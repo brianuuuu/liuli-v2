@@ -663,7 +663,7 @@ html:not(.pager-dragging) button.recent-trade:disabled:active { background: none
 .dashboard-flat-section.track-library-section { padding: 0 4px; }
 .pool-card-grid { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* 不画描边：白底压在页面灰底上已经是一层分隔，再加一圈近似色的线只会让密排的卡片发脏。
-   边框留成透明的 1px 占位，按压态和后面的翻页格改边框时布局不会跳。
+   边框留成透明的 1px 占位，按压态保持尺寸稳定。
    角标行恒定占一行高度（见 .pool-card__badges），卡片内容高度因此处处相等，
    居中排布下同一行的名称、代码、角标各自成一条直线。 */
 .pool-card { position: relative; display: flex; min-width: 0; min-height: 72px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; padding: 8px 9px; border: 1px solid transparent; border-radius: 10px; background: var(--panel-soft); text-align: left; transition: background .15s ease, transform .12s ease; }
@@ -694,16 +694,6 @@ html:not(.pager-dragging) .pool-card:active { background: var(--blue-soft); tran
 :root[data-theme="dark"] .pool-card__badge--tier-strong { background: var(--blue-soft); color: var(--blue); }
 :root[data-theme="dark"] .pool-card__badge--tier-mid { background: #272b33; color: #c3cad6; }
 :root[data-theme="dark"] .pool-card__badge--tier-weak { background: #1f2228; color: #7b8494; font-weight: 500; }
-/* 翻页格与标的卡片同尺寸，但它是整屏最不重要的一格，不能是最重的一块色。
-   虚线空框：唯一保留描边的地方，因为它要和实底的标的卡片区分开，
-   虚线本身就说明这一格不是数据。 */
-/* 翻页格固定排在最右一列：末页卡片不满一行时贴到行尾，和首页第 24 格同一位置；
-   末行已排满时只能另起一行，但仍靠右 */
-.pool-card--pager { grid-column-end: -1; align-items: center; justify-content: center; gap: 2px; border: 1px dashed var(--border); background: transparent; }
-.dashboard-flat-section .pool-card--pager { background: transparent; }
-html:not(.pager-dragging) .pool-card--pager:active { border-color: var(--blue); background: var(--blue-soft); }
-.pool-card--pager strong { color: var(--blue); font-size: 12px; font-weight: 650; }
-.pool-card--pager span { color: var(--blue); font-size: 10px; opacity: .75; }
 .pool-limit-hint { margin: 8px 2px 0; color: var(--subtle); font-size: 11px; }
 /* 标的视图切换沉到页面底部并贴底吸附：标的材料是无限流，不吸附就永远够不到。 */
 /* 分段器 Portal 到 body 上 fixed 悬浮，页面自己留出被盖住的高度。 */

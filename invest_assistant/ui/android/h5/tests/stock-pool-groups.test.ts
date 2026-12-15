@@ -14,9 +14,7 @@ import {
   trendLevelTier,
   valuationSpaceTier,
   poolStatusLabel,
-  POOL_PAGE_CAPACITY,
-  poolPageLayout,
-  nextPoolPage,
+  STOCK_POOL_LIMIT,
   nextPoolSort,
   poolSortLabel,
   sortPool
@@ -43,9 +41,10 @@ const items = [
 ] as StockPoolItem[];
 
 describe("标的 tab 视图切换", () => {
-  it("标的池排在前，默认落在标的池", () => {
+  it("标的池排在前，默认落在标的池，单次上限 100", () => {
     expect(DEFAULT_STOCK_TAB_VIEW).toBe("pool");
     expect(STOCK_TAB_VIEWS.map((item) => item.label)).toEqual(["标的池", "标的材料"]);
+    expect(STOCK_POOL_LIMIT).toBe(100);
   });
 });
 
@@ -151,39 +150,6 @@ describe("标的池排序", () => {
     const source = [entry(1, "T4", "A", 1.0), entry(2, "T0", "D", 0.1)];
     sortPool(source);
     expect(source.map((item) => item.id)).toEqual([1, 2]);
-  });
-});
-
-describe("标的池卡片分页", () => {
-  const pool = (count: number) =>
-    Array.from({ length: count }, (_, index) => ({ id: index + 1, stock_id: index + 1, status: "focused" })) as StockPoolItem[];
-
-  it("三列八行以内一次铺完，不出现翻页格", () => {
-    expect(POOL_PAGE_CAPACITY).toBe(24);
-    const layout = poolPageLayout(pool(24));
-    expect(layout.showPager).toBe(false);
-    expect(layout.totalPages).toBe(1);
-    expect(layout.cards).toHaveLength(24);
-  });
-
-  it("超出一屏时最后一格让给翻页按钮", () => {
-    const layout = poolPageLayout(pool(25));
-    expect(layout.showPager).toBe(true);
-    expect(layout.totalPages).toBe(2);
-    expect(layout.cards).toHaveLength(23);
-    expect(poolPageLayout(pool(25), 1).cards.map((item) => item.id)).toEqual([24, 25]);
-  });
-
-  it("页码越界时回卷，避免出现空页", () => {
-    expect(poolPageLayout(pool(50), 2).cards.map((item) => item.id)).toEqual([47, 48, 49, 50]);
-    expect(poolPageLayout(pool(50), 3).page).toBe(0);
-    expect(poolPageLayout(pool(50), -1).page).toBe(2);
-  });
-
-  it("翻到最后一页后循环回第一页", () => {
-    expect(nextPoolPage(0, 4)).toBe(1);
-    expect(nextPoolPage(3, 4)).toBe(0);
-    expect(nextPoolPage(0, 1)).toBe(0);
   });
 });
 

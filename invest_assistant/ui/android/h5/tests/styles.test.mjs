@@ -40,7 +40,6 @@ describe("mobile card elevation", () => {
     expect(frameGutter).toBeDefined();
     expect(declaredGutter).toBe(frameGutter);
     expect(styles).toMatch(/\.dashboard-flat-section \.pool-card\s*\{[^}]*background:\s*var\(--panel\);/s);
-    expect(styles).toMatch(/\.dashboard-flat-section \.pool-card--pager\s*\{[^}]*background:\s*transparent;/s);
   });
 
   it("keeps the note editor usable when the visual viewport shrinks", () => {
@@ -167,9 +166,8 @@ describe("mobile card elevation", () => {
     expect(styles).toMatch(/\.pool-card strong\s*\{[^}]*color:\s*var\(--text\);[^}]*font-size:\s*13px;[^}]*font-weight:\s*600;/s);
     expect(styles).toMatch(/\.pool-card span\s*\{[^}]*color:\s*var\(--muted\);[^}]*font-size:\s*11px;[^}]*font-variant-numeric:\s*tabular-nums;/s);
     expect(styles).not.toMatch(/\.pool-card em\s*\{/s);
-    // 翻页格是整屏最不重要的一格：虚线空框，不能是最重的一块实色。
-    expect(styles).toMatch(/\.pool-card--pager\s*\{[^}]*border:\s*1px dashed var\(--border\);[^}]*background:\s*transparent;/s);
-    expect(styles).toMatch(/\.pool-card--pager\s*\{[^}]*grid-column-end:\s*-1;/s);
+    // 标的池整页连续滚动，不再保留卡片翻页格样式。
+    expect(styles).not.toMatch(/\.pool-card--pager/);
     // 角标独占代码下面一行，不再绝对定位压在文字上，因此文字也不需要预留任何槽位。
     expect(styles).not.toMatch(/\.pool-card strong\s*\{[^}]*padding-right:/s);
     expect(styles).not.toMatch(/\.pool-card span\s*\{[^}]*padding-right:/s);

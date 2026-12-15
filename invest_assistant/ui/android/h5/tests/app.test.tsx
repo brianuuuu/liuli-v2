@@ -322,7 +322,7 @@ describe("mobile H5 app", () => {
       if (url.includes("/api/market-radar/overview")) {
         return new Response(JSON.stringify({ source_items: 0, active_tags: 0 }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      if (url.includes("/api/market-radar/rankings")) {
+      if (url.includes("/api/market-radar/rankings") || url.includes("/api/track-discovery/tracks")) {
         return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return new Response(JSON.stringify({ items: [], total: 0, limit: 30, offset: 0, has_more: false }), {
@@ -379,6 +379,9 @@ describe("mobile H5 app", () => {
           );
         }
         return new Response(JSON.stringify(items), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.includes("/api/track-discovery/tracks")) {
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return new Response(JSON.stringify({ items: [], total: 0, limit: 4, offset: 0, has_more: false }), {
         status: 200,
@@ -448,6 +451,9 @@ describe("mobile H5 app", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/api/market-radar/rankings")) return pendingRankings;
+      if (url.includes("/api/track-discovery/tracks")) {
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }
       if (url.includes("/api/console/workbench-today")) {
         return new Response(JSON.stringify({ market_indices: { items: [] } }), {
           status: 200,
@@ -596,7 +602,7 @@ describe("mobile H5 app", () => {
           has_more: !secondPage
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      if (url.includes("/api/track-discovery/tracks")) {
+      if (url.includes("/api/track-discovery/tracks") || url.includes("/api/stock-analysis/pool")) {
         return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
       }
       if (url.includes("/api/console/workbench-today")) {
@@ -670,7 +676,7 @@ describe("mobile H5 app", () => {
           has_more: !secondPage
         }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      if (url.includes("/api/track-discovery/tracks")) {
+      if (url.includes("/api/track-discovery/tracks") || url.includes("/api/stock-analysis/pool")) {
         return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
       }
       if (url.includes("/api/console/workbench-today")) {
@@ -743,6 +749,9 @@ describe("mobile H5 app", () => {
           rank_movement: "up",
           tag: { id: 1, name }
         }]), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.includes("/api/track-discovery/tracks")) {
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return new Response(JSON.stringify({ items: [], total: 0, limit: 4, offset: 0, has_more: false }), {
         status: 200,
@@ -2210,6 +2219,9 @@ describe("mobile H5 app", () => {
           headers: { "Content-Type": "application/json" }
         });
       }
+      if (url.includes("/api/stock-analysis/pool")) {
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }
       return new Response(JSON.stringify({ items: [], total: 0, limit: 4, offset: 0, has_more: false }), {
         status: 200,
         headers: { "Content-Type": "application/json" }
@@ -2299,6 +2311,7 @@ describe("mobile H5 app", () => {
       if (url.includes("position-changes")) {
         return json([{ id: 5, portfolio_id: 7, portfolio_name: "成长组合", stock_id: 12, stock_name: "贵州茅台", quantity_before: 200, quantity_after: 100, quantity_delta: -100, change_date: "2026-10-08", reason_type: "personal" }]);
       }
+      if (url.includes("/api/stock-analysis/pool")) return json([]);
       return json({ items: [], total: 0, limit: 4, offset: 0, has_more: false, market_indices: { items: [] } });
     }));
 
@@ -2373,6 +2386,9 @@ describe("mobile H5 app", () => {
           status: 200,
           headers: { "Content-Type": "application/json" }
         });
+      }
+      if (url.includes("/api/stock-analysis/pool")) {
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
       }
       return new Response(JSON.stringify({ items: [], total: 0, limit: 4, offset: 0, has_more: false }), {
         status: 200,
@@ -2559,6 +2575,9 @@ describe("mobile H5 app", () => {
           { id: 11, name: "待研究赛道", status: "candidate" }
         ]), { status: 200, headers: { "Content-Type": "application/json" } });
       }
+      if (url.includes("/api/stock-analysis/pool")) {
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }
       if (url.includes("/api/console/workbench-today")) {
         return new Response(JSON.stringify({ market_indices: { items: [] } }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
@@ -2722,6 +2741,9 @@ describe("mobile H5 app", () => {
       if (url.includes("/api/portfolios/overview")) {
         return new Response(JSON.stringify({ portfolio_options: [], summary: { total_value: 50000 }, pie_items: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
       }
+      if (url.includes("/api/stock-analysis/pool")) {
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }
       return new Response(JSON.stringify({ items: [], total: 0, limit: 30, offset: 0, has_more: false }), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
 
@@ -2783,5 +2805,44 @@ describe("mobile H5 app", () => {
     fireEvent.click(await screen.findByRole("button", { name: "报告中心" }));
     expect(await screen.findByRole("heading", { name: "报告中心" })).toBeInTheDocument();
     await waitFor(() => expect(setNavigationState).toHaveBeenLastCalledWith("me", true, true));
+  });
+
+  it("标的池按 limit=100 整页铺开全部卡片，不再出现下一页翻页格", async () => {
+    window.localStorage.setItem(tokenStorageKey, "token");
+    window.location.hash = "#/dashboard";
+    const poolItems = Array.from({ length: 30 }, (_, index) => ({
+      id: index + 1,
+      stock_id: 100 + index,
+      stock_name: `测试标的${index + 1}`,
+      stock_code: String(600001 + index),
+      status: "focused"
+    }));
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/stock-analysis/pool")) {
+        return new Response(JSON.stringify(poolItems), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.includes("/api/track-discovery/tracks")) {
+        return new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      if (url.includes("/api/console/workbench-today")) {
+        return new Response(JSON.stringify({ market_indices: { items: [] } }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ items: [], total: 0, limit: 4, offset: 0, has_more: false }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderApp();
+    const stockTab = await screen.findByRole("tab", { name: "标的" });
+    fireEvent.click(stockTab);
+    await waitFor(() => expect(stockTab).toHaveAttribute("aria-selected", "true"));
+
+    expect(await screen.findByText("测试标的1")).toBeInTheDocument();
+    expect(screen.getByText("测试标的30")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /下一页|回到首页/ })).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes("/api/stock-analysis/pool?limit=100"))).toBe(true);
   });
 });

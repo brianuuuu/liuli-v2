@@ -16,15 +16,12 @@ import { PullToRefresh } from "../components/PullToRefresh";
 import { SecondaryNavigation } from "../components/SecondaryNavigation";
 import { EmptyState, ErrorState, FloatingAddButton, ListRow, LoadingState, Metric, SectionCard } from "../components/Ui";
 import {
-  DEFAULT_POOL_STATUS,
-  DEFAULT_STOCK_TAB_VIEW,
   POOL_STATUS_OPTIONS,
+  STOCK_POOL_LIMIT,
   STOCK_TAB_VIEWS,
   filterPoolByStatus,
   nextPoolSort,
   poolSortLabel,
-  nextPoolPage,
-  poolPageLayout,
   badgeTierClass,
   investmentLevelTier,
   poolCardBadgeSet,
@@ -518,7 +515,7 @@ function StockDashboard({ active }: { active: boolean }) {
   const client = useQueryClient();
   /**
    * 两个视图各自持有查询，一次下拉只刷当前视图：材料流顺带把分页收回第一页，
-   * 标的池是一次性拉全量，重拉即可，卡片翻页位置由 poolPageLayout 取模兜底。
+   * 标的池是一次性拉全量，重拉即可。
    * 标的池按常规/回收站分成两个 key，所以按前缀匹配刷新，不能用 exact。
    */
   const refresh = async () => {
@@ -565,17 +562,15 @@ function StockPoolView() {
   const navigate = useNavigate();
   const [status, setStatus] = useState<PoolStatusKey>(lastPoolStatus);
   const [sort, setSort] = useState<PoolSortKey>(lastPoolSort);
-  const [page, setPage] = useState(0);
   const query = useQuery({
     queryKey: ["stock-pool", "active"],
-    queryFn: () => mobileApi.stockPool(50),
+    queryFn: () => mobileApi.stockPool(STOCK_POOL_LIMIT),
     staleTime: 300_000
   });
   const items = query.data ?? [];
   const counts = poolStatusCounts(items);
-  // 排序在筛选之后、分页之前：分档计数走的是未排序的原始列表，两边互不影响。
+  // 排序在筛选之后：分档计数走的是未排序的原始列表，两边互不影响。
   const visible = sortPool(filterPoolByStatus(items, status), sort);
-  const layout = poolPageLayout(visible, page);
   return (
     <SectionCard className="dashboard-flat-section stock-pool-section">
       <div className="pill-segments pill-segments--compact" data-swipe-ignore="true" role="group" aria-label="标的池状态">
@@ -585,7 +580,7 @@ function StockPoolView() {
             key={option.value}
             className={status === option.value ? "is-active" : ""}
             aria-pressed={status === option.value}
-            onClick={() => { rememberPoolStatus(option.value); setStatus(option.value); setPage(0); }}
+            onClick={() => { rememberPoolStatus(option.value); setStatus(option.value); }}
           >
             {option.label}<i>{counts[option.value]}</i>
           </button>
@@ -594,7 +589,7 @@ function StockPoolView() {
           type="button"
           className="pool-sort-toggle"
           aria-label={`排序：${poolSortLabel(sort)}，点击切换为${poolSortLabel(nextPoolSort(sort))}`}
-          onClick={() => { const next = nextPoolSort(sort); rememberPoolSort(next); setSort(next); setPage(0); }}
+          onClick={() => { const next = nextPoolSort(sort); rememberPoolSort(next); setSort(next); }}
         >
           <ArrowUpDown size={12} aria-hidden="true" />{poolSortLabel(sort)}
         </button>
@@ -604,7 +599,7 @@ function StockPoolView() {
       ) : visible.length ? (
         <>
           <div className="pool-card-grid">
-            {layout.cards.map((item) => (
+            {visible.map((item) => (
               <button type="button" className="pool-card" key={item.id} onClick={() => navigate(`/stocks/${item.stock_id}`)}>
                 {/* 红点贴在名称右上角，像角标一样跟着名字走；名称过长时名称省略，红点不被挤掉。 */}
                 <span className="pool-card__name">
@@ -617,19 +612,8 @@ function StockPoolView() {
                 <PoolCardBadges badges={poolCardBadgeSet(item)} />
               </button>
             ))}
-            {layout.showPager ? (
-              <button
-                type="button"
-                className="pool-card pool-card--pager"
-                aria-label={`${layout.page + 1 === layout.totalPages ? "回到首页" : "下一页"}，当前第 ${layout.page + 1} 页，共 ${layout.totalPages} 页`}
-                onClick={() => setPage(nextPoolPage(layout.page, layout.totalPages))}
-              >
-                <strong>{layout.page + 1 === layout.totalPages ? "回到首页" : "下一页"}</strong>
-                <span>{layout.page + 1}/{layout.totalPages}</span>
-              </button>
-            ) : null}
           </div>
-          {items.length >= 50 ? <p className="pool-limit-hint">仅展示前 50 个标的，更多标的请在 Web 端查看。</p> : null}
+          {items.length >= STOCK_POOL_LIMIT ? <p className="pool-limit-hint">仅展示前 {STOCK_POOL_LIMIT} 个标的，更多标的请在 Web 端查看。</p> : null}
         </>
       ) : <EmptyState title="该状态下暂无标的" detail="切换上方分组查看其他标的" />}
     </SectionCard>

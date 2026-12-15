@@ -76,12 +76,12 @@ export const mobileApi = {
   // 材料详情按关联记录 id 取，不是 source_item / note 的 id：同一条资讯挂到两条赛道就是两条材料。
   trackMaterialDetail: (materialId: number) =>
     apiClient.get<TrackMaterialDetail>(`/api/track-discovery/materials/${materialId}`),
-  // 后端 /pool 只支持 q + limit（上限 50）+ 单个 status，没有分页，
-  // 状态分组和计数在端上完成；标的池超过 50 条时需要后端补分页。
+  // 后端 /pool 只支持 q + limit（上限 100）+ 单个 status，没有分页，
+  // 状态分组和计数在端上完成；标的池超过 100 条时需要后端补分页。
   // status 只在回收站视图传 archived：不传时后端本来就不返归档。
   stockDetail: (stockId: number) => apiClient.get<StockDetail>(`/api/stock-analysis/stocks/${stockId}/detail`),
   stockScores: (stockId: number) => apiClient.get<StockScoreSnapshot[]>(`/api/stock-analysis/stocks/${stockId}/scores`),
-  stockPool: (limit = 50) =>
+  stockPool: (limit = 100) =>
     apiClient.get<StockPoolItem[]>("/api/stock-analysis/pool", { limit }),
   stockMaterials: (offset = 0, limit = 10) =>
     apiClient.get<PageDto<StockMaterial>>("/api/stock-analysis/materials", { status: "confirmed", offset, limit }),
