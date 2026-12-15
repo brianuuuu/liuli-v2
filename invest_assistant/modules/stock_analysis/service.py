@@ -437,6 +437,7 @@ def list_pool(db: Session, q: str | None = None, limit: int | None = None, statu
         stmt = stmt.limit(limit)
     rows = db.execute(stmt).all()
     stock_ids = [item.stock_id for item, _stock in rows]
+    tracks_by_stock = _active_track_summaries_by_stock(db, stock_ids)
     latest_scores = _latest_scores_by_stock(db, stock_ids)
     latest_valuations = _latest_valuations_by_stock(db, stock_ids)
     live_valuations = _live_valuation_fields(db, list(latest_valuations.values()))
@@ -446,7 +447,7 @@ def list_pool(db: Session, q: str | None = None, limit: int | None = None, statu
     follow_ups = _earnings_follow_ups(db, active_ids, latest_scores, latest_trends)
     result = []
     for item, stock in rows:
-        row = _pool_item_dict_from_stock(db, item, stock)
+        row = _pool_item_dict_from_stock(db, item, stock, tracks=tracks_by_stock.get(item.stock_id, []))
         score = latest_scores.get(item.stock_id)
         valuation = latest_valuations.get(item.stock_id)
         trend = latest_trends.get(item.stock_id)
@@ -904,16 +905,22 @@ def _pool_item_dict(db: Session, item: StockPoolItem) -> dict:
     return _pool_item_dict_from_stock(db, item, stock)
 
 
-def _pool_item_dict_from_stock(db: Session, item: StockPoolItem, stock: Stock | None) -> dict:
-    tracks = _active_track_summaries_for_stock(db, item.stock_id)
+def _pool_item_dict_from_stock(
+    db: Session,
+    item: StockPoolItem,
+    stock: Stock | None,
+    *,
+    tracks: list[dict] | None = None,
+) -> dict:
+    resolved_tracks = _active_track_summaries_for_stock(db, item.stock_id) if tracks is None else tracks
     return {
         "id": item.id,
         "stock_id": item.stock_id,
         "status": item.status,
         "source": item.source,
         "reason": item.reason,
-        "track_ids": [track["id"] for track in tracks],
-        "tracks": tracks,
+        "track_ids": [track["id"] for track in resolved_tracks],
+        "tracks": resolved_tracks,
         "symbol": stock.symbol if stock else None,
         "stock_code": stock.stock_code if stock else None,
         "stock_name": stock.stock_name if stock else None,
@@ -922,19 +929,28 @@ def _pool_item_dict_from_stock(db: Session, item: StockPoolItem, stock: Stock | 
     }
 
 
-def _active_track_summaries_for_stock(db: Session, stock_id: int) -> list[dict]:
+def _active_track_summaries_by_stock(db: Session, stock_ids: list[int]) -> dict[int, list[dict]]:
+    if not stock_ids:
+        return {}
     # 关系是 active 还不够：赛道本身归档等同软删除，不该再挂在标的上。
     rows = db.execute(
-        select(Track)
-        .join(StockTrackRelation, StockTrackRelation.track_id == Track.id)
+        select(StockTrackRelation.stock_id, Track)
+        .join(Track, StockTrackRelation.track_id == Track.id)
         .where(
-            StockTrackRelation.stock_id == stock_id,
+            StockTrackRelation.stock_id.in_(stock_ids),
             StockTrackRelation.status == "active",
             Track.status != ARCHIVED_STATUS,
         )
-        .order_by(Track.name)
-    ).scalars()
-    return [_track_dict(track) for track in rows]
+        .order_by(StockTrackRelation.stock_id.asc(), Track.name.asc())
+    ).all()
+    grouped: dict[int, list[dict]] = {}
+    for stock_id, track in rows:
+        grouped.setdefault(stock_id, []).append(_track_dict(track))
+    return grouped
+
+
+def _active_track_summaries_for_stock(db: Session, stock_id: int) -> list[dict]:
+    return _active_track_summaries_by_stock(db, [stock_id]).get(stock_id, [])
 
 
 def _latest_scores_by_stock(db: Session, stock_ids: list[int]) -> dict[int, StockScoreSnapshot]:
