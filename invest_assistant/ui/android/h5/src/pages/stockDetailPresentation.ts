@@ -1,6 +1,6 @@
 import type { StockDetail, StockDetailMaterial, StockScoreSnapshot, StockTrendSnapshot, StockValuationSnapshot, ValuationAssumptions } from "../types/api";
 
-export type StockDetailSection = "overview" | "rating" | "valuation" | "trend" | "materials" | "notes";
+export type StockDetailSection = "overview" | "rating" | "valuation" | "trend" | "notes" | "materials" | "disclosures";
 
 export const DEFAULT_STOCK_DETAIL_SECTION: StockDetailSection = "overview";
 
@@ -10,7 +10,8 @@ export const STOCK_DETAIL_SECTIONS: { value: StockDetailSection; label: string }
   { value: "valuation", label: "估值" },
   { value: "trend", label: "趋势" },
   { value: "notes", label: "笔记" },
-  { value: "materials", label: "材料" }
+  { value: "materials", label: "材料" },
+  { value: "disclosures", label: "公告" }
 ];
 
 const SCORE_DIMENSIONS = [

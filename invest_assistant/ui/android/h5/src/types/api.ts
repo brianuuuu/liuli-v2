@@ -431,6 +431,7 @@ export type StockDetail = {
     disclosure_type: string;
     title: string;
     publish_time?: string | null;
+    report_period?: string | null;
     source_url?: string | null;
   }>;
   tracks: Array<{ id: number; track?: { id?: number; name?: string | null } | null }>;

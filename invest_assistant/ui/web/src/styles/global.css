@@ -3935,6 +3935,50 @@ body {
   width: 110px;
 }
 
+.stock-material-title-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.stock-material-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--ll-muted);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.stock-material-source {
+  flex: 0 0 auto;
+}
+
+.stock-material-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stock-material-note {
+  white-space: normal;
+  line-height: 1.5;
+  color: var(--ll-text);
+}
+
+.stock-disclosure-preview {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ll-text);
+}
+
 .stock-valuation-latest {
   margin-bottom: 20px;
 }

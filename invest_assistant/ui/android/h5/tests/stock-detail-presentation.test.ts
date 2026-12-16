@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { parentPathForDetail, sectionForPath } from "../src/app/navigation";
+import {
+  disclosureParseStatusLabel,
+  disclosureReportPeriod,
+  disclosureSourceLabel,
+  disclosureTypeLabel,
+  filterDisclosures,
+  isPeriodicDisclosure
+} from "../../../shared/disclosurePresentation";
 import { scoreAxisRange } from "../src/components/StockDetailCharts";
 import {
   DEFAULT_STOCK_DETAIL_SECTION,
@@ -53,17 +61,44 @@ describe("标的详情路由", () => {
 });
 
 describe("标的详情分区", () => {
-  it("默认进入概览，评级、估值、趋势各自独立成页", () => {
+  it("默认进入概览，评级、估值、趋势、笔记、材料、公告各自独立成页", () => {
     expect(DEFAULT_STOCK_DETAIL_SECTION).toBe("overview");
-    expect(STOCK_DETAIL_SECTIONS.map((item) => item.label)).toEqual(["概览", "评级", "估值", "趋势", "笔记", "材料"]);
+    expect(STOCK_DETAIL_SECTIONS.map((item) => item.label)).toEqual(["概览", "评级", "估值", "趋势", "笔记", "材料", "公告"]);
     expect(STOCK_DETAIL_SECTIONS.map((item) => item.value)).toEqual([
       "overview",
       "rating",
       "valuation",
       "trend",
       "notes",
-      "materials"
+      "materials",
+      "disclosures"
     ]);
+  });
+});
+
+describe("公告展示与筛选口径", () => {
+  it("中文映射公告类型、来源与解析状态，并仅对定期报告展示报告期", () => {
+    expect(disclosureTypeLabel("annual_report")).toBe("年报");
+    expect(disclosureTypeLabel("interim_report")).toBe("半年报");
+    expect(disclosureTypeLabel("quarterly_report")).toBe("季报");
+    expect(disclosureTypeLabel("announcement")).toBe("公告");
+    expect(isPeriodicDisclosure("annual_report")).toBe(true);
+    expect(isPeriodicDisclosure("announcement")).toBe(false);
+    expect(disclosureReportPeriod("annual_report", "2025A")).toBe("2025A");
+    expect(disclosureReportPeriod("annual_report", "603986")).toBeNull();
+    expect(disclosureReportPeriod("announcement", "2025A")).toBeNull();
+    expect(disclosureSourceLabel("cninfo")).toBe("巨潮");
+    expect(disclosureParseStatusLabel("parsed")).toBe("已解析");
+  });
+
+  it("按全部与仅看财报筛选公告列表", () => {
+    const rows = [
+      { id: 1, disclosure_type: "annual_report" },
+      { id: 2, disclosure_type: "announcement" },
+      { id: 3, disclosure_type: "quarterly_report" }
+    ];
+    expect(filterDisclosures(rows, "all").map((item) => item.id)).toEqual([1, 2, 3]);
+    expect(filterDisclosures(rows, "periodic").map((item) => item.id)).toEqual([1, 3]);
   });
 });
 

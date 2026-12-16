@@ -1,5 +1,5 @@
 import { SyncOutlined } from "@ant-design/icons";
-import { Button, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag, Typography, message } from "antd";
+import { Button, Drawer, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag, Typography, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { EChartsOption } from "echarts";
 import ReactECharts from "echarts-for-react";
@@ -8,6 +8,7 @@ import type { Time } from "lightweight-charts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useLiuliTheme } from "../../app/theme";
+import { getParsedDisclosure } from "../../api/disclosures";
 import { listTracks } from "../../api/trackDiscovery";
 import {
   bindStockTrackRelation,
@@ -26,6 +27,7 @@ import { WorkbenchCard } from "../../components/common/WorkbenchCard";
 import { useAsyncData } from "../../hooks/useAsyncData";
 import type {
   StockDetail,
+  StockDetailDisclosure,
   StockDetailValuationSnapshot,
   StockDailyBar,
   StockMaterial,
@@ -42,6 +44,15 @@ import {
 import type { ScoreTrendMetric } from "./scoreTrendChart";
 import { buildLatestRatingOverview, buildLatestRatingRadarOption } from "./stockRatingOverview";
 import { ScoreContinuityDetails } from "./ScoreContinuityDetails";
+import {
+  disclosureParseStatusLabel,
+  disclosureReportPeriod,
+  disclosureSourceLabel,
+  disclosureTypeLabel,
+  filterDisclosures,
+  isPeriodicDisclosure
+} from "../../../../shared/disclosurePresentation";
+import type { DisclosureViewMode } from "../../../../shared/disclosurePresentation";
 import { scoreDelta } from "../../../../shared/scoreContinuity";
 import {
   DEFAULT_MATERIAL_VIEW_MODE,
@@ -78,12 +89,36 @@ const materialTypeLabels: Record<string, string> = {
   company_disclosure: "公告财报"
 };
 
-const directionLabels: Record<string, string> = {
-  positive: "正向",
-  negative: "负向",
-  neutral: "中性",
-  noise: "噪音"
+const materialDirectionMeta: Record<string, { label: string; color: string; dashed?: boolean }> = {
+  positive: { label: "利好", color: "red" },
+  negative: { label: "利空", color: "green" },
+  neutral: { label: "中性", color: "blue" },
+  noise: { label: "噪音", color: "default", dashed: true }
 };
+
+const materialImportanceMeta: Record<string, { label: string; color: string }> = {
+  high: { label: "高", color: "red" },
+  medium: { label: "中", color: "gold" },
+  low: { label: "低", color: "default" }
+};
+
+const materialStatusLabels: Record<string, string> = {
+  pending: "待研判",
+  confirmed: "已确认",
+  ignored: "已忽略"
+};
+
+const disclosureViewModes: { value: DisclosureViewMode; label: string }[] = [
+  { value: "all", label: "全部" },
+  { value: "periodic", label: "仅看财报" }
+];
+
+function parseStatusTagColor(status?: string | null) {
+  if (status === "parsed") return "green";
+  if (status === "parse_failed") return "red";
+  if (status === "downloaded") return "blue";
+  return "default";
+}
 
 function numberText(value?: number | null, suffix = "") {
   return value === null || value === undefined ? "-" : `${Number(value).toFixed(2).replace(/\.00$/, "")}${suffix}`;
@@ -218,7 +253,7 @@ export function StockDetailPage() {
                 },
                 {
                   key: "materials",
-                  label: "材料公告",
+                  label: "材料",
                   children: (
                     <MaterialsTab
                       data={data}
@@ -226,6 +261,11 @@ export function StockDetailPage() {
                       onIgnore={(record) => updateMaterialStatus(record, "ignored")}
                     />
                   )
+                },
+                {
+                  key: "disclosures",
+                  label: "公告",
+                  children: <DisclosuresTab key={data.stock.id} data={data} />
                 },
                 {
                   key: "relations",
@@ -293,7 +333,6 @@ function StockDetailActions({
 
 function StockIdentityPanel({ data }: { data: StockDetail }) {
   const activeTracks = data.tracks.filter((item) => item.status === "active");
-  const sourceItemCount = data.materials.filter((item) => item.material_type === "source_item").length;
   return (
     <WorkbenchCard>
       <div className="stock-detail-identity">
@@ -310,7 +349,7 @@ function StockIdentityPanel({ data }: { data: StockDetail }) {
             </div>
           </div>
           <Metric label="笔记" value={String(data.summary.note_count)} />
-          <Metric label="信息流" value={String(sourceItemCount)} />
+          <Metric label="材料" value={String(data.summary.material_count)} />
         </div>
       </div>
     </WorkbenchCard>
@@ -953,22 +992,71 @@ function MaterialsTab({
   const [viewMode, setViewMode] = useState<MaterialViewMode>(DEFAULT_MATERIAL_VIEW_MODE);
   const visibleMaterials = filterStockMaterials(data.materials, viewMode);
   const columns: ColumnsType<StockMaterial> = [
-    { title: "来源", dataIndex: "material_type", width: 100, render: (value) => materialTypeLabels[value] || value },
     {
       title: "标题",
       dataIndex: "material_title",
-      render: (value, record) => record.material_url ? <a href={record.material_url} target="_blank" rel="noreferrer">{value || "-"}</a> : value || "-"
+      width: 300,
+      render: (value, record) => {
+        const sourceLabel = record.material_source_name || materialTypeLabels[record.material_type] || record.material_type;
+        const summary = record.material_summary && record.material_summary !== value ? record.material_summary : null;
+        return (
+          <div className="stock-material-title-cell">
+            <div>
+              {record.material_url ? (
+                <a href={record.material_url} target="_blank" rel="noreferrer">{value || "-"}</a>
+              ) : (
+                <span>{value || "-"}</span>
+              )}
+            </div>
+            {sourceLabel || summary ? (
+              <div className="stock-material-meta" title={summary || sourceLabel}>
+                {sourceLabel ? <span className="stock-material-source">{sourceLabel}</span> : null}
+                {summary ? <span className="stock-material-summary">{summary}</span> : null}
+              </div>
+            ) : null}
+          </div>
+        );
+      }
     },
-    { title: "时间", dataIndex: "material_time", width: 160, render: formatTime },
-    { title: "重要性", dataIndex: "importance_level", width: 90, render: (value) => value ? <Tag color={value === "high" ? "red" : value === "medium" ? "gold" : "default"}>{value}</Tag> : "-" },
-    { title: "方向", dataIndex: "impact_direction", width: 90, render: (value) => value ? directionLabels[value] || value : "-" },
-    { title: "状态", dataIndex: "status", width: 90 },
-    { title: "公告类型", dataIndex: "disclosure_type", width: 110, render: (value) => value || "-" },
-    { title: "报告期", dataIndex: "report_period", width: 90, render: (value) => value || "-" },
-    { title: "备注", dataIndex: "note", ellipsis: true, render: (value) => value || "-" },
+    {
+      title: "方向",
+      dataIndex: "impact_direction",
+      width: 76,
+      render: (value) => {
+        const meta = value ? materialDirectionMeta[value] : null;
+        if (!meta) return "-";
+        return (
+          <Tag color={meta.color} style={meta.dashed ? { borderStyle: "dashed" } : undefined}>
+            {meta.label}
+          </Tag>
+        );
+      }
+    },
+    {
+      title: "重要性",
+      dataIndex: "importance_level",
+      width: 72,
+      render: (value) => {
+        const meta = value ? materialImportanceMeta[value] : null;
+        return meta ? <Tag color={meta.color}>{meta.label}</Tag> : "-";
+      }
+    },
+    {
+      title: "研判说明",
+      dataIndex: "note",
+      width: 260,
+      render: (value) => value ? <div className="stock-material-note">{value}</div> : "-"
+    },
+    {
+      title: "状态",
+      dataIndex: "status",
+      width: 76,
+      render: (value) => materialStatusLabels[value] || value || "-"
+    },
+    { title: "时间", dataIndex: "material_time", width: 152, render: formatTime },
     {
       title: "操作",
-      width: 130,
+      width: 120,
       render: (_, record) => (
         <Space>
           <Button size="small" disabled={record.status === "confirmed"} onClick={() => onConfirm(record)}>确认</Button>
@@ -982,7 +1070,7 @@ function MaterialsTab({
       <div className="stock-detail-panel">
         <div className="stock-materials-header">
           <div className="stock-detail-subtitle">
-            材料公告
+            材料
             {data.summary.material_count > data.materials.length
               ? `（近 ${data.materials.length} 条 · 共 ${data.summary.material_count} 条）`
               : ""}
@@ -998,9 +1086,131 @@ function MaterialsTab({
             />
           </Space>
         </div>
-        <Table rowKey="id" size="small" dataSource={visibleMaterials} columns={columns} pagination={{ defaultPageSize: 10 }} scroll={{ x: 1100 }} />
+        <Table rowKey="id" size="small" dataSource={visibleMaterials} columns={columns} pagination={{ defaultPageSize: 10 }} scroll={{ x: 960 }} />
       </div>
     </WorkbenchCard>
+  );
+}
+
+function DisclosuresTab({ data }: { data: StockDetail }) {
+  const [viewMode, setViewMode] = useState<DisclosureViewMode>("all");
+  const [preview, setPreview] = useState<StockDetailDisclosure | null>(null);
+  const [previewContent, setPreviewContent] = useState("");
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const previewRequestRef = useRef(0);
+  const visibleDisclosures = useMemo(
+    () => filterDisclosures(data.disclosures, viewMode),
+    [data.disclosures, viewMode]
+  );
+
+  async function openPreview(record: StockDetailDisclosure) {
+    const requestId = ++previewRequestRef.current;
+    setPreview(record);
+    setPreviewContent("");
+    setPreviewLoading(true);
+    try {
+      const content = await getParsedDisclosure(record.id);
+      if (previewRequestRef.current === requestId) setPreviewContent(content);
+    } catch {
+      if (previewRequestRef.current === requestId) setPreviewContent("解析文件不存在或无法读取。");
+    } finally {
+      if (previewRequestRef.current === requestId) setPreviewLoading(false);
+    }
+  }
+
+  function closePreview() {
+    previewRequestRef.current += 1;
+    setPreview(null);
+    setPreviewLoading(false);
+  }
+
+  const columns: ColumnsType<StockDetailDisclosure> = [
+    {
+      title: "标题",
+      dataIndex: "title",
+      render: (value, record) => record.source_url ? (
+        <a href={record.source_url} target="_blank" rel="noreferrer">{value}</a>
+      ) : value
+    },
+    {
+      title: "类型",
+      dataIndex: "disclosure_type",
+      width: 84,
+      render: (value) => (
+        <Tag color={isPeriodicDisclosure(value) ? "blue" : "default"}>{disclosureTypeLabel(value)}</Tag>
+      )
+    },
+    {
+      title: "报告期",
+      dataIndex: "report_period",
+      width: 96,
+      render: (_, record) => disclosureReportPeriod(record.disclosure_type, record.report_period) || "-"
+    },
+    {
+      title: "来源",
+      dataIndex: "source",
+      width: 76,
+      render: (value) => disclosureSourceLabel(value)
+    },
+    {
+      title: "解析状态",
+      dataIndex: "parse_status",
+      width: 88,
+      render: (value) => <Tag color={parseStatusTagColor(value)}>{disclosureParseStatusLabel(value)}</Tag>
+    },
+    { title: "发布时间", dataIndex: "publish_time", width: 152, render: formatTime },
+    {
+      title: "操作",
+      width: 96,
+      render: (_, record) => {
+        if (record.parsed_markdown_path || record.parsed_text_path) {
+          return <Button size="small" onClick={() => void openPreview(record)}>查看正文</Button>;
+        }
+        if (record.source_url) {
+          return <a href={record.source_url} target="_blank" rel="noreferrer">原文</a>;
+        }
+        return "-";
+      }
+    }
+  ];
+
+  return (
+    <>
+      <WorkbenchCard>
+        <div className="stock-detail-panel">
+          <div className="stock-materials-header">
+            <div className="stock-detail-subtitle">公告财报</div>
+            <Space size={8}>
+              <Typography.Text type="secondary">{visibleDisclosures.length} / {data.disclosures.length}</Typography.Text>
+              <Select
+                size="small"
+                value={viewMode}
+                options={disclosureViewModes}
+                onChange={setViewMode}
+                popupMatchSelectWidth={120}
+              />
+            </Space>
+          </div>
+          {visibleDisclosures.length ? (
+            <Table rowKey="id" size="small" dataSource={visibleDisclosures} columns={columns} pagination={{ defaultPageSize: 10 }} scroll={{ x: 820 }} />
+          ) : (
+            <EmptyAction description={viewMode === "periodic" ? "暂无定期财报" : "暂无公告财报"} />
+          )}
+        </div>
+      </WorkbenchCard>
+      <Drawer
+        title={preview?.title || "公告正文"}
+        open={Boolean(preview)}
+        onClose={closePreview}
+        width={680}
+      >
+        {previewLoading ? (
+          <Typography.Text type="secondary">正文加载中...</Typography.Text>
+        ) : (
+          <pre className="stock-disclosure-preview">{previewContent || "暂无已解析正文"}</pre>
+        )}
+      </Drawer>
+    </>
   );
 }
 
@@ -1064,8 +1274,12 @@ function DisclosureList({ rows }: { rows: StockDetail["disclosures"] }) {
     <div className="stock-detail-list">
       {rows.map((item) => (
         <div className="stock-detail-list-item" key={item.id}>
-          <span>{item.disclosure_type}</span>
-          <strong>{item.title}</strong>
+          <span>{disclosureTypeLabel(item.disclosure_type)}</span>
+          <strong>
+            {item.source_url ? (
+              <a href={item.source_url} target="_blank" rel="noreferrer">{item.title}</a>
+            ) : item.title}
+          </strong>
           <em>{formatTime(item.publish_time)}</em>
         </div>
       ))}

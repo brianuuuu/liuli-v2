@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { ExternalLink } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { mobileApi } from "../api/mobileApi";
@@ -6,6 +7,11 @@ import { HorizontalTabPager, type HorizontalTabPagerHandle } from "../components
 import { EmptyState, ErrorState, ListRow, LoadingState, SectionCard } from "../components/Ui";
 import { MaterialCard, materialDetailPath } from "../components/MaterialCard";
 import { ScoreContinuityDetails } from "./ScoreContinuityDetails";
+import {
+  disclosureReportPeriod,
+  disclosureTypeLabel,
+  filterDisclosures
+} from "../../../../shared/disclosurePresentation";
 import { scoreDelta } from "../../../../shared/scoreContinuity";
 import { poolStatusLabel, poolStatusTone } from "./stockPoolGroups";
 import {
@@ -74,7 +80,8 @@ export function StockDetailPage() {
     if (key === "valuation") return <ValuationSection detail={detail} />;
     if (key === "trend") return <TrendSection detail={detail} />;
     if (key === "notes") return <NotesSection detail={detail} />;
-    return <MaterialsSection detail={detail} />;
+    if (key === "materials") return <MaterialsSection detail={detail} />;
+    return <DisclosuresSection detail={detail} />;
   };
   return (
     <DetailFrame title="标的详情">
@@ -393,42 +400,75 @@ function MaterialsSection({ detail }: { detail: StockDetail }) {
   const total = detail.summary?.material_count;
   const truncated = typeof total === "number" && total > detail.materials.length;
   return (
-    <>
-      <SectionCard
-        title="材料"
-        action={
-          <span className="section-card__actions">
-            {truncated ? <em className="section-card__hint">近 {detail.materials.length} 条 · 共 {total} 条</em> : null}
-            <button type="button" className="text-button" onClick={() => setShowAll((value) => !value)}>{showAll ? "只看有效" : "看全部"}</button>
-          </span>
-        }
-      >
-        {visible.length ? (
-          <div className="material-list">
-            {visible.map((item) => (
-              <MaterialCard
-                key={item.id}
-                item={{
-                  id: item.id,
-                  owner: "stock",
-                  direction: item.impact_direction,
-                  title: item.material_title,
-                  summary: item.material_summary,
-                  sourceName: item.material_source_name,
-                  materialTime: item.material_time
-                }}
-                onOpen={(card) => navigate(materialDetailPath(card))}
-              />
-            ))}
+    <SectionCard
+      title="材料"
+      action={
+        <span className="section-card__actions">
+          {truncated ? <em className="section-card__hint">近 {detail.materials.length} 条 · 共 {total} 条</em> : null}
+          <button type="button" className="text-button" onClick={() => setShowAll((value) => !value)}>{showAll ? "只看有效" : "看全部"}</button>
+        </span>
+      }
+    >
+      {visible.length ? (
+        <div className="material-list">
+          {visible.map((item) => (
+            <MaterialCard
+              key={item.id}
+              item={{
+                id: item.id,
+                owner: "stock",
+                direction: item.impact_direction,
+                title: item.material_title,
+                summary: item.material_summary,
+                sourceName: item.material_source_name,
+                materialTime: item.material_time
+              }}
+              onOpen={(card) => navigate(materialDetailPath(card))}
+            />
+          ))}
+        </div>
+      ) : <EmptyState title="暂无材料" detail={showAll ? undefined : "已隐藏噪音和已忽略材料"} />}
+    </SectionCard>
+  );
+}
+
+function DisclosuresSection({ detail }: { detail: StockDetail }) {
+  const [periodicOnly, setPeriodicOnly] = useState(false);
+  const visible = filterDisclosures(detail.disclosures, periodicOnly ? "periodic" : "all");
+  return (
+    <SectionCard
+      title="公告财报"
+      action={
+        <button type="button" className="text-button" onClick={() => setPeriodicOnly((value) => !value)}>
+          {periodicOnly ? "看全部" : "只看财报"}
+        </button>
+      }
+    >
+      {visible.length ? visible.map((item) => {
+        const meta = [
+          disclosureTypeLabel(item.disclosure_type),
+          disclosureReportPeriod(item.disclosure_type, item.report_period),
+          formatDateTime(item.publish_time)
+        ].filter(Boolean).join(" · ");
+        const url = item.source_url?.trim();
+        return url ? (
+          <a className="list-row disclosure-row" key={item.id} href={url} target="_blank" rel="noreferrer">
+            <div className="list-row__body">
+              <strong>{item.title}</strong>
+              <span>{meta}</span>
+            </div>
+            <ExternalLink size={15} className="disclosure-row__icon" aria-hidden="true" />
+          </a>
+        ) : (
+          <div className="list-row disclosure-row" key={item.id}>
+            <div className="list-row__body">
+              <strong>{item.title}</strong>
+              <span>{meta}</span>
+            </div>
           </div>
-        ) : <EmptyState title="暂无材料" detail={showAll ? undefined : "已隐藏噪音和已忽略材料"} />}
-      </SectionCard>
-      <SectionCard title="公告财报">
-        {detail.disclosures.length ? detail.disclosures.slice(0, 20).map((item) => (
-          <ListRow key={item.id} title={item.title} meta={`${item.disclosure_type} · ${formatDateTime(item.publish_time)}`} />
-        )) : <EmptyState title="暂无公告财报" />}
-      </SectionCard>
-    </>
+        );
+      }) : <EmptyState title={periodicOnly ? "暂无定期财报" : "暂无公告财报"} />}
+    </SectionCard>
   );
 }
 

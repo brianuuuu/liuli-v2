@@ -1168,7 +1168,23 @@ describe("mobile H5 app", () => {
           { id: 3, impact_direction: "neutral", status: "pending", material_title: "高管变动" },
           { id: 4, impact_direction: "noise", status: "confirmed", material_title: "无关快讯" }
         ],
-        disclosures: [],
+        disclosures: [
+          {
+            id: 101,
+            disclosure_type: "annual_report",
+            title: "示例股份：2025年年度报告",
+            report_period: "2025A",
+            publish_time: "2026-04-30T20:00:00Z",
+            source_url: "https://example.com/annual.pdf"
+          },
+          {
+            id: 102,
+            disclosure_type: "announcement",
+            title: "示例股份：关于股东增持进展的公告",
+            publish_time: "2026-05-10T18:00:00Z",
+            source_url: null
+          }
+        ],
         notes: []
       }), { status: 200, headers: { "Content-Type": "application/json" } });
     }));
@@ -1191,6 +1207,19 @@ describe("mobile H5 app", () => {
     fireEvent.click(screen.getByRole("button", { name: "看全部" }));
     const noiseCard = (await screen.findByText("无关快讯")).closest(".material-card");
     expect(noiseCard?.querySelector(".material-direction")).toBeNull();
+    // 公告财报已独立拆到「公告」页签，不再混在「材料」页签里
+    expect(screen.queryByText("示例股份：2025年年度报告")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "公告" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "公告" })).toHaveAttribute("aria-pressed", "true"));
+    const annualLink = (await screen.findByText("示例股份：2025年年度报告")).closest("a");
+    expect(annualLink).toHaveAttribute("href", "https://example.com/annual.pdf");
+    expect(annualLink).toHaveTextContent("年报 · 2025A");
+    expect(screen.getByText("示例股份：关于股东增持进展的公告")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "只看财报" }));
+    expect(screen.getByText("示例股份：2025年年度报告")).toBeInTheDocument();
+    expect(screen.queryByText("示例股份：关于股东增持进展的公告")).not.toBeInTheDocument();
   });
 
   it("reloads the note list and its group tabs after a top pull", async () => {
