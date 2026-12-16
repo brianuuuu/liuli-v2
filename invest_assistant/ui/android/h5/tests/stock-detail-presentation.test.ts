@@ -303,17 +303,17 @@ describe("概览：最近变化曲线", () => {
     } as unknown as StockDetail;
     expect(overviewTrends(detail)).toEqual([
       {
-        key: "score", label: "综合评分", from: "B 7.2", to: "A 7.8", direction: "up", date: "2026-08-31", section: "rating",
-        points: [
-          { date: "2026-05-01", value: 7.2, label: "B 7.2" },
-          { date: "2026-08-31", value: 7.8, label: "A 7.8" }
-        ]
-      },
-      {
         key: "trend", label: "趋势", from: "T3", to: "T2", direction: "up", date: "2026-09-11", section: "trend",
         points: [
           { date: "2026-08-01", value: 3, label: "T3" },
           { date: "2026-09-11", value: 2, label: "T2" }
+        ]
+      },
+      {
+        key: "score", label: "综合评分", from: "B 7.2", to: "A 7.8", direction: "up", date: "2026-08-31", section: "rating",
+        points: [
+          { date: "2026-05-01", value: 7.2, label: "B 7.2" },
+          { date: "2026-08-31", value: 7.8, label: "A 7.8" }
         ]
       },
       {

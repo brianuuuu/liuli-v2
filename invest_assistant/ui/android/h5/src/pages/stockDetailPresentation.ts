@@ -260,8 +260,8 @@ export function overviewTrends(detail: StockDetail): OverviewTrend[] {
       label: formatScore(item.expected_market_value_3y)
     }));
   return [
-    trendFromPoints("score", "综合评分", "rating", scorePoints, 1),
     trendFromPoints("trend", "趋势", "trend", trendPoints, -1),
+    trendFromPoints("score", "综合评分", "rating", scorePoints, 1),
     trendFromPoints("valuation", "合理市值", "valuation", valuationPoints, 1)
   ].filter((item): item is OverviewTrend => item !== null);
 }

@@ -727,6 +727,9 @@ html:not(.pager-dragging) .pool-card:active { background: var(--blue-soft); tran
 .stock-profile__metrics span { color: var(--muted); font-size: 11px; }
 .stock-profile__metrics strong { overflow: hidden; font-size: 17px; font-weight: 680; font-variant-numeric: tabular-nums; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 .stock-profile__metrics strong small { margin-left: 5px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.stock-profile__delta { display: inline-flex; margin-left: 4px; font-style: normal; vertical-align: -1px; }
+:root[data-theme="dark"] .stock-profile__delta.positive { color: #f87171; }
+:root[data-theme="dark"] .stock-profile__delta.negative { color: #4ade80; }
 .stock-status { flex: 0 0 auto; padding: 4px 9px; border-radius: 999px; background: var(--panel-soft); color: var(--muted); font-size: 11px; font-weight: 620; line-height: 1.35; white-space: nowrap; }
 .stock-status--focused { background: var(--blue-soft); color: var(--blue); }
 .stock-status--watching { background: #fff3e0; color: #b45309; }

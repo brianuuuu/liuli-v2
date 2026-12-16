@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, ExternalLink } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, ExternalLink } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { mobileApi } from "../api/mobileApi";
@@ -36,6 +36,7 @@ import {
   valuationGapTone,
   valuationHistoryRows,
   valuationModelLabel,
+  type OverviewTrend,
   type StockDetailSection
 } from "./stockDetailPresentation";
 import { DetailFrame } from "./DetailPages";
@@ -73,10 +74,11 @@ export function StockDetailPage() {
     return <DetailFrame title="标的详情"><ErrorState message="标的详情加载失败" onRetry={() => void query.refetch()} /></DetailFrame>;
   }
   const detail = query.data;
+  const trends = overviewTrends(detail);
   // 每个子页签的滚动位置由分页器各自记着，切过去停在上次离开的地方
   const openSection = (next: StockDetailSection) => pager.current?.requestChange(next);
   const renderSection = (key: StockDetailSection) => {
-    if (key === "overview") return <OverviewSection detail={detail} onOpenSection={openSection} />;
+    if (key === "overview") return <OverviewSection trends={trends} onOpenSection={openSection} />;
     if (key === "rating") return <RatingSection detail={detail} />;
     if (key === "valuation") return <ValuationSection detail={detail} />;
     if (key === "trend") return <TrendSection detail={detail} />;
@@ -87,7 +89,7 @@ export function StockDetailPage() {
   return (
     <DetailFrame title="标的详情">
       <div className="page-stack">
-        <StockProfile detail={detail} />
+        <StockProfile detail={detail} trends={trends} />
         <div className="pill-segments pill-segments--compact" data-horizontal-scroll="true" role="group" aria-label="标的详情分区">
           {STOCK_DETAIL_SECTIONS.map((item) => (
             <button
@@ -116,17 +118,32 @@ export function StockDetailPage() {
   );
 }
 
+function ProfileDelta({ direction }: { direction?: OverviewTrend["direction"] }) {
+  if (direction !== "up" && direction !== "down") return null;
+  const Icon = direction === "up" ? ArrowUp : ArrowDown;
+  return (
+    <em
+      className={`stock-profile__delta ${overviewChangeTone(direction)}`}
+      aria-label={direction === "up" ? "较上期上升" : "较上期下降"}
+    >
+      <Icon size={13} strokeWidth={2.5} aria-hidden="true" />
+    </em>
+  );
+}
+
 /**
  * 档案头：顶部标题栏只写“标的详情”，这张卡负责公司名、代码、状态、赛道和三项关键指标。
  * 三项指标和标的池卡片的三个角标一一对应：趋势、评级、三年空间。
  */
-function StockProfile({ detail }: { detail: StockDetail }) {
+function StockProfile({ detail, trends }: { detail: StockDetail; trends: OverviewTrend[] }) {
   const status = detail.pool?.status ?? detail.stock.status;
   const tracks = trackNames(detail);
   const code = detail.stock.stock_code?.trim();
   const score = detail.latest_score;
   const gap = detail.latest_valuation?.expectation_gap_rate;
   const trendLevel = detail.latest_trend?.trend_level;
+  const trendDirection = trends.find((item) => item.key === "trend")?.direction;
+  const scoreDirection = trends.find((item) => item.key === "score")?.direction;
   return (
     <section className="stock-profile">
       <div className="stock-profile__head">
@@ -142,10 +159,20 @@ function StockProfile({ detail }: { detail: StockDetail }) {
         </div>
       ) : null}
       <div className="stock-profile__metrics">
-        <div><span>趋势</span><strong className={trendLevelTone(trendLevel)}>{trendLevel || "-"}</strong></div>
+        <div>
+          <span>趋势</span>
+          <strong className={trendLevelTone(trendLevel)}>
+            {trendLevel || "-"}
+            {trendLevel ? <ProfileDelta direction={trendDirection} /> : null}
+          </strong>
+        </div>
         <div>
           <span>评级</span>
-          <strong>{score?.investment_level || "-"}{score ? <small>{formatNumber(score.total_score, 2)}</small> : null}</strong>
+          <strong>
+            {score?.investment_level || "-"}
+            {score ? <small>{formatNumber(score.total_score, 2)}</small> : null}
+            {score ? <ProfileDelta direction={scoreDirection} /> : null}
+          </strong>
         </div>
         <div><span>三年空间</span><strong className={valuationGapTone(gap)}>{formatValuationGap(gap)}</strong></div>
       </div>
@@ -154,11 +181,10 @@ function StockProfile({ detail }: { detail: StockDetail }) {
 }
 
 /**
- * 概览拆成三张独立指标卡：综合评分、趋势、合理市值各自成卡，
- * 卡头展示日期与上一期 → 最新，整张卡可点进对应页签看明细。
+ * 概览拆成三张独立指标卡：趋势、综合评分、合理市值各自成卡，
+ * 顺序与顶部三项指标对应，整张卡可点进对应页签看明细。
  */
-function OverviewSection({ detail, onOpenSection }: { detail: StockDetail; onOpenSection: (section: StockDetailSection) => void }) {
-  const trends = overviewTrends(detail);
+function OverviewSection({ trends, onOpenSection }: { trends: OverviewTrend[]; onOpenSection: (section: StockDetailSection) => void }) {
   if (!trends.length) {
     return <SectionCard><EmptyState title="暂无研究记录" detail="等待研究员写入评级、估值或趋势" /></SectionCard>;
   }
