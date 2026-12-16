@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink } from "lucide-react";
+import { ChevronRight, ExternalLink } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { mobileApi } from "../api/mobileApi";
 import { HorizontalTabPager, type HorizontalTabPagerHandle } from "../components/HorizontalTabPager";
+import { OVERVIEW_TREND_CHART_HEIGHT } from "../components/stockCharts";
 import { EmptyState, ErrorState, ListRow, LoadingState, SectionCard } from "../components/Ui";
 import { MaterialCard, materialDetailPath } from "../components/MaterialCard";
 import { ScoreContinuityDetails } from "./ScoreContinuityDetails";
@@ -153,8 +154,8 @@ function StockProfile({ detail }: { detail: StockDetail }) {
 }
 
 /**
- * 概览只看「最近变化」：评级总分、趋势 T 级、三年合理市值各一条历次研究的曲线，
- * 标题行写上一期 → 最新，点标题行进对应页签看明细。
+ * 概览拆成三张独立指标卡：综合评分、趋势、合理市值各自成卡，
+ * 卡头展示日期与上一期 → 最新，整张卡可点进对应页签看明细。
  */
 function OverviewSection({ detail, onOpenSection }: { detail: StockDetail; onOpenSection: (section: StockDetailSection) => void }) {
   const trends = overviewTrends(detail);
@@ -162,26 +163,30 @@ function OverviewSection({ detail, onOpenSection }: { detail: StockDetail; onOpe
     return <SectionCard><EmptyState title="暂无研究记录" detail="等待研究员写入评级、估值或趋势" /></SectionCard>;
   }
   return (
-    <SectionCard title="最近变化">
-      <div className="stock-overview-trends">
-        {trends.map((item) => (
-          <section className="stock-overview-trend" key={item.key}>
-            <button type="button" className="stock-overview-trend__head" onClick={() => onOpenSection(item.section)}>
-              <span>{item.label}</span>
-              {/* 旧值压灰，只给新值上涨跌色，一眼看到现在落在哪 */}
-              <b>
-                {item.from === null ? <em>首次</em> : item.from === item.to ? null : <><s>{item.from}</s><i>→</i></>}
-                <strong className={overviewChangeTone(item.direction)}>{item.to}</strong>
-              </b>
+    <>
+      {trends.map((item) => (
+        <SectionCard
+          key={item.key}
+          className="stock-overview-card"
+          onClick={() => onOpenSection(item.section)}
+        >
+          <header className="stock-overview-card__head">
+            <div className="stock-overview-card__title">
+              <h2>{item.label}</h2>
               <time>{item.date.slice(5) || "-"}</time>
-            </button>
-            <Suspense fallback={<ChartFallback height={118} />}>
-              <ResearchTrendLine kind={item.key} points={item.points} />
-            </Suspense>
-          </section>
-        ))}
-      </div>
-    </SectionCard>
+            </div>
+            <div className="stock-overview-card__value">
+              {item.from === null ? <em>首次</em> : item.from === item.to ? null : <><s>{item.from}</s><i>→</i></>}
+              <strong className={`stock-overview-card__badge ${overviewChangeTone(item.direction)}`.trim()}>{item.to}</strong>
+              <ChevronRight size={15} className="stock-overview-card__chevron" aria-hidden="true" />
+            </div>
+          </header>
+          <Suspense fallback={<ChartFallback height={OVERVIEW_TREND_CHART_HEIGHT} />}>
+            <ResearchTrendLine kind={item.key} direction={item.direction} points={item.points} />
+          </Suspense>
+        </SectionCard>
+      ))}
+    </>
   );
 }
 

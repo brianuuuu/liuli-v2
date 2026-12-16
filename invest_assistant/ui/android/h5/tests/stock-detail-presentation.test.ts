@@ -8,7 +8,7 @@ import {
   filterDisclosures,
   isPeriodicDisclosure
 } from "../../../shared/disclosurePresentation";
-import { scoreAxisRange } from "../src/components/StockDetailCharts";
+import { buildResearchTrendOption, trendKeyPointIndices } from "../src/components/StockDetailCharts";
 import {
   DEFAULT_STOCK_DETAIL_SECTION,
   STOCK_DETAIL_SECTIONS,
@@ -357,11 +357,72 @@ describe("概览：最近变化曲线", () => {
   });
 });
 
-describe("评分曲线纵轴", () => {
-  it("整数上下界、等距刻度，跨度大时两分一格且补成偶数", () => {
-    expect(scoreAxisRange([7.1, 8.3])).toEqual({ min: 6, max: 9, interval: 1 });
-    expect(scoreAxisRange([3.2, 8.9])).toEqual({ min: 2, max: 10, interval: 2 });
-    expect(scoreAxisRange([0.2, 9.8])).toEqual({ min: 0, max: 10, interval: 2 });
-    expect(scoreAxisRange([7.5])).toEqual({ min: 7, max: 8, interval: 1 });
+describe("概览图表配置", () => {
+  it("评分与合理市值在记录不超过 4 期时渲染低频圆角细柱，隐藏左纵轴并按方向着色", () => {
+    const scoreOpt = buildResearchTrendOption({
+      kind: "score",
+      direction: "down",
+      mode: "light",
+      points: [
+        { date: "2026-08-30", value: 7.6, label: "B 7.6" },
+        { date: "2026-10-29", value: 7.19, label: "B 7.19" }
+      ]
+    });
+    expect(scoreOpt.yAxis.show).toBe(false);
+    expect(scoreOpt.series[0].type).toBe("bar");
+    // 同评级不重复标字母，直接展示具体分值；最新柱按方向着色
+    expect(scoreOpt.series[0].data.map((item) => item.label.formatter)).toEqual(["7.6", "7.19"]);
+    expect(scoreOpt.series[0].data[1].itemStyle.color).toBe("#16a34a");
+
+    const gradeShiftOpt = buildResearchTrendOption({
+      kind: "score",
+      direction: "up",
+      mode: "light",
+      points: [
+        { date: "2026-06-15", value: 7.4, label: "B 7.4" },
+        { date: "2026-08-30", value: 7.8, label: "B 7.8" },
+        { date: "2026-11-18", value: 8.35, label: "A 8.35" }
+      ]
+    });
+    expect(gradeShiftOpt.series[0].data.map((item) => item.label.formatter)).toEqual(["B 7.4", "7.8", "A 8.35"]);
+    expect(gradeShiftOpt.series[0].data[2].itemStyle.color).toBe("#dc2626");
+  });
+
+  it("评分与合理市值超过 4 期时自动切换为轻量曲线，并仅在首尾和极值处标值", () => {
+    const opt = buildResearchTrendOption({
+      kind: "valuation",
+      direction: "up",
+      mode: "light",
+      points: [
+        { date: "2026-01-10", value: 180, label: "180" },
+        { date: "2026-03-10", value: 190, label: "190" },
+        { date: "2026-05-10", value: 240, label: "240" },
+        { date: "2026-07-10", value: 215, label: "215" },
+        { date: "2026-09-10", value: 230, label: "230" }
+      ]
+    });
+    expect(opt.yAxis.show).toBe(false);
+    expect(opt.series[0].type).toBe("line");
+    expect(opt.series[0].data.map((item) => item.label.show)).toEqual([true, false, true, false, true]);
+  });
+
+  it("趋势阶梯线只保留首点、变档拐点与末点，末期掉档时标签左移避开竖线", () => {
+    const points = [
+      { date: "2026-09-12", value: 4, label: "T4" },
+      { date: "2026-09-20", value: 3, label: "T3" },
+      { date: "2026-10-03", value: 3, label: "T3" },
+      { date: "2026-11-13", value: 3, label: "T3" },
+      { date: "2026-12-12", value: 4, label: "T4" }
+    ];
+    expect(trendKeyPointIndices(points)).toEqual([0, 1, 4]);
+    const opt = buildResearchTrendOption({ kind: "trend", direction: "down", mode: "light", points });
+    expect(opt.yAxis.show).toBe(false);
+    expect("inverse" in opt.yAxis && opt.yAxis.inverse).toBe(true);
+    const series = opt.series[0];
+    expect(series.type).toBe("line");
+    if (series.type !== "line" || !("step" in series)) throw new Error("expected trend step series");
+    expect(series.step).toBe("end");
+    expect(series.data.map((item) => item.symbolSize)).toEqual([6, 6, 0, 0, 8]);
+    expect(series.data[4].label.position).toBe("left");
   });
 });

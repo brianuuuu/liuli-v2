@@ -846,17 +846,22 @@ summary.track-cycle-summary::after { content: "+"; color: var(--muted); text-ali
 .stock-detail-copy span { color: var(--muted); font-size: 12px; }
 .stock-detail-copy p { margin: 4px 0 0; font-size: var(--content-font-size); line-height: 1.62; }
 .stock-detail-meta { margin-top: 12px; color: var(--subtle); font-size: 11px; }
-/* 概览「最近变化」：每个指标一段，标题行（指标 | 上一期 → 最新 | 日期）下面是它的曲线，段与段之间分隔线 */
-.stock-overview-trends { display: grid; }
-.stock-overview-trend + .stock-overview-trend { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
-.stock-overview-trend__head { display: flex; width: 100%; align-items: baseline; gap: 12px; padding: 8px 0 4px; text-align: left; }
-.stock-overview-trend__head span { flex: 0 0 64px; color: var(--muted); font-size: 12px; }
-.stock-overview-trend__head b { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 560; font-variant-numeric: tabular-nums; }
-.stock-overview-trend__head b i { margin: 0 6px; color: var(--subtle); font-style: normal; font-weight: 400; }
-.stock-overview-trend__head b s { color: var(--muted); font-weight: 400; text-decoration: none; }
-.stock-overview-trend__head b strong { font-weight: 650; }
-.stock-overview-trend__head b em { margin-right: 6px; color: var(--subtle); font-size: 12px; font-style: normal; font-weight: 400; }
-.stock-overview-trend__head time { flex: 0 0 auto; color: var(--subtle); font-size: 11px; font-variant-numeric: tabular-nums; }
+/* 概览三张独立指标卡：卡头左指标+日期、右上一期→最新角标与轻箭头，下方是去轴轻量图 */
+.stock-overview-card { cursor: pointer; }
+.stock-overview-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.stock-overview-card__title { display: flex; min-width: 0; align-items: baseline; gap: 8px; }
+.stock-overview-card__title h2 { margin: 0; font-size: 14px; font-weight: 660; }
+.stock-overview-card__title time { color: var(--subtle); font-size: 11px; font-variant-numeric: tabular-nums; }
+.stock-overview-card__value { display: flex; flex: 0 0 auto; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+.stock-overview-card__value s { color: var(--muted); font-size: 12px; font-weight: 400; text-decoration: none; }
+.stock-overview-card__value i { color: var(--subtle); font-size: 11px; font-style: normal; }
+.stock-overview-card__value em { color: var(--subtle); font-size: 11px; font-style: normal; font-weight: 400; }
+.stock-overview-card__badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 6px; background: var(--blue-soft); color: var(--blue); font-size: 13px; font-weight: 650; line-height: 1.3; }
+.stock-overview-card__badge.positive { background: var(--rise-soft); color: #dc2626; }
+.stock-overview-card__badge.negative { background: var(--fall-soft); color: #16a34a; }
+:root[data-theme="dark"] .stock-overview-card__badge.positive { color: #f87171; }
+:root[data-theme="dark"] .stock-overview-card__badge.negative { color: #4ade80; }
+.stock-overview-card__chevron { flex: none; color: var(--subtle); }
 .stock-trend-head { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 .stock-trend-head > div { min-width: 0; }
 .stock-trend-head > div b { display: block; font-size: 15px; font-weight: 650; }
