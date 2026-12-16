@@ -412,6 +412,13 @@ export type StockDetail = {
     status?: string | null;
   };
   pool?: { status?: string | null } | null;
+  summary?: {
+    track_count?: number;
+    material_count?: number;
+    high_importance_material_count?: number;
+    note_count?: number;
+    last_updated_at?: string | null;
+  };
   latest_score?: StockScoreSnapshot | null;
   score_history: StockScoreSnapshot[];
   latest_valuation?: StockValuationSnapshot | null;

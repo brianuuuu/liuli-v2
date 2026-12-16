@@ -1157,6 +1157,7 @@ describe("mobile H5 app", () => {
       return new Response(JSON.stringify({
         stock: { id: 12, stock_name: "示例股份", stock_code: "600000", status: "watching" },
         pool: null,
+        summary: { material_count: 80 },
         tracks: [],
         latest_score: null,
         latest_valuation: null,
@@ -1184,6 +1185,7 @@ describe("mobile H5 app", () => {
     expect(positive.closest(".material-card")).toHaveTextContent("订单超预期");
     expect(screen.getByText("利空")).toHaveClass("material-direction--negative");
     expect(screen.getByText("中性")).toHaveClass("material-direction--neutral");
+    expect(screen.getByText("近 4 条 · 共 80 条")).toBeInTheDocument();
     expect(screen.queryByText("无关快讯")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "看全部" }));

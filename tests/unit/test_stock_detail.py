@@ -1,7 +1,7 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from invest_assistant.bootstrap.database import Base
@@ -18,7 +18,12 @@ from invest_assistant.modules.stock_analysis.models import (
     StockTrendSnapshot,
     StockValuationSnapshot,
 )
-from invest_assistant.modules.stock_analysis.service import get_stock_detail, get_stock_material_detail
+from invest_assistant.modules.stock_analysis.service import (
+    STOCK_DETAIL_DISCLOSURE_LIMIT,
+    STOCK_DETAIL_MATERIAL_LIMIT,
+    get_stock_detail,
+    get_stock_material_detail,
+)
 from invest_assistant.modules.track_discovery.models import Track
 
 
@@ -337,3 +342,97 @@ def test_get_stock_material_detail_covers_three_material_types():
     assert disclosure_detail["report_period"] == "2025A"
 
     assert get_stock_material_detail(db, 9999) is None
+
+
+def test_stock_detail_caps_materials_and_disclosures_without_n_plus_one():
+    db = make_session()
+    stock = Stock(stock_code="000333", stock_name="美的集团", symbol="000333.SZ")
+    track_b = Track(name="海外制造", status="active")
+    track_a = Track(name="智能家电", status="active")
+    track_archived = Track(name="归档赛道", status="archived")
+    db.add_all([stock, track_b, track_a, track_archived])
+    db.flush()
+    db.add_all(
+        [
+            StockPoolItem(stock_id=stock.id, status="focused", source="manual"),
+            StockTrackRelation(stock_id=stock.id, track_id=track_b.id, status="active"),
+            StockTrackRelation(stock_id=stock.id, track_id=track_a.id, status="active"),
+            StockTrackRelation(stock_id=stock.id, track_id=track_archived.id, status="active"),
+        ]
+    )
+
+    base_time = datetime(2026, 6, 1, 8, 0, tzinfo=timezone.utc)
+    total_materials = STOCK_DETAIL_MATERIAL_LIMIT + 8
+    total_disclosures = STOCK_DETAIL_DISCLOSURE_LIMIT + 5
+    long_content = "海外订单持续放量，利润率保持稳健增长。" * 200
+
+    sources = [
+        SourceItem(
+            source_type="news",
+            source_name="manual",
+            title=f"资讯材料 {idx}",
+            content=long_content if idx == total_materials - 1 else f"摘要正文 {idx}",
+            publish_time=base_time + timedelta(minutes=idx),
+        )
+        for idx in range(total_materials)
+    ]
+    disclosures = [
+        CompanyDisclosure(
+            stock_id=stock.id,
+            source="cninfo",
+            disclosure_type="announcement",
+            title=f"公司公告 {idx}",
+            publish_time=base_time + timedelta(hours=idx),
+        )
+        for idx in range(total_disclosures)
+    ]
+    db.add_all(sources)
+    db.add_all(disclosures)
+    db.flush()
+
+    newest_updated_at = datetime(2099, 1, 1, 8, 0, tzinfo=timezone.utc)
+    db.add_all(
+        [
+            StockMaterial(
+                stock_id=stock.id,
+                material_type="source_item",
+                material_id=source.id,
+                impact_direction="positive",
+                # 最老的几条也标高重要，确保 summary 聚合不受截断影响
+                importance_level="high" if idx < 3 or idx == total_materials - 1 else "medium",
+                status="confirmed",
+                updated_at=newest_updated_at if idx == 0 else base_time + timedelta(minutes=idx),
+            )
+            for idx, source in enumerate(sources)
+        ]
+    )
+    db.commit()
+
+    executed_sql: list[str] = []
+    engine = db.get_bind()
+
+    def record_sql(_conn, _cursor, statement, _parameters, _context, _executemany):
+        executed_sql.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record_sql)
+    try:
+        detail = get_stock_detail(db, stock.id)
+    finally:
+        event.remove(engine, "before_cursor_execute", record_sql)
+
+    assert detail is not None
+    assert len(detail["materials"]) == STOCK_DETAIL_MATERIAL_LIMIT
+    assert detail["materials"][0]["material_title"] == f"资讯材料 {total_materials - 1}"
+    assert detail["materials"][-1]["material_title"] == "资讯材料 8"
+    assert detail["materials"][0]["material_summary"] == f"{long_content[:240]}..."
+    assert detail["summary"]["material_count"] == total_materials
+    assert detail["summary"]["high_importance_material_count"] == 4
+    assert detail["summary"]["last_updated_at"].replace(tzinfo=timezone.utc) == newest_updated_at
+
+    assert len(detail["disclosures"]) == STOCK_DETAIL_DISCLOSURE_LIMIT
+    assert detail["disclosures"][0]["title"] == f"公司公告 {total_disclosures - 1}"
+    assert detail["disclosures"][-1]["title"] == "公司公告 5"
+
+    assert [track["name"] for track in detail["pool"]["tracks"]] == ["智能家电", "海外制造"]
+    # 消除 N+1 与重复赛道查询后，查询次数与材料数无关，保持常数级
+    assert len(executed_sql) <= 15

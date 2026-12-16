@@ -3,7 +3,7 @@ import { readFile, stat } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { brotliCompressSync, gzipSync, constants as zlibConstants } from "node:zlib";
+import { brotliCompressSync, createBrotliCompress, createGzip, gzipSync, constants as zlibConstants } from "node:zlib";
 
 const MIME_TYPES = new Map([
   [".css", "text/css; charset=utf-8"],
@@ -48,6 +48,64 @@ const HOP_BY_HOP_RESPONSE_HEADERS = new Set([
   "transfer-encoding"
 ]);
 const DEFAULT_MAX_BODY_BYTES = 20 * 1024 * 1024;
+const MIN_API_COMPRESS_BYTES = 1024;
+
+function parseAcceptEncodingWeight(raw) {
+  const match = /;\s*q\s*=\s*([0-9.]+)/i.exec(raw);
+  if (!match) return 1;
+  const value = Number(match[1]);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function negotiateApiEncoding(acceptEncoding) {
+  if (!acceptEncoding) return null;
+  let brWeight = 0;
+  let gzipWeight = 0;
+  for (const part of String(acceptEncoding).split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const token = trimmed.split(";", 1)[0].trim().toLowerCase();
+    const weight = parseAcceptEncodingWeight(trimmed);
+    if (token === "br") brWeight = Math.max(brWeight, weight);
+    else if (token === "gzip") gzipWeight = Math.max(gzipWeight, weight);
+  }
+  if (brWeight <= 0 && gzipWeight <= 0) return null;
+  return brWeight >= gzipWeight ? "br" : "gzip";
+}
+
+function isCompressibleApiContentType(contentType) {
+  const mime = String(contentType || "").split(";", 1)[0].trim().toLowerCase();
+  if (!mime || mime === "text/event-stream") return false;
+  return (
+    mime === "application/json"
+    || mime.endsWith("+json")
+    || mime === "application/javascript"
+    || mime === "text/javascript"
+    || mime === "image/svg+xml"
+    || mime.startsWith("text/")
+  );
+}
+
+function appendVaryHeader(response, value) {
+  const existing = response.getHeader("vary");
+  if (!existing) {
+    response.setHeader("Vary", value);
+    return;
+  }
+  const parts = String(existing).split(",").map((item) => item.trim()).filter(Boolean);
+  if (!parts.some((item) => item.toLowerCase() === value.toLowerCase())) {
+    response.setHeader("Vary", [...parts, value].join(", "));
+  }
+}
+
+function createApiCompressor(encoding) {
+  if (encoding === "br") {
+    return createBrotliCompress({
+      params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 }
+    });
+  }
+  return createGzip({ level: 6 });
+}
 
 function parseOption(args, name, fallback) {
   const index = args.indexOf(name);
@@ -194,8 +252,41 @@ export function startStaticServer({
       response.end();
       return;
     }
+
+    const rawLengthHeader = upstream.headers.get("content-length");
+    const rawLength = rawLengthHeader === null ? null : Number(rawLengthHeader);
+    const shouldCheckCompress =
+      upstream.status >= 200
+      && upstream.status !== 204
+      && upstream.status !== 206
+      && upstream.status !== 304
+      && !upstream.headers.get("content-encoding")
+      && !upstream.headers.has("content-range")
+      && !/\bno-transform\b/i.test(upstream.headers.get("cache-control") || "")
+      && isCompressibleApiContentType(upstream.headers.get("content-type"))
+      && (rawLength === null || !Number.isFinite(rawLength) || rawLength >= MIN_API_COMPRESS_BYTES);
+    const encoding = shouldCheckCompress
+      ? negotiateApiEncoding(request.headers["accept-encoding"])
+      : null;
+
+    if (shouldCheckCompress) {
+      appendVaryHeader(response, "Accept-Encoding");
+    }
+    if (encoding) {
+      response.setHeader("Content-Encoding", encoding);
+      const etag = response.getHeader("etag");
+      if (typeof etag === "string" && etag.startsWith("\"")) {
+        response.setHeader("ETag", `W/${etag}`);
+      }
+    }
+
     try {
-      await pipeline(Readable.fromWeb(upstream.body), response);
+      const upstreamStream = Readable.fromWeb(upstream.body);
+      if (encoding) {
+        await pipeline(upstreamStream, createApiCompressor(encoding), response);
+      } else {
+        await pipeline(upstreamStream, response);
+      }
     } catch (error) {
       console.error(`[proxy] ${method} ${url.pathname} 响应中断：${errorCode(error) || error?.message}`);
       response.destroy();

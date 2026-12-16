@@ -981,7 +981,12 @@ function MaterialsTab({
     <WorkbenchCard>
       <div className="stock-detail-panel">
         <div className="stock-materials-header">
-          <div className="stock-detail-subtitle">材料公告</div>
+          <div className="stock-detail-subtitle">
+            材料公告
+            {data.summary.material_count > data.materials.length
+              ? `（近 ${data.materials.length} 条 · 共 ${data.summary.material_count} 条）`
+              : ""}
+          </div>
           <Space size={8}>
             <Typography.Text type="secondary">{visibleMaterials.length} / {data.materials.length}</Typography.Text>
             <Select

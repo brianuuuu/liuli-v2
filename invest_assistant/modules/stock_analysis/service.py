@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 import math
 import json
 import re
+from typing import NamedTuple
 
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
@@ -68,6 +69,20 @@ EARNINGS_FOLLOW_UP_START_PERIOD = "2026-Q3"
 # 日线按年看周期，通用分页上限 100 只够五个月；与 MCP 注册表里 get_daily_bars 的
 # max_result_limit 保持一致，约三年交易日。
 DAILY_BAR_MAX_LIMIT = 800
+# 标的详情只回最近若干条材料与公告，避免单次请求拖慢移动端；完整计数仍由 summary 聚合返回。
+STOCK_DETAIL_MATERIAL_LIMIT = 50
+STOCK_DETAIL_DISCLOSURE_LIMIT = 20
+# 列表摘要只需前 240 字，SQL 侧先截前缀避免把整篇长文从数据库拉回内存。
+_SOURCE_SUMMARY_PREFIX_CHARS = 2000
+
+
+class _SourceSummaryRef(NamedTuple):
+    title: str | None
+    content: str | None
+    source_name: str | None
+    source_url: str | None
+    publish_time: datetime | None
+    created_at: datetime | None
 
 MAJOR_A_SHARE_INDICES = [
     {"code": "000001.SH", "name": "上证指数"},
@@ -663,7 +678,13 @@ def _last_inserted_per_research_day(rows, day_of, group_of=None):
     return kept
 
 
-def get_stock_detail(db: Session, stock_id: int) -> dict | None:
+def get_stock_detail(
+    db: Session,
+    stock_id: int,
+    *,
+    material_limit: int | None = STOCK_DETAIL_MATERIAL_LIMIT,
+    disclosure_limit: int | None = STOCK_DETAIL_DISCLOSURE_LIMIT,
+) -> dict | None:
     stock = db.get(Stock, stock_id)
     if stock is None:
         return None
@@ -696,27 +717,41 @@ def get_stock_detail(db: Session, stock_id: int) -> dict | None:
         ),
         lambda item: item.research_date,
     )
-    materials = list_stock_materials(db, stock_id)
-    disclosures = [_disclosure_dict(item) for item in _stock_disclosures(db, stock_id, materials)]
+    material_stats = _stock_material_stats(db, stock_id)
+    materials = list_stock_materials(db, stock_id, limit=material_limit)
+    disclosures = [
+        _disclosure_dict(item)
+        for item in _stock_disclosures(db, stock_id, materials, limit=disclosure_limit)
+    ]
     tracks = list_track_relations(db, stock_id)
+    active_pool_tracks = sorted(
+        (
+            item["track"]
+            for item in tracks
+            if item.get("status") == "active"
+            and item.get("track") is not None
+            and item["track"].get("status") != ARCHIVED_STATUS
+        ),
+        key=lambda track: str(track.get("name") or ""),
+    )
     notes = list_stock_notes(db, stock_id)
     tags = _stock_tag_bindings(db, stock_id)
     last_updated_candidates = [
         stock.updated_at,
         pool_item.updated_at if pool_item else None,
         *(item.updated_at for item in notes),
-        *(item.get("updated_at") for item in materials),
+        material_stats["last_updated_at"],
     ]
     latest_valuation = _valuation_snapshot_dict(valuation_history[-1]) if valuation_history else None
     if latest_valuation is not None:
         latest_valuation.update(_live_valuation_fields(db, [valuation_history[-1]]).get(valuation_history[-1].id, {}))
     return {
         "stock": _stock_dict(stock),
-        "pool": _pool_item_dict_from_stock(db, pool_item, stock) if pool_item else None,
+        "pool": _pool_item_dict_from_stock(db, pool_item, stock, tracks=active_pool_tracks) if pool_item else None,
         "summary": {
             "track_count": len([item for item in tracks if item.get("status") == "active"]),
-            "material_count": len(materials),
-            "high_importance_material_count": len([item for item in materials if item.get("importance_level") == "high"]),
+            "material_count": material_stats["total"],
+            "high_importance_material_count": material_stats["high_importance"],
             "note_count": len(notes),
             "last_updated_at": _max_datetime(last_updated_candidates),
         },
@@ -861,25 +896,34 @@ def _stock_tag_bindings(db: Session, stock_id: int) -> list[dict]:
     ]
 
 
-def _stock_disclosures(db: Session, stock_id: int, materials: list[dict]) -> list[CompanyDisclosure]:
-    disclosure_ids = [
-        int(item["material_id"])
-        for item in materials
-        if item.get("material_type") == "company_disclosure" and item.get("material_id") is not None
-    ]
-    conditions = [CompanyDisclosure.stock_id == stock_id]
-    if disclosure_ids:
-        conditions.append(CompanyDisclosure.id.in_(disclosure_ids))
-    rows = list(db.scalars(select(CompanyDisclosure).where(or_(*conditions))))
-    deduped = {row.id: row for row in rows}
-    return sorted(
-        deduped.values(),
-        key=lambda item: (
-            item.publish_time or item.created_at,
-            item.id,
-        ),
-        reverse=True,
+def _stock_disclosures(
+    db: Session,
+    stock_id: int,
+    materials: list[dict],
+    *,
+    limit: int | None = STOCK_DETAIL_DISCLOSURE_LIMIT,
+) -> list[CompanyDisclosure]:
+    disclosure_ids = sorted(
+        {
+            int(item["material_id"])
+            for item in materials
+            if item.get("material_type") == "company_disclosure" and item.get("material_id") is not None
+        }
     )
+    condition = (
+        or_(CompanyDisclosure.stock_id == stock_id, CompanyDisclosure.id.in_(disclosure_ids))
+        if disclosure_ids
+        else CompanyDisclosure.stock_id == stock_id
+    )
+    order_time = func.coalesce(CompanyDisclosure.publish_time, CompanyDisclosure.created_at)
+    stmt = (
+        select(CompanyDisclosure)
+        .where(condition)
+        .order_by(order_time.desc(), CompanyDisclosure.id.desc())
+    )
+    if limit is not None:
+        stmt = stmt.limit(limit)
+    return list(db.scalars(stmt))
 
 
 def _disclosure_dict(item: CompanyDisclosure) -> dict:
@@ -2033,22 +2077,79 @@ def _isoformat(value: object) -> str | None:
     return value.isoformat() if hasattr(value, "isoformat") else None
 
 
-def _material_sort_value(item: dict) -> str:
-    value = item.get("material_time") or _isoformat(item.get("updated_at")) or _isoformat(item.get("created_at")) or ""
-    return str(value)
+def _stock_material_stats(db: Session, stock_id: int) -> dict:
+    """详情只回最近若干条材料，计数与更新时间走单条聚合查询。"""
+    row = db.execute(
+        select(
+            func.count(StockMaterial.id),
+            func.sum(case((StockMaterial.importance_level == "high", 1), else_=0)),
+            func.max(StockMaterial.updated_at),
+        ).where(StockMaterial.stock_id == stock_id)
+    ).one()
+    return {
+        "total": int(row[0] or 0),
+        "high_importance": int(row[1] or 0),
+        "last_updated_at": row[2],
+    }
 
 
-def _sort_material_dicts_desc(items: list[dict]) -> list[dict]:
-    return sorted(items, key=lambda item: (_material_sort_value(item), int(item.get("id") or 0)), reverse=True)
-
-
-def list_stock_materials(db: Session, stock_id: int) -> list[dict]:
-    stmt = (
-        select(StockMaterial)
-        .where(StockMaterial.stock_id == stock_id)
-        .order_by(StockMaterial.updated_at.desc(), StockMaterial.id.desc())
+def _stock_material_joined_select(effective_time):
+    return (
+        select(
+            StockMaterial,
+            SourceItem.id.label("source_id"),
+            SourceItem.title.label("source_title"),
+            func.substr(SourceItem.content, 1, _SOURCE_SUMMARY_PREFIX_CHARS).label("source_content_prefix"),
+            SourceItem.source_name.label("source_name"),
+            SourceItem.source_url.label("source_url"),
+            SourceItem.publish_time.label("source_publish_time"),
+            SourceItem.created_at.label("source_created_at"),
+            CompanyDisclosure,
+            effective_time.label("effective_time"),
+        )
+        .outerjoin(
+            SourceItem,
+            and_(StockMaterial.material_type == "source_item", StockMaterial.material_id == SourceItem.id),
+        )
+        .outerjoin(
+            CompanyDisclosure,
+            and_(StockMaterial.material_type == "company_disclosure", StockMaterial.material_id == CompanyDisclosure.id),
+        )
     )
-    return _sort_material_dicts_desc([_stock_material_dict(db, item) for item in db.scalars(stmt)])
+
+
+def _source_summary_from_row(row) -> _SourceSummaryRef | None:
+    if row.source_id is None:
+        return None
+    return _SourceSummaryRef(
+        title=row.source_title,
+        content=row.source_content_prefix,
+        source_name=row.source_name,
+        source_url=row.source_url,
+        publish_time=row.source_publish_time,
+        created_at=row.source_created_at,
+    )
+
+
+def list_stock_materials(db: Session, stock_id: int, *, limit: int | None = None) -> list[dict]:
+    effective_time = _stock_material_effective_time()
+    stmt = (
+        _stock_material_joined_select(effective_time)
+        .where(StockMaterial.stock_id == stock_id)
+        .order_by(effective_time.desc(), StockMaterial.id.desc())
+    )
+    if limit is not None:
+        stmt = stmt.limit(limit)
+    rows = db.execute(stmt).all()
+    return [
+        _stock_material_dict(
+            db,
+            row.StockMaterial,
+            source=_source_summary_from_row(row),
+            disclosure=row.CompanyDisclosure,
+        )
+        for row in rows
+    ]
 
 
 def _stock_material_effective_time():
@@ -2083,27 +2184,17 @@ def _stock_materials_page(
         count_stmt = count_stmt.where(*filters)
     total = int(db.scalar(count_stmt) or 0)
 
-    joined_from = (
-        select(StockMaterial, SourceItem, CompanyDisclosure, effective_time.label("effective_time"))
-        .outerjoin(
-            SourceItem,
-            and_(StockMaterial.material_type == "source_item", StockMaterial.material_id == SourceItem.id),
-        )
-        .outerjoin(
-            CompanyDisclosure,
-            and_(StockMaterial.material_type == "company_disclosure", StockMaterial.material_id == CompanyDisclosure.id),
-        )
-    )
+    joined_from = _stock_material_joined_select(effective_time)
     if filters:
         joined_from = joined_from.where(*filters)
     rows = db.execute(
         joined_from.order_by(effective_time.desc(), StockMaterial.id.desc()).limit(safe_limit).offset(safe_offset)
     ).all()
-    stock_ids = {item.stock_id for item, _source, _disclosure, _ts in rows}
+    stock_ids = {row.StockMaterial.stock_id for row in rows}
     stocks_by_id = (
         {stock.id: stock for stock in db.scalars(select(Stock).where(Stock.id.in_(stock_ids)))} if stock_ids else {}
     )
-    page_days = {day for _item, _source, _disclosure, ts in rows if (day := to_beijing_date(ts)) is not None}
+    page_days = {day for row in rows if (day := to_beijing_date(row.effective_time)) is not None}
     day_stats = []
     if page_days:
         start_dt, end_dt = material_day_window(page_days)
@@ -2125,12 +2216,12 @@ def _stock_materials_page(
         [
             _stock_material_dict(
                 db,
-                item,
-                stocks_by_id.get(item.stock_id),
-                source=source,
-                disclosure=disclosure,
+                row.StockMaterial,
+                stocks_by_id.get(row.StockMaterial.stock_id),
+                source=_source_summary_from_row(row),
+                disclosure=row.CompanyDisclosure,
             )
-            for item, source, disclosure, _ts in rows
+            for row in rows
         ],
         total,
         safe_limit,

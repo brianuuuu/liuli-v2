@@ -1,9 +1,10 @@
 import { execFileSync, spawn } from "node:child_process";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { once } from "node:events";
 import { readFileSync, statSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { brotliDecompressSync, gunzipSync } from "node:zlib";
 
 const previewPort = 15174;
 let apiServer;
@@ -36,8 +37,48 @@ function stopOwnedProcess(child) {
   child.kill("SIGTERM");
 }
 
+const largeApiPayload = JSON.stringify({
+  stock: { id: 1, stock_name: "美的集团", stock_code: "000333" },
+  materials: Array.from({ length: 40 }, (_, index) => ({
+    id: index + 1,
+    material_title: `海外业务与核心产品进展第 ${index + 1} 条`,
+    material_summary: "业绩稳健增长，海外订单与高端产品占比持续提升。"
+  }))
+});
+
+function rawRequest(path, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(
+      { host: "127.0.0.1", port: previewPort, path, method: "GET", headers },
+      (res) => {
+        const chunks = [];
+        res.on("data", (chunk) => chunks.push(chunk));
+        res.on("end", () => {
+          resolve({
+            status: res.statusCode,
+            headers: res.headers,
+            body: Buffer.concat(chunks)
+          });
+        });
+      }
+    );
+    req.on("error", reject);
+    req.end();
+  });
+}
+
 before(async () => {
   apiServer = createServer((request, response) => {
+    if (request.url === "/api/large-detail") {
+      response.setHeader("Content-Type", "application/json; charset=utf-8");
+      response.end(largeApiPayload);
+      return;
+    }
+    if (request.url === "/api/events") {
+      response.setHeader("Content-Type", "text/event-stream");
+      response.end(`data: ${"event-payload-".repeat(120)}\n\n`);
+      return;
+    }
     response.setHeader("Content-Type", "application/json");
     response.end(JSON.stringify({ proxied: request.url === "/api/auth/me" }));
   });
@@ -92,6 +133,28 @@ describe("production H5 runtime", () => {
     const response = await fetch(`http://127.0.0.1:${previewPort}/api/auth/me`);
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { proxied: true });
+  });
+
+  it("compresses large JSON API responses with Brotli or Gzip while skipping tiny and SSE responses", async () => {
+    const brResponse = await rawRequest("/api/large-detail", { "Accept-Encoding": "br, gzip" });
+    assert.equal(brResponse.status, 200);
+    assert.equal(brResponse.headers["content-encoding"], "br");
+    assert.match(String(brResponse.headers.vary ?? ""), /Accept-Encoding/i);
+    assert.ok(brResponse.body.length < Buffer.byteLength(largeApiPayload) / 3);
+    assert.deepEqual(JSON.parse(brotliDecompressSync(brResponse.body).toString("utf8")), JSON.parse(largeApiPayload));
+
+    const gzipResponse = await rawRequest("/api/large-detail", { "Accept-Encoding": "gzip" });
+    assert.equal(gzipResponse.status, 200);
+    assert.equal(gzipResponse.headers["content-encoding"], "gzip");
+    assert.deepEqual(JSON.parse(gunzipSync(gzipResponse.body).toString("utf8")), JSON.parse(largeApiPayload));
+
+    const tinyResponse = await rawRequest("/api/auth/me", { "Accept-Encoding": "br, gzip" });
+    assert.equal(tinyResponse.status, 200);
+    assert.equal(tinyResponse.headers["content-encoding"], undefined);
+
+    const sseResponse = await rawRequest("/api/events", { "Accept-Encoding": "br, gzip" });
+    assert.equal(sseResponse.status, 200);
+    assert.equal(sseResponse.headers["content-encoding"], undefined);
   });
 
   it("compresses hashed assets and gives them immutable cache headers", async () => {

@@ -390,11 +390,18 @@ function MaterialsSection({ detail }: { detail: StockDetail }) {
   const navigate = useNavigate();
   const [showAll, setShowAll] = useState(false);
   const visible = showAll ? detail.materials : actionableMaterials(detail.materials);
+  const total = detail.summary?.material_count;
+  const truncated = typeof total === "number" && total > detail.materials.length;
   return (
     <>
       <SectionCard
         title="材料"
-        action={<button type="button" className="text-button" onClick={() => setShowAll((value) => !value)}>{showAll ? "只看有效" : "看全部"}</button>}
+        action={
+          <span className="section-card__actions">
+            {truncated ? <em className="section-card__hint">近 {detail.materials.length} 条 · 共 {total} 条</em> : null}
+            <button type="button" className="text-button" onClick={() => setShowAll((value) => !value)}>{showAll ? "只看有效" : "看全部"}</button>
+          </span>
+        }
       >
         {visible.length ? (
           <div className="material-list">
