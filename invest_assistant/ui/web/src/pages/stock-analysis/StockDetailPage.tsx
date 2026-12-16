@@ -995,13 +995,12 @@ function MaterialsTab({
     {
       title: "标题",
       dataIndex: "material_title",
-      width: 300,
       render: (value, record) => {
         const sourceLabel = record.material_source_name || materialTypeLabels[record.material_type] || record.material_type;
         const summary = record.material_summary && record.material_summary !== value ? record.material_summary : null;
         return (
           <div className="stock-material-title-cell">
-            <div>
+            <div className="stock-material-title">
               {record.material_url ? (
                 <a href={record.material_url} target="_blank" rel="noreferrer">{value || "-"}</a>
               ) : (
@@ -1045,7 +1044,7 @@ function MaterialsTab({
       title: "研判说明",
       dataIndex: "note",
       width: 260,
-      render: (value) => value ? <div className="stock-material-note">{value}</div> : "-"
+      render: (value) => value ? <div className="stock-material-note" title={value}>{value}</div> : "-"
     },
     {
       title: "状态",
@@ -1086,7 +1085,15 @@ function MaterialsTab({
             />
           </Space>
         </div>
-        <Table rowKey="id" size="small" dataSource={visibleMaterials} columns={columns} pagination={{ defaultPageSize: 10 }} scroll={{ x: 960 }} />
+        <Table
+          rowKey="id"
+          size="small"
+          tableLayout="fixed"
+          dataSource={visibleMaterials}
+          columns={columns}
+          pagination={{ defaultPageSize: 10 }}
+          scroll={{ x: 1020 }}
+        />
       </div>
     </WorkbenchCard>
   );
@@ -1128,9 +1135,13 @@ function DisclosuresTab({ data }: { data: StockDetail }) {
     {
       title: "标题",
       dataIndex: "title",
-      render: (value, record) => record.source_url ? (
-        <a href={record.source_url} target="_blank" rel="noreferrer">{value}</a>
-      ) : value
+      render: (value, record) => (
+        <div className="stock-material-title">
+          {record.source_url ? (
+            <a href={record.source_url} target="_blank" rel="noreferrer">{value}</a>
+          ) : value}
+        </div>
+      )
     },
     {
       title: "类型",
@@ -1192,7 +1203,15 @@ function DisclosuresTab({ data }: { data: StockDetail }) {
             </Space>
           </div>
           {visibleDisclosures.length ? (
-            <Table rowKey="id" size="small" dataSource={visibleDisclosures} columns={columns} pagination={{ defaultPageSize: 10 }} scroll={{ x: 820 }} />
+            <Table
+              rowKey="id"
+              size="small"
+              tableLayout="fixed"
+              dataSource={visibleDisclosures}
+              columns={columns}
+              pagination={{ defaultPageSize: 10 }}
+              scroll={{ x: 820 }}
+            />
           ) : (
             <EmptyAction description={viewMode === "periodic" ? "暂无定期财报" : "暂无公告财报"} />
           )}
