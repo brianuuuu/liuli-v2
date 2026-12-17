@@ -1136,6 +1136,7 @@ describe("mobile H5 app", () => {
     expect(meta).toHaveClass("note-card-meta");
     expect(meta?.firstElementChild).toHaveAttribute("datetime", "2026-07-25T09:30:00");
     expect(meta?.children[1]).toHaveTextContent("投资复盘");
+    expect(meta?.children[1]).toHaveAttribute("data-group-tone", "violet");
     expect(meta?.children[2]).toHaveTextContent("#半导体 #产业链");
     expect(meta?.nextElementSibling).toBeNull();
 

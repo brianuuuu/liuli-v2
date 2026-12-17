@@ -22,6 +22,13 @@ describe("mobile card elevation", () => {
     expect(styles).toMatch(/\.note-card-meta\s*\{[^}]*display:\s*flex;[^}]*gap:\s*8px;/s);
     expect(styles).toMatch(/\.note-card p\s*\{[^}]*margin:\s*0;[^}]*font-weight:\s*500;[^}]*line-height:\s*1\.62;/s);
     expect(styles).toMatch(/\.note-card-group,\s*\.note-card-tags\s*\{[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/s);
+    expect(styles).toMatch(/\.note-card-group\s*\{[^}]*border-radius:\s*999px;[^}]*background:\s*rgba\(/s);
+    expect(styles).toMatch(/\.note-card-group::before\s*\{[^}]*border-radius:\s*999px;[^}]*background:\s*var\(--note-group-dot\);/s);
+    expect(styles).toMatch(/:root\[data-theme="dark"\] \.note-card-group\s*\{[^}]*background:\s*rgba\(/s);
+    for (const tone of ["amber", "teal", "violet", "coral", "olive", "plum"]) {
+      expect(styles).toMatch(new RegExp(String.raw`\.note-card-group\[data-group-tone="${tone}"\]\s*\{[^}]*--note-group-dot:`));
+      expect(styles).toMatch(new RegExp(String.raw`:root\[data-theme="dark"\] \.note-card-group\[data-group-tone="${tone}"\]\s*\{[^}]*--note-group-dot:`));
+    }
   });
 
   it("renders the market, track, and stock dashboard content directly on the page background", () => {

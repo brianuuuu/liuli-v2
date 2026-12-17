@@ -431,8 +431,46 @@ html:not(.pager-dragging) .today-portfolio-card:active { background: var(--blue-
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.note-card-group { max-width: 30%; color: #626b78; font-weight: 500; }
-:root[data-theme="dark"] .note-card-group { color: var(--muted); }
+.note-card-group {
+  --note-group-dot: #9ca3af;
+  position: relative;
+  flex: 0 1 auto;
+  max-width: 30%;
+  padding: 1px 8px 1px 17px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, .048);
+  color: #525b68;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.note-card-group::before {
+  position: absolute;
+  top: 50%;
+  left: 7px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--note-group-dot);
+  content: "";
+  transform: translateY(-50%);
+}
+.note-card-group[data-group-tone="amber"] { --note-group-dot: #c98a2e; }
+.note-card-group[data-group-tone="teal"] { --note-group-dot: #2d8a72; }
+.note-card-group[data-group-tone="violet"] { --note-group-dot: #7b66b8; }
+.note-card-group[data-group-tone="coral"] { --note-group-dot: #c96255; }
+.note-card-group[data-group-tone="olive"] { --note-group-dot: #6f8a36; }
+.note-card-group[data-group-tone="plum"] { --note-group-dot: #a85c8a; }
+:root[data-theme="dark"] .note-card-group {
+  background: rgba(255, 255, 255, .068);
+  color: #a7b0bd;
+}
+:root[data-theme="dark"] .note-card-group[data-group-tone="amber"] { --note-group-dot: #e0a852; }
+:root[data-theme="dark"] .note-card-group[data-group-tone="teal"] { --note-group-dot: #4eb89c; }
+:root[data-theme="dark"] .note-card-group[data-group-tone="violet"] { --note-group-dot: #a592e0; }
+:root[data-theme="dark"] .note-card-group[data-group-tone="coral"] { --note-group-dot: #e28275; }
+:root[data-theme="dark"] .note-card-group[data-group-tone="olive"] { --note-group-dot: #99b856; }
+:root[data-theme="dark"] .note-card-group[data-group-tone="plum"] { --note-group-dot: #d48ab5; }
 .note-card-source { flex: none; padding: 1px 6px; border-radius: 5px; background: var(--panel-soft); color: var(--subtle); font-size: 11px; }
 .note-card-tags { color: var(--blue); }
 .note-card-meta > svg { flex: none; margin-inline-start: auto; }
