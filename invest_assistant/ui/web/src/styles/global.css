@@ -2200,14 +2200,6 @@ body {
   font-weight: 600;
 }
 
-.portfolio-curve-extra {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
 .portfolio-range-group {
   display: inline-flex;
   align-items: center;
@@ -2256,8 +2248,45 @@ body {
   }
 }
 
+[data-theme="dark"] .portfolio-overview {
+  --ll-muted: #a5b2c2;
+}
+
+.portfolio-overview .portfolio-scope-bar-extra {
+  gap: 6px;
+}
+
 .portfolio-overview .metric-panel-value {
   font-size: var(--ll-fs-title);
+}
+
+.portfolio-overview .metric-panel-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 7px;
+  margin-top: 8px;
+  color: var(--ll-muted);
+  font-size: var(--ll-fs-caption);
+}
+
+.portfolio-overview .metric-panel-sub b {
+  color: var(--ll-text);
+  font-weight: 600;
+}
+
+.portfolio-share-track {
+  display: flex;
+  flex: 1;
+  max-width: 92px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--ll-border);
+  overflow: hidden;
+}
+
+.portfolio-share-track > span {
+  border-radius: inherit;
 }
 
 .workbench-report-list {
@@ -6794,6 +6823,11 @@ body {
 }
 
 @media (max-width: 1180px) {
+  .portfolio-overview .metric-panel-sub {
+    column-gap: 4px;
+    font-size: var(--ll-fs-micro);
+  }
+
   .portfolio-overview-grid {
     grid-template-columns: minmax(0, 1fr);
   }

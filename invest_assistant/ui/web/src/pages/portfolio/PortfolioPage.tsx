@@ -33,7 +33,7 @@ import { PortfolioScopeBar } from "./PortfolioScopeBar";
 import { TradeReview } from "./TradeReview";
 import { formatPercent, pnlColor } from "./portfolioFormat";
 import { formatSignedPct } from "./performanceReviewModel";
-import { formatMoney, formatSignedMoney, snapshotRequestDays, type SnapshotRangeKey } from "./portfolioOverviewChartModel";
+import { formatMoney, formatSignedMoney, overviewRatios, snapshotRequestDays, type SnapshotRangeKey } from "./portfolioOverviewChartModel";
 import { findLatestQuoteTime, formatCompactQuoteTime, isQuoteStale, summarizePositions } from "./positionTableModel";
 import { PositionChangeEditModal } from "./PositionChangeEditModal";
 import { adviceCandidateLabel, reasonTypeLabels, reasonTypeOptions } from "./positionChangeLabels";
@@ -583,18 +583,52 @@ export function PortfolioPage() {
   }
 
   function renderMetrics(summary?: PortfolioOverview["summary"]) {
+    const { positionPct, cashPct, netReturnPct } = overviewRatios(summary);
+    const balances = [
+      { label: "持仓市值", value: summary?.position_market_value, share: "仓位", pct: positionPct, color: "var(--ll-accent)" },
+      { label: "现金余额", value: summary?.cash_amount, share: "现金占比", pct: cashPct, color: "#2aa89c" }
+    ];
     return (
       <div className="portfolio-summary metric-grid">
-        <div className="metric-panel"><div className="metric-panel-label">总市值</div><div className="metric-panel-value">{formatMoney(summary?.total_value)}</div></div>
-        <div className="metric-panel"><div className="metric-panel-label">持仓市值</div><div className="metric-panel-value">{formatMoney(summary?.position_market_value)}</div></div>
-        <div className="metric-panel"><div className="metric-panel-label">现金余额</div><div className="metric-panel-value">{formatMoney(summary?.cash_amount)}</div></div>
-        <div className="metric-panel"><div className="metric-panel-label">年度盈亏</div><div className="metric-panel-value" style={{ color: pnlColor(summary?.year_pnl) }}>{formatMoney(summary?.year_pnl)}</div></div>
+        <div className="metric-panel">
+          <div className="metric-panel-label">总资产</div>
+          <div className="metric-panel-value">{formatMoney(summary?.total_value)}</div>
+          <div className="metric-panel-sub">
+            当日盈亏
+            <b style={{ color: pnlColor(summary?.day_pnl) }}>{formatSignedMoney(summary?.day_pnl)}</b>
+            {summary?.day_pct != null && <b style={{ color: pnlColor(summary.day_pct) }}>{formatSignedPct(summary.day_pct)}</b>}
+          </div>
+        </div>
+        {balances.map(({ label, value, share, pct, color }) => (
+          <div className="metric-panel" key={label}>
+            <div className="metric-panel-label">{label}</div>
+            <div className="metric-panel-value">{formatMoney(value)}</div>
+            <div className="metric-panel-sub">
+              {share} <b>{formatPercent(pct)}</b>
+              {pct !== null && pct >= 0 && pct <= 100 && (
+                <span className="portfolio-share-track" aria-hidden="true">
+                  <span style={{ width: `${pct}%`, backgroundColor: color }} />
+                </span>
+              )}
+            </div>
+          </div>
+        ))}
+        <div className="metric-panel">
+          <div className="metric-panel-label">年度盈亏</div>
+          <div className="metric-panel-value" style={{ color: pnlColor(summary?.year_pnl) }}>{formatSignedMoney(summary?.year_pnl)}</div>
+          <Tooltip title="年度盈亏 ÷（年初资产 + 年内净入金），未年化">
+            <div className="metric-panel-sub">
+              净投入收益率 <b style={{ color: pnlColor(netReturnPct) }}>{formatSignedPct(netReturnPct)}</b>
+            </div>
+          </Tooltip>
+        </div>
       </div>
     );
   }
 
   function renderOverview() {
     const data = overview.data;
+    const quoteTime = findLatestQuoteTime(data?.pie_items ?? []);
     return (
       <div className="portfolio-dashboard portfolio-overview">
         <PortfolioScopeBar
@@ -602,9 +636,12 @@ export function PortfolioPage() {
           options={portfolioOptions}
           onChange={setOverviewPortfolioId}
           extra={(
-            <Tooltip title="刷新看板">
-              <Button size="small" type="text" aria-label="刷新看板" icon={<ReloadOutlined />} onClick={() => Promise.all([overview.refresh(), snapshots.refresh()])} />
-            </Tooltip>
+            <>
+              {quoteTime && <time className="record-time" dateTime={quoteTime} title={quoteTime}>行情更新 {quoteTime.slice(5)}</time>}
+              <Tooltip title="刷新看板">
+                <Button size="small" type="text" aria-label="刷新看板" icon={<ReloadOutlined />} loading={overview.loading || snapshots.loading} onClick={() => Promise.all([overview.refresh(), snapshots.refresh()])} />
+              </Tooltip>
+            </>
           )}
         />
         {renderMetrics(data?.summary)}

@@ -15,7 +15,7 @@ function parseQuoteStamp(value?: string | null): { date: string; minutes: number
 }
 
 /** 找出本页持仓里最新的行情时间戳（按标准 YYYY-MM-DD HH:mm 字典序比较，与浏览器时区无关） */
-export function findLatestQuoteTime(positions: PortfolioPosition[]): string | null {
+export function findLatestQuoteTime(positions: Pick<PortfolioPosition, "quote_time">[]): string | null {
   let latest: string | null = null;
   for (const item of positions) {
     const stamp = parseQuoteStamp(item.quote_time);

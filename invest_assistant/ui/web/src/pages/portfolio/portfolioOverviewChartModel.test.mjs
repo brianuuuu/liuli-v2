@@ -22,8 +22,24 @@ const {
   formatCompactWan,
   formatSnapshotAxisDate,
   formatWanAxisLabel,
+  overviewRatios,
   snapshotRequestDays
 } = load("./portfolioOverviewChartModel.ts");
+
+test("看板仓位和现金按总资产计算，净投入收益率按年初资产加年内净入金计算", () => {
+  const ratios = overviewRatios({ total_value: 105000, position_market_value: 84000, cash_amount: 21000, year_pnl: 5000 });
+  assert.deepEqual(ratios, { positionPct: 80, cashPct: 20, netReturnPct: 5 });
+  assert.equal(overviewRatios({ total_value: 90000, year_pnl: -10000 }).netReturnPct, -10);
+});
+
+test("空组合和非正投入基数不显示无意义的百分比", () => {
+  const empty = { positionPct: null, cashPct: null, netReturnPct: null };
+  assert.deepEqual(overviewRatios(), empty);
+  assert.deepEqual(overviewRatios({ total_value: 0, year_pnl: 0 }), empty);
+  assert.equal(overviewRatios({ total_value: 100, year_pnl: 100 }).netReturnPct, null);
+  assert.equal(overviewRatios({ total_value: 100.1, year_pnl: 100.0999999999999 }).netReturnPct, null);
+  assert.equal(overviewRatios({ total_value: 100, year_pnl: 150 }).netReturnPct, null);
+});
 
 test("9 只持仓不触发无意义的'其他 (1只)'折叠，按市值降序计算占比与前五大集中度", () => {
   const rows = [
@@ -89,6 +105,17 @@ test("市值曲线区间切换：近1/3/6月共用180天请求并按自然日切
   );
   assert.equal(filterSnapshotsByRange(rows, "6m").length, 4);
   assert.equal(filterSnapshotsByRange(rows, "all").length, 4);
+});
+
+test("今年按上海自然年筛选，年初不拿去年快照补足两条，闰年覆盖 366 天", () => {
+  assert.equal(snapshotRequestDays("year"), 366);
+  const previous = { snapshot_date: "2023-12-31" };
+  const first = { snapshot_date: "2024-01-01" };
+  const last = { snapshot_date: "2024-12-31" };
+  const newYear = new Date("2023-12-31T16:00:00Z");
+  assert.deepEqual(filterSnapshotsByRange([previous], "year", newYear), []);
+  assert.deepEqual(filterSnapshotsByRange([previous, first], "year", newYear), [first]);
+  assert.deepEqual(filterSnapshotsByRange([previous, first, last], "year", new Date("2024-12-31T10:00:00Z")), [first, last]);
 });
 
 test("横轴日期同年显示 MM-DD，跨年显示 YY-MM-DD", () => {

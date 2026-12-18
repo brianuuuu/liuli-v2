@@ -1,13 +1,25 @@
-import type { PortfolioOverviewAllocationRow, PortfolioValueSnapshot } from "../../types/api";
+import type { PortfolioOverview, PortfolioOverviewAllocationRow, PortfolioValueSnapshot } from "../../types/api";
 
-export type SnapshotRangeKey = "1m" | "3m" | "6m" | "all";
+export type SnapshotRangeKey = "1m" | "3m" | "6m" | "year" | "all";
 
 export const SNAPSHOT_RANGE_OPTIONS: { key: SnapshotRangeKey; label: string }[] = [
   { key: "1m", label: "近1月" },
   { key: "3m", label: "近3月" },
   { key: "6m", label: "近6月" },
+  { key: "year", label: "今年" },
   { key: "all", label: "全部" }
 ];
+
+export function overviewRatios(summary?: PortfolioOverview["summary"]) {
+  const total = summary?.total_value ?? 0;
+  // 总资产减年度盈亏等于年初资产加年内净入金，按分取整避免浮点残差被当成投入。
+  const yearBase = summary ? Math.round((total - summary.year_pnl) * 100) / 100 : 0;
+  return {
+    positionPct: summary && total > 0 ? (summary.position_market_value / total) * 100 : null,
+    cashPct: summary && total > 0 ? (summary.cash_amount / total) * 100 : null,
+    netReturnPct: summary && yearBase > 0 ? (summary.year_pnl / yearBase) * 100 : null
+  };
+}
 
 export const lightAllocationColors = [
   "#2563eb",
@@ -120,9 +132,10 @@ export function buildAllocationModel(
   };
 }
 
-/** 仅"全部"按需拉取全量快照，近1/3/6月共用 180 天请求并在前端切片 */
+/** 近1/3/6月共用 180 天请求，今年最多需要 366 个日快照。 */
 export function snapshotRequestDays(range: SnapshotRangeKey): number {
-  return range === "all" ? 3650 : 180;
+  if (range === "all") return 3650;
+  return range === "year" ? 366 : 180;
 }
 
 function parseIsoDayMs(dateStr: string): number {
@@ -133,8 +146,13 @@ function parseIsoDayMs(dateStr: string): number {
 
 export function filterSnapshotsByRange(
   rows: PortfolioValueSnapshot[],
-  range: SnapshotRangeKey
+  range: SnapshotRangeKey,
+  now?: Date
 ): PortfolioValueSnapshot[] {
+  if (range === "year") {
+    const year = new Intl.DateTimeFormat("en", { timeZone: "Asia/Shanghai", year: "numeric" }).format(now);
+    return rows.filter((row) => row.snapshot_date.startsWith(year + "-"));
+  }
   if (range === "all" || rows.length <= 2) return rows;
   const lastMs = parseIsoDayMs(rows[rows.length - 1].snapshot_date);
   if (Number.isNaN(lastMs)) return rows;
@@ -162,14 +180,9 @@ export function formatMoney(value?: number | null): string {
   return value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-export function formatMoneyInt(value?: number | null): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return "-";
-  return Math.round(value).toLocaleString("zh-CN");
-}
-
 export function formatCompactWan(value?: number | null, digits = 2): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "-";
-  if (Math.abs(value) < 1000) return `¥${formatMoneyInt(value)}`;
+  if (Math.abs(value) < 1000) return `¥${Math.round(value).toLocaleString("zh-CN")}`;
   return `${(value / 10000).toFixed(digits)}万`;
 }
 
@@ -179,11 +192,6 @@ export function formatWanAxisLabel(value: number): string {
   }
   const wan = value / 10000;
   return `${Math.abs(wan - Math.round(wan)) < 1e-6 ? wan.toFixed(0) : wan.toFixed(1)}万`;
-}
-
-export function formatSignedPercent(value?: number | null): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return "-";
-  return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
 }
 
 export function formatSignedMoney(value?: number | null): string {
