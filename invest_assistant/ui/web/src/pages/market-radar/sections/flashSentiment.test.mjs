@@ -21,7 +21,7 @@ assert.match(flash, /\{sentiment \? null : <h2 className="flash-detail-title">/)
 assert.match(flash, /sourceTypeNames\[item\.source_type\]/);
 assert.doesNotMatch(flash, /<span>\{item\.source_type\}<\/span>/);
 
-for (const platform of ["雪球", "微博", "知乎"]) {
+for (const platform of ["雪球", "微博", "知乎", "股吧", "X"]) {
   assert.match(flash, new RegExp(`value:\\s*"${platform}"`));
 }
 

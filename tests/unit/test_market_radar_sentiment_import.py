@@ -42,10 +42,11 @@ def test_build_sentiment_source_item_uses_import_time_and_generated_title():
     assert since == datetime(2026, 9, 26, 0, 0, tzinfo=BEIJING_TZ)
 
 
-def test_build_sentiment_source_item_accepts_guba():
-    payload, _ = service.build_sentiment_source_item(item(platform="股吧"), NOW)
+@pytest.mark.parametrize("platform", ["雪球", "微博", "知乎", "股吧", "X"])
+def test_build_sentiment_source_item_preserves_platform(platform):
+    payload, _ = service.build_sentiment_source_item(item(platform=platform), NOW)
 
-    assert payload.source_name == "股吧"
+    assert payload.source_name == platform
 
 
 def test_build_sentiment_source_item_truncates_title_and_content():
@@ -77,30 +78,35 @@ def test_import_sentiment_items_is_idempotent_and_isolates_failures():
         item(content="同一作者同一天的第二条观点"),
         item(platform="微博", author="大V乙", important=True),
         item(platform="抖音"),
+        item(platform="X"),
     ]
 
     first = service.import_sentiment_items(db, batch, now=NOW)
     again = service.import_sentiment_items(db, batch, now=NOW.replace(hour=16))
 
-    assert (first["created"], first["duplicated"]) == (3, 0)
-    assert first["failed"] == [{"index": 3, "reason": "platform 只允许 雪球 / 微博 / 知乎 / 股吧"}]
-    assert (again["created"], again["duplicated"]) == (0, 3)
+    assert (first["created"], first["duplicated"]) == (4, 0)
+    assert first["failed"] == [{"index": 3, "reason": "platform 只允许 雪球 / 微博 / 知乎 / 股吧 / X"}]
+    assert (again["created"], again["duplicated"]) == (0, 4)
     assert again["ids"] == first["ids"]
     rows = db.query(SourceItem).order_by(SourceItem.id).all()
     assert [(row.source_name, row.author, row.is_important) for row in rows] == [
         ("雪球", "大V甲", False),
         ("雪球", "大V甲", False),
         ("微博", "大V乙", True),
+        ("X", "大V甲", False),
     ]
 
 
-def test_same_content_from_another_author_is_not_a_duplicate():
+def test_same_title_keeps_distinct_sentiment_authors_and_contents():
     db = make_session()
-    service.import_sentiment_items(db, [item()], now=NOW)
+    post = item(platform="X")
+    batch = [post, {**post, "author": "大V丙"}, {**post, "content": post["content"] + "\n库存仍在累积"}]
 
-    result = service.import_sentiment_items(db, [item(author="大V丙")], now=NOW)
+    result = service.import_sentiment_items(db, batch, now=NOW)
 
-    assert result["created"] == 1
+    assert result["created"] == 3
+    assert len(set(result["ids"])) == 3
+    assert service.list_source_items_page(db, source_name="X").total == 3
 
 
 def test_import_sentiment_items_rejects_oversized_batch():

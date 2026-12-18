@@ -93,6 +93,7 @@
 | 工具 | 读写 | 风险 | 返回形态 | 底层 service |
 |---|---|---|---|---|
 | `market_radar.search_source_items` | 只读 | low | 分页 | `market_radar.service.list_source_items_page` |
+| `market_radar.import_sentiment_items` | 写入 | medium | 单体 | `market_radar.service.import_sentiment_items` |
 | `market_radar.get_hotwords` | 只读 | low | 分页 | `market_radar.service.list_hotwords_page` |
 | `market_radar.get_tag_trend` | 只读 | low | 列表 | `market_radar.service.tag_trend` |
 | `track_discovery.list_tracks` | 只读 | low | 列表 | `track_discovery.service.list_tracks` |
@@ -147,6 +148,12 @@
 | `items[].source_tags[]` | object[] | 来源标签；每项含 `id`、`source_item_id`、`tag_id`、`trigger_text`、`confidence`、`extractor`、`created_at`、`tag` |
 | `items[].content_truncated` | bool | 仅正文被截断时出现，值为 `true` |
 | `items[].content_length` | int | 仅正文被截断时出现，表示原始字符数 |
+
+### 4.1.1 market_radar.import_sentiment_items
+
+批量导入舆情，`items` 每批 1 到 200 条。每条必填 `platform`（`雪球` / `微博` / `知乎` / `股吧` / `X`）、`author`、`date`（YYYY-MM-DD）、`content`（最多保留 2000 字），可选 `important`（默认 `false`）。
+
+`data` 返回新增数 `created`、重复数 `duplicated`、失败项 `failed`（从 0 开始的序号和原因）和条目 `ids`。查询 X 舆情时，向 `market_radar.search_source_items` 传入 `source_type="sentiment"` 和 `source_name="X"`。
 
 ### 4.2 market_radar.get_hotwords
 

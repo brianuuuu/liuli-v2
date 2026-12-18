@@ -72,7 +72,7 @@ publish_time
 
 `source_type` 为来源类型：`news` 新闻与快讯、`announcement` 公告、`financial` 财报、`report_summary` 等研报类、`sentiment` 社交媒体舆情。`sentiment` 是个人观点，不是事实来源。
 
-`sentiment_items` 是报告时间窗口内导入的社交媒体舆情（雪球 / 微博 / 知乎 / 股吧上大V和自媒体的观点），不论是否命中热门标签，重要的在前、新的在前，最多 100 条。每条包含：
+`sentiment_items` 是报告时间窗口内导入的社交媒体舆情（雪球、微博、知乎、股吧和 X 上的大V和自媒体观点），不论是否命中热门标签，重要的在前、新的在前，最多 100 条。每条包含：
 
 ```text
 source_item_id

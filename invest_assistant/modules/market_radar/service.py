@@ -21,6 +21,7 @@ from invest_assistant.modules.market_radar.models import (
     TrackTagRelation,
 )
 from invest_assistant.modules.market_radar.schemas import (
+    SENTIMENT_PLATFORMS,
     AiTagSuggestionApprove,
     AiTagSuggestionCreate,
     HotwordCreate,
@@ -78,7 +79,6 @@ EXTRACT_TAGS_SOURCE_ITEM_CURSOR_KEY = "source_item_last_id"
 DEFAULT_EXTRACT_TAGS_BATCH_LIMIT = 500
 
 SENTIMENT_SOURCE_TYPE = "sentiment"
-SENTIMENT_PLATFORMS = ("雪球", "微博", "知乎", "股吧")
 SENTIMENT_IMPORT_MAX_ITEMS = 200
 SENTIMENT_CONTENT_MAX_CHARS = 2000
 SENTIMENT_AUTHOR_MAX_CHARS = 128
@@ -364,25 +364,25 @@ def disable_hotword_tag_binding(db: Session, relation_id: int) -> dict | None:
 
 
 def create_source_item(db: Session, payload: SourceItemCreate) -> dict:
-    from invest_assistant.modules.stock_analysis.service import create_pending_stock_materials_for_source_item
     existing = find_duplicate_source_item(db, payload)
-    if existing is not None:
-        persist_source_tag_matches(db, existing)
-        create_pending_track_materials_for_source_item(db, existing.id)
-        create_pending_stock_materials_for_source_item(db, existing.id)
+    item = _persist_source_item(db, payload, existing)
+    return _source_item_dict(db, item)
+
+
+def _persist_source_item(db: Session, payload: SourceItemCreate, item: SourceItem | None = None) -> SourceItem:
+    from invest_assistant.modules.stock_analysis.service import create_pending_stock_materials_for_source_item
+
+    if item is None:
+        item = SourceItem(**payload.model_dump())
+        db.add(item)
         db.commit()
-        db.refresh(existing)
-        return _source_item_dict(db, existing)
-    item = SourceItem(**payload.model_dump())
-    db.add(item)
-    db.commit()
-    db.refresh(item)
+        db.refresh(item)
     persist_source_tag_matches(db, item)
     create_pending_track_materials_for_source_item(db, item.id)
     create_pending_stock_materials_for_source_item(db, item.id)
     db.commit()
     db.refresh(item)
-    return _source_item_dict(db, item)
+    return item
 
 
 def find_duplicate_source_item(db: Session, payload: SourceItemCreate) -> SourceItem | None:
@@ -441,7 +441,8 @@ def import_sentiment_items(
             duplicated += 1
             ids.append(int(existing_id))
             continue
-        ids.append(int(create_source_item(db, payload)["id"]))
+        # 同批舆情的导入时间相同，不能再按标题和时间去重。
+        ids.append(_persist_source_item(db, payload).id)
         created += 1
     return {"created": created, "duplicated": duplicated, "failed": failed, "ids": ids}
 

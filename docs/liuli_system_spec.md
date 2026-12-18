@@ -2,7 +2,7 @@
 
 > 项目名称：`liuli`（琉璃）
 > 当前版本：**1.0.51**（2026-11-08；App 报告中心组合筛选与赛道库排序）
-> 待发布：工作日任务调度（2026-11-10）；多研究员微操与复盘筛选（2026-11-12）；App 记调仓页移除研究员选择框、组合趋势进攻师章程及持仓角色分析修订、研究回流 title 命名与旧名称兼容、App 报告中心其他分类与加载更多（2026-11-13）。
+> 待发布：工作日任务调度（2026-11-10）；多研究员微操与复盘筛选（2026-11-12）；App 记调仓页移除研究员选择框、组合趋势进攻师章程及持仓角色分析修订、研究回流 title 命名与旧名称兼容、App 报告中心其他分类与加载更多（2026-11-13）。MCP 舆情导入与 Web 来源筛选支持 X（2026-12-18）。
 > 定位：个人投资辅助系统
 > 形态：后端服务 + 桌面 Web + Android（原生薄壳 + 手机 H5）
 > 用户模式：单用户安全登录，按个人投资系统设计
@@ -287,7 +287,7 @@ MCP_PUBLIC_BASE_URL          MCP 对外地址，推导 host/origin 校验
 | 公告 | 巨潮资讯 | `disclosure_library/cninfo_client.py` | `basic/disclosure_library` |
 | 富途快讯 | 富途官网快讯接口（直连，15 秒超时，按 `seqMark` 翻页，带 `level` 重要标记） | `market_radar/futu_client.py` | `market_radar` |
 | 东方财富个股新闻 | AkShare | `services/akshare` | `market_radar` |
-| 社交媒体舆情（雪球 / 微博 / 知乎 / 股吧） | 外部程序经 MCP 批量导入 | `market_radar.import_sentiment_items` | `market_radar` |
+| 社交媒体舆情（雪球 / 微博 / 知乎 / 股吧 / X） | 外部程序经 MCP 批量导入 | `market_radar.import_sentiment_items` | `market_radar` |
 | AI | DeepSeek | `services/deepseek` | 各模块 `ai.py` / 任务 |
 
 ```text
@@ -497,7 +497,7 @@ related_type / related_id：可选回链原始业务对象（company_disclosure�
 **舆情导入**（只经 MCP `market_radar.import_sentiment_items`）：
 
 ```text
-platform   → source_name，只允许 雪球 / 微博 / 知乎 / 股吧
+platform   → source_name，只允许 雪球 / 微博 / 知乎 / 股吧 / X
 author     → author，按平台显示名原样保存，不跨平台合并；作者不做成 tag
 date       → 不入库，只用于校验（不晚于今天）和限定去重范围
 content    → content，去首尾空白，最长 2000 字
