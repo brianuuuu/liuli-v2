@@ -38,8 +38,8 @@ description: 以组合首席策略官（CIO）、独立裁判与交易教练视�
 | --- | --- | --- |
 | 实盘现状 | `portfolio.get_overview` | 默认全部实盘账户及合并口径（含股票市值、可用现金、股数、权重）；用户指定单账户时服从指定 |
 | 实盘变动 | `portfolio.list_position_changes` | 覆盖近 3 个交易周及窗口期初重建，包含自主调仓、关联建议 ID、数量前后与价格来源 |
-| 历史周报 | `report_library.list_reports` + `read_report_content` | **向前检索并读取最近 3 期周复盘报告**（不足 3 期则全读，重点提取末尾“回验锚点表”与上期期末快照） |
-| 双研究员 | `knowledge_base.get_researcher_profile` + `portfolio.list_adjust_advice_reviews` + `report_library` | 读取 `portfolio_001` 与 `portfolio_002` 的完整 profile、近 3 个交易周全部日报（含维持/等待）及建议执行记录，用于五方 PK 与分歧裁决 |
+| 历史周报 | `report_library.list_reports` + `read_report_content` | **向前检索并读取最近 3 期周复盘报告**（不足 3 期则全读，重点提取末尾“回验锚点表”以及上期与三周窗口起点的期末持仓和现金快照） |
+| 双研究员 | `knowledge_base.get_researcher_profile` + `portfolio.list_adjust_advice_reviews` + `report_library` | 读取 `portfolio_001` 与 `portfolio_002` 的完整 profile、近 3 个交易周全部日报（含维持/等待）及建议执行记录（按研究员与日期显式传足 `limit`，避免默认 10 条截断），用于五方 PK 与分歧裁决 |
 | 指数与个股日线 | `stock_analysis.get_index_daily_bars` / `get_daily_bars`（缺口用 Tushare 补齐） | 沪深 300、上证、深成指、创业板、科创 50、中证 500；近 3 个交易周全部持仓及建议涉及标的（含已清仓）及重点换仓候选的前复权趋势日线 + 两个窗口含期初的未复权 OHLC（用于真实触价与损益核算） |
 | 琉璃自有投研 | `stock_analysis.get_stock_profile` + `list_pool` + `track_discovery.list_tracks` | 全部持仓与潜在替换标的的 **`valuation`（三年预期市值与假设）、`score`（评级）、`notes`（用户原始逻辑笔记）、`tracks`** |
 | 事件与催化 | `market_radar.search_source_items` + 公告原文/公开检索 | 聚焦重大异动、财报/合同/监管/减持公告与周末新增催化；周末消息单列，不倒置为周内交易依据 |
