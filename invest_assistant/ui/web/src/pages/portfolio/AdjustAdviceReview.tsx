@@ -52,12 +52,6 @@ function hasSignal(item: AdjustAdviceItem) {
   return item.action === "add" || item.action === "reduce" || item.risk_level === "warning" || item.risk_level === "severe";
 }
 
-export const signalStatsHint = "只计触价且已评估的建议：从适用日收盘起20个交易日，增持后涨超1%或减持后跌超1%为有利，反向超1%为不利，其余持平。正确率=有利样本/全部样本；同组合、同研究员连续同向未采纳建议只计一次。方向收益不等于账户盈亏，触价不等于成交。";
-export const riskStatsHint = "警示和严重风险逐条评估，20个交易日后跑输沪深300超过3个百分点为命中；观察级别不计入。后续风险级别变化不改变旧警示的评估结果。";
-
-export const marketReviewHint =
-  "净增持后沪深300 20日涨超1%、净减持后跌超1%为对。同组合、同研究员连续同向判断只计首份，灰色行不计入。";
-
 /** 大盘判断：逐份报告列出状态、区间、方向与沪深300 之后的表现，表头下方按状态 × 方向汇总胜率 */
 export function MarketReviewTable({ data }: { data: AdjustAdviceReviews }) {
   const { rows, stats } = data.market_review;

@@ -8,7 +8,6 @@ import { positionChangeToDateAmount, summarizePositionChangeAmounts } from "./po
 import { reviewAmount, reviewExcessPoints, reviewPercent, ReviewStatus } from "./ReviewValues";
 import type { ReviewEntry, ReviewSort, ReviewView } from "./tradeReviewModel";
 
-export const positionChangeHint = "按每笔成交价独立评估，增持看涨幅，减持看跌幅。20 日方向收益超过 1% 为正确，低于 −1% 为错误，其余持平。至今金额和 20 日影响为调仓金额乘以方向收益，不是已实现盈亏。至今最长 60 个交易日。";
 const pageSizes = [20, 50, 100];
 
 export const changeColumnNames = {
@@ -114,7 +113,7 @@ const ReviewTotals = memo(function ReviewTotals({ rows, view }: { rows: ReviewEn
       <span>合计 <b>{rows.length}</b> 笔</span>
       <Tooltip title={missing(totals.amount.missing)}><span>调仓金额 <b>{reviewAmount(totals.amount.value, false, true)}</b>{totals.amount.value != null && Math.abs(totals.amount.value) < 10000 ? " 元" : null}</span></Tooltip>
       <Tooltip title={missing(totals.toDateAmount.missing)}><span>至今 <b>{reviewAmount(totals.toDateAmount.value, true)}</b>{totals.toDateAmount.value != null ? " 元" : null}</span></Tooltip>
-      <Tooltip title={missing(totals.impact20d.missing)}><span>20 日影响 <b>{reviewAmount(totals.impact20d.value, true)}</b>{totals.impact20d.value != null ? " 元" : null}</span></Tooltip>
+      <Tooltip title={[missing(totals.impact20d.missing), "调仓金额乘以 20 日方向收益，不是已实现盈亏"].filter(Boolean).join("；")}><span>20 日影响 <b>{reviewAmount(totals.impact20d.value, true)}</b>{totals.impact20d.value != null ? " 元" : null}</span></Tooltip>
       <span>已评估 <b>{evaluated}</b> / {rows.length} 笔</span>
     </>
   );

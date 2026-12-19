@@ -1,20 +1,4 @@
 /* 调仓复盘样式：沿用全站字体、字阶、圆角与 --ll-* 主题变量，不改写页头与全局工具栏。 */
-.review-rules-trigger.ant-btn {
-  color: var(--ll-muted);
-}
-.review-rules {
-  max-width: 440px;
-  font-size: var(--ll-fs-body);
-  line-height: 1.65;
-}
-.review-rules p {
-  margin: 2px 0 8px;
-  color: var(--ll-muted);
-}
-.review-rules p:last-child {
-  margin-bottom: 0;
-}
-
 .trade-review {
   container: review / inline-size;
   color: var(--ll-text);

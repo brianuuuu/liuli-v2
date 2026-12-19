@@ -30,7 +30,7 @@ import { useAsyncData } from "../../hooks/useAsyncData";
 import { PerformanceReview, type ReviewPeriod } from "./PerformanceReview";
 import { AllocationPieCard, PortfolioValueCurveCard } from "./PortfolioOverviewCharts";
 import { PortfolioScopeBar } from "./PortfolioScopeBar";
-import { ReviewRules, TradeReview } from "./TradeReview";
+import { invalidateTradeReviewCache, TradeReview } from "./TradeReview";
 import { formatPercent, pnlColor } from "./portfolioFormat";
 import { formatSignedPct } from "./performanceReviewModel";
 import { formatMoney, formatSignedMoney, overviewRatios, snapshotRequestDays, type SnapshotRangeKey } from "./portfolioOverviewChartModel";
@@ -195,6 +195,7 @@ export function PortfolioPage() {
   const portfolioOptions = useMemo(() => portfolios.data.map((item) => ({ value: item.id, label: item.name })), [portfolios.data]);
 
   async function reloadAll(nextPortfolioId?: number | null) {
+    invalidateTradeReviewCache();
     await portfolios.refresh();
     if (nextPortfolioId !== undefined) {
       setSelectedPortfolioId(nextPortfolioId);
@@ -234,6 +235,7 @@ export function PortfolioPage() {
     if (!selectedPortfolioId) return;
     try {
       await deletePortfolio(selectedPortfolioId);
+      invalidateTradeReviewCache();
       message.success("组合已删除");
       setSelectedPortfolioId(null);
       await portfolios.refresh();
@@ -304,6 +306,7 @@ export function PortfolioPage() {
         sync_cash: !corporateAction && Boolean(values.change_sync_cash),
         note: values.change_note || null
       });
+      invalidateTradeReviewCache();
       message.success(editingPosition ? "持仓已调整" : "持仓已录入");
       setPositionModalOpen(false);
       await Promise.all([dashboard.refresh(), overview.refresh(), snapshots.refresh(), positionChanges.refresh(), cashFlows.refresh()]);
@@ -352,6 +355,7 @@ export function PortfolioPage() {
 
   async function removePosition(record: PortfolioPosition) {
     await deletePosition(record.portfolio_id, record.id);
+    invalidateTradeReviewCache();
     message.success("持仓已删除");
     await Promise.all([dashboard.refresh(), overview.refresh(), snapshots.refresh(), positionChanges.refresh()]);
   }
@@ -883,7 +887,7 @@ export function PortfolioPage() {
 
   return (
     <>
-      <PageHeader title="组合管理" actions={activeTab === "review" ? <ReviewRules /> : undefined} />
+      <PageHeader title="组合管理" />
       <ModuleTabs activeKey={activeTab} items={moduleTabs.portfolio} onChange={setActiveTab} />
       {renderContent()}
       <Modal title={editingPortfolio ? "重命名组合" : "新建组合"} open={portfolioModalOpen} onCancel={() => setPortfolioModalOpen(false)} onOk={submitPortfolio} confirmLoading={saving} destroyOnClose>
@@ -966,6 +970,7 @@ export function PortfolioPage() {
         onClose={() => setEditingChange(null)}
         onSaved={() => {
           setEditingChange(null);
+          invalidateTradeReviewCache();
           void positionChanges.refresh();
         }}
       />

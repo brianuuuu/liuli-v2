@@ -88,7 +88,7 @@ function load(name) {
   return module.exports;
 }
 const { PositionChangeTable, defaultColumns } = load("./PositionChangeReview");
-const { matchesSourceFilter, buildReviewView, createLinkedReportLoader, selectReviewEntries, defaultSort, nextSort, changeEffectPoints } = load("./tradeReviewModel");
+const { matchesSourceFilter, buildReviewView, createLinkedReportLoader, createSnapshotCache, selectReviewEntries, defaultSort, nextSort, changeEffectPoints } = load("./tradeReviewModel");
 const { renderToStaticMarkup } = require("react-dom/server");
 
 function renderTrades(changes, options = {}) {
@@ -194,6 +194,22 @@ test("建议按精确条目关联，增减持、部分采纳、警示与仓位�
   assert.deepEqual(selected("signals", { status: "pending" }).map((x) => x.id), [3]);
   assert.deepEqual(selected("risks", { subset: "counted" }).map((x) => x.id), [4]);
   assert.deepEqual(selected("market", { subset: "counted" }).map((x) => x.id), [9]);
+});
+
+test("复盘快照缓存按范围命中与过期，满容量淘汰最久未用项，支持单键删除与清空", () => {
+  const cache = createSnapshotCache(60_000, 2);
+  cache.set("a", { id: 1 }, 1_000);
+  cache.set("b", { id: 2 }, 2_000);
+  assert.deepEqual(cache.get("a", 3_000), { id: 1 });
+  cache.set("c", { id: 3 }, 4_000);
+  assert.equal(cache.get("b", 5_000), undefined);
+  assert.deepEqual(cache.get("a", 60_999), { id: 1 });
+  assert.equal(cache.get("a", 61_000), undefined);
+  cache.delete("c");
+  assert.equal(cache.get("c", 5_000), undefined);
+  cache.set("d", { id: 4 }, 5_000);
+  cache.clear();
+  assert.equal(cache.get("d", 5_000), undefined);
 });
 
 test("跨范围补查复用同日同研究员请求，刷新后重新查询，失败可重试", async () => {

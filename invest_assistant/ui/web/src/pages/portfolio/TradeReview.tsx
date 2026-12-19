@@ -1,20 +1,20 @@
-import { FileTextOutlined, InfoCircleOutlined, ReloadOutlined, RightOutlined, TeamOutlined } from "@ant-design/icons";
-import { Alert, Button, Drawer, Popover, Select, Space, Spin, Tooltip } from "antd";
+import { FileTextOutlined, ReloadOutlined, RightOutlined, TeamOutlined } from "@ant-design/icons";
+import { Alert, Button, Drawer, Select, Space, Spin, Tooltip } from "antd";
 import { useCallback, useMemo, useState } from "react";
 import { getAdjustAdviceReviews, getPositionChangeReview } from "../../api/portfolio";
 import { CountLabel } from "../../components/common/CountLabel";
 import { useAsyncData } from "../../hooks/useAsyncData";
 import type { AdjustAdviceItem, AdjustAdviceReport, AdjustAdviceReviews, PositionChangeReview } from "../../types/api";
-import { AdviceReportList, initialReportList, MarketReviewTable, marketReviewHint, riskStatsHint, signalStatsHint } from "./AdjustAdviceReview";
+import { AdviceReportList, initialReportList, MarketReviewTable } from "./AdjustAdviceReview";
 import { AdviceStatsReview } from "./AdviceStatsReview";
 import { PortfolioScopeBar } from "./PortfolioScopeBar";
 import { PositionChangeDateFilter } from "./PositionChangeDateFilter";
 import { buildPositionChangeReviewRange, positionChangeReviewRangeParams } from "./positionChangeReviewRange";
-import { defaultColumns, PositionChangeTable, positionChangeHint } from "./PositionChangeReview";
+import { defaultColumns, PositionChangeTable } from "./PositionChangeReview";
 import { ReviewDetail } from "./ReviewDetail";
 import { ReviewFilters } from "./ReviewFilters";
 import { ReviewMetrics } from "./ReviewMetrics";
-import { buildReviewView, createLinkedReportLoader, defaultSort, nextSort, selectReviewEntries, type ReviewFilter, type ReviewView } from "./tradeReviewModel";
+import { buildReviewView, createLinkedReportLoader, createSnapshotCache, defaultSort, nextSort, selectReviewEntries, type ReviewFilter, type ReviewView } from "./tradeReviewModel";
 import "./tradeReview.css";
 
 type TradeReviewProps = {
@@ -25,28 +25,20 @@ type TradeReviewProps = {
 
 const labels = { changes: "调仓明细", signals: "AI 建议", risks: "AI 警示", market: "大盘判断" };
 
-export function ReviewRules() {
-  return (
-    <Popover trigger="click" placement="bottomRight" title="评估口径" content={
-      <div className="review-rules">
-        <b>实际调仓</b><p>{positionChangeHint}</p>
-        <b>AI 建议</b><p>{signalStatsHint}</p>
-        <b>明确采纳</b><p>已到适用日或已关联的建议中，明确关联实际调仓的比例，含部分采纳。</p>
-        <b>风险警示</b><p>{riskStatsHint}</p>
-        <b>仓位方向</b><p>{marketReviewHint}</p>
-      </div>
-    }>
-      <Button size="small" type="text" className="review-rules-trigger" icon={<InfoCircleOutlined />}>评估口径</Button>
-    </Popover>
-  );
-}
-
 type Snapshot = {
   scopeKey: string;
   changes: PositionChangeReview;
   advice: AdjustAdviceReviews;
   loadReports: ReturnType<typeof createLinkedReportLoader>;
 };
+
+let reviewCacheVersion = 0;
+const reviewSnapshotCache = createSnapshotCache<Snapshot>(60_000);
+
+export function invalidateTradeReviewCache() {
+  reviewCacheVersion += 1;
+  reviewSnapshotCache.clear();
+}
 
 export function TradeReview({ portfolioId, portfolioOptions, onPortfolioChange }: TradeReviewProps) {
   const [dateRange, setDateRange] = useState(() => buildPositionChangeReviewRange());
@@ -56,16 +48,26 @@ export function TradeReview({ portfolioId, portfolioOptions, onPortfolioChange }
   const [detailsOpen, setDetailsOpen] = useState(false);
   const { start_date: startDate, end_date: endDate } = positionChangeReviewRangeParams(dateRange);
   const scopeKey = `${portfolioId ?? "all"}:${researcherCode ?? "all"}:${startDate}:${endDate}`;
+  const cached = reviewSnapshotCache.get(scopeKey) ?? null;
   const snapshot = useAsyncData<Snapshot | null>(useCallback(async () => {
+    const hit = reviewSnapshotCache.get(scopeKey);
+    if (hit) return hit;
+    const version = reviewCacheVersion;
     const filters = { start_date: startDate, end_date: endDate, researcher_code: researcherCode };
     const [changes, advice] = await Promise.all([
       getPositionChangeReview(portfolioId, filters), getAdjustAdviceReviews(portfolioId, 200, filters)
     ]);
     const loadReports = createLinkedReportLoader((date, researcher_code) =>
       getAdjustAdviceReviews(null, 200, { start_date: date, end_date: date, researcher_code }));
-    return { scopeKey, changes, advice, loadReports };
-  }, [portfolioId, startDate, endDate, researcherCode, scopeKey]), null);
-  const current = snapshot.data?.scopeKey === scopeKey && !snapshot.error ? snapshot.data : null;
+    const next = { scopeKey, changes, advice, loadReports };
+    if (version === reviewCacheVersion) reviewSnapshotCache.set(scopeKey, next);
+    return next;
+  }, [portfolioId, startDate, endDate, researcherCode, scopeKey]), cached);
+  const current = !snapshot.error ? (snapshot.data?.scopeKey === scopeKey ? snapshot.data : cached) : null;
+  function refreshReview() {
+    reviewSnapshotCache.delete(scopeKey);
+    void snapshot.refresh();
+  }
   return (
     <div className="portfolio-dashboard trade-review">
       <PortfolioScopeBar value={portfolioId} options={portfolioOptions} onChange={onPortfolioChange} extra={
@@ -75,14 +77,14 @@ export function TradeReview({ portfolioId, portfolioOptions, onPortfolioChange }
               setResearcherCode(code);
               setFilter((previous) => ({ ...previous, source: undefined }));
             }} className="review-researcher"
-            options={(snapshot.data?.advice.researcher_options ?? []).map((item) => ({ value: item.researcher_code, label: item.display_name }))} />
+            options={((current ?? snapshot.data)?.advice.researcher_options ?? []).map((item) => ({ value: item.researcher_code, label: item.display_name }))} />
           <PositionChangeDateFilter value={dateRange} onChange={setDateRange} />
           <Tooltip title="刷新复盘"><Button size="small" type="text" aria-label="刷新复盘" loading={snapshot.loading}
-            onClick={() => void snapshot.refresh()} icon={<ReloadOutlined />} /></Tooltip>
+            onClick={refreshReview} icon={<ReloadOutlined />} /></Tooltip>
         </>
       } />
       {snapshot.error ? <Alert type="error" showIcon title="复盘加载失败"
-        action={<Button size="small" onClick={() => void snapshot.refresh()}>重试</Button>} /> : current ? (
+        action={<Button size="small" onClick={refreshReview}>重试</Button>} /> : current ? (
         <ReviewPanel key={scopeKey} {...current} researcher={!!researcherCode} showPortfolio={portfolioId == null && portfolioOptions.length > 1}
           filter={filter} setFilter={setFilter} columns={columns} setColumns={setColumns} detailsOpen={detailsOpen} setDetailsOpen={setDetailsOpen} />
       ) : <div className="review-loading"><Spin /></div>}

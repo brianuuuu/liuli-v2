@@ -41,6 +41,39 @@ export function matchesSourceFilter(row: PositionChangeReviewDetail, filter: Sou
   return source === filter;
 }
 
+// 短期按查询范围缓存复盘快照，切换页签或回看已查范围时避免重复请求。
+export function createSnapshotCache<T>(ttlMs = 60_000, maxEntries = 12) {
+  const entries = new Map<string, { value: T; expiresAt: number }>();
+  return {
+    get(key: string, now = Date.now()): T | undefined {
+      const entry = entries.get(key);
+      if (!entry) return undefined;
+      if (now >= entry.expiresAt) {
+        entries.delete(key);
+        return undefined;
+      }
+      entries.delete(key);
+      entries.set(key, entry);
+      return entry.value;
+    },
+    set(key: string, value: T, now = Date.now()) {
+      entries.delete(key);
+      entries.set(key, { value, expiresAt: now + ttlMs });
+      while (entries.size > maxEntries) {
+        const oldest = entries.keys().next().value;
+        if (oldest === undefined) break;
+        entries.delete(oldest);
+      }
+    },
+    delete(key: string) {
+      entries.delete(key);
+    },
+    clear() {
+      entries.clear();
+    }
+  };
+}
+
 // 每次刷新生成独立缓存，跨范围补查按日期和研究员合并，失败后允许重试。
 export function createLinkedReportLoader(fetchReports: (date: string, researcher?: string) => Promise<AdjustAdviceReviews>) {
   const requests = new Map<string, Promise<AdjustAdviceReport[]>>();

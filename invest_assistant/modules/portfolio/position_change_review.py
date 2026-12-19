@@ -13,11 +13,14 @@
 每次查询现算，不落库：调仓记录量小，也免得多一个评估任务。
 """
 
+from dataclasses import dataclass
 import logging
 import math
+import threading
+import time
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -26,21 +29,63 @@ from invest_assistant.modules.basic.stock_master.models import Stock
 from invest_assistant.modules.portfolio.adjust_advice import (
     BENCHMARK_CODE,
     HORIZONS,
-    _load_stock_series,
+    _StockSeries,
     _verdict,
     advice_brief_by_item,
     changes_by_researcher,
 )
 from invest_assistant.modules.portfolio.models import Portfolio, PortfolioPositionChange
-from invest_assistant.modules.stock_analysis.models import MarketIndexDailyBar
+from invest_assistant.modules.stock_analysis.models import MarketIndexDailyBar, StockDailyBar
 from invest_assistant.modules.stock_analysis.service import _stock_ts_code
 from invest_assistant.services.tushare import client as tushare_client
+from invest_assistant.shared.time_utils import beijing_now
 
 logger = logging.getLogger(__name__)
 
 REVIEW_REASON_TYPES = ("ai_advice", "personal", "fund_allocation", "other", "unlabeled")
 # 至今收益最多算到最长评估期，满了就固定下来
 TO_DATE_CAP_DAYS = HORIZONS[-1]
+
+# 历史交易日的未复权收盘价不会随后续除权变化，进程内缓存避免重复外网请求；当日收盘保留短 TTL。
+_RAW_CLOSE_CACHE_MAX = 20_000
+_TODAY_RAW_CLOSE_TTL_SECONDS = 300.0
+_RAW_CLOSE_CACHE_LOCK = threading.Lock()
+_RAW_CLOSE_CACHE: dict[tuple[str, date], float] = {}
+_TODAY_RAW_CLOSE_CACHE: dict[tuple[str, date], tuple[float, float]] = {}
+
+
+@dataclass(slots=True)
+class _CloseBar:
+    trade_date: date
+    close: float
+
+
+def clear_raw_close_cache() -> None:
+    with _RAW_CLOSE_CACHE_LOCK:
+        _RAW_CLOSE_CACHE.clear()
+        _TODAY_RAW_CLOSE_CACHE.clear()
+
+
+def _today_shanghai() -> date:
+    return beijing_now().date()
+
+
+def _load_stock_series(db: Session, stock_ids: set[int], start: date) -> dict[int, _StockSeries]:
+    """复盘只读前复权收盘价，仅查询 3 列避免实例化完整日线 ORM 对象。"""
+    grouped: dict[int, list[_CloseBar]] = defaultdict(list)
+    rows = db.execute(
+        select(StockDailyBar.stock_id, StockDailyBar.trade_date, StockDailyBar.close)
+        .where(
+            StockDailyBar.stock_id.in_(stock_ids),
+            StockDailyBar.adj == "qfq",
+            StockDailyBar.source == "tushare",
+            StockDailyBar.trade_date >= start - timedelta(days=30),
+        )
+        .order_by(StockDailyBar.trade_date.asc(), StockDailyBar.id.asc())
+    ).all()
+    for stock_id, trade_date, close in rows:
+        grouped[stock_id].append(_CloseBar(trade_date=trade_date, close=close))
+    return {stock_id: _StockSeries(items) for stock_id, items in grouped.items()}
 
 
 def review_position_changes(
@@ -129,30 +174,74 @@ def _positive_price(value) -> float | None:
 
 
 def _load_trade_closes(required: dict[int, set[date]], stocks: dict) -> dict[tuple[int, date], float]:
-    """只读获取 T 日实际收盘；不调用会写库的日线刷新服务。"""
+    """只读获取 T 日未复权收盘：优先命中进程内缓存，未命中时批量查 Tushare pro.daily，不写库。"""
     if not required:
         return {}
     closes: dict[tuple[int, date], float] = {}
-    for stock_id, days in required.items():
-        stock = stocks.get(stock_id)
-        if not days or stock is None:
-            continue
-        try:
-            rows = tushare_client.fetch_a_stock_daily_bar_rows(
-                _stock_ts_code(stock), start_date=min(days).strftime("%Y%m%d"),
-                end_date=max(days).strftime("%Y%m%d"), adj=None,
-            )
-        except RuntimeError:
-            logger.warning("调仓复盘未能获取未复权收盘价，stock_id=%s；相关收益留空", stock_id)
-            continue
+    missing_by_code: dict[str, set[date]] = defaultdict(set)
+    code_stock_ids: dict[str, list[int]] = defaultdict(list)
+
+    now_mono = time.monotonic()
+    with _RAW_CLOSE_CACHE_LOCK:
+        for stock_id, days in required.items():
+            stock = stocks.get(stock_id)
+            if not days or stock is None:
+                continue
+            ts_code = _stock_ts_code(stock)
+            if stock_id not in code_stock_ids[ts_code]:
+                code_stock_ids[ts_code].append(stock_id)
+            for day in days:
+                cached = _RAW_CLOSE_CACHE.get((ts_code, day))
+                if cached is not None:
+                    closes[(stock_id, day)] = cached
+                    continue
+                today_cached = _TODAY_RAW_CLOSE_CACHE.get((ts_code, day))
+                if today_cached is not None:
+                    if today_cached[1] > now_mono:
+                        closes[(stock_id, day)] = today_cached[0]
+                        continue
+                    _TODAY_RAW_CLOSE_CACHE.pop((ts_code, day), None)
+                missing_by_code[ts_code].add(day)
+
+    if not missing_by_code:
+        return closes
+
+    all_days = [day for days in missing_by_code.values() for day in days]
+    try:
+        rows = tushare_client.fetch_a_stock_unadjusted_closes(
+            list(missing_by_code.keys()),
+            start_date=min(all_days).strftime("%Y%m%d"),
+            end_date=max(all_days).strftime("%Y%m%d"),
+        )
+    except RuntimeError:
+        logger.warning("调仓复盘批量获取未复权收盘价失败，codes=%s；相关收益留空", sorted(missing_by_code.keys()))
+        return closes
+
+    today = _today_shanghai()
+    expires_at = time.monotonic() + _TODAY_RAW_CLOSE_TTL_SECONDS
+    with _RAW_CLOSE_CACHE_LOCK:
         for row in rows:
+            ts_code = str(row.get("ts_code") or "").strip().upper()
+            if ts_code not in code_stock_ids:
+                continue
             try:
                 day = datetime.strptime(str(row.get("trade_date", "")), "%Y%m%d").date()
             except ValueError:
                 continue
             close = _positive_price(row.get("close"))
-            if day in days and close is not None:
-                closes[(stock_id, day)] = close
+            if close is None:
+                continue
+            key = (ts_code, day)
+            if day < today:
+                if key not in _RAW_CLOSE_CACHE and len(_RAW_CLOSE_CACHE) >= _RAW_CLOSE_CACHE_MAX:
+                    _RAW_CLOSE_CACHE.pop(next(iter(_RAW_CLOSE_CACHE)))
+                _RAW_CLOSE_CACHE[key] = close
+            else:
+                _TODAY_RAW_CLOSE_CACHE[key] = (close, expires_at)
+            if day in missing_by_code.get(ts_code, ()):
+                for stock_id in code_stock_ids[ts_code]:
+                    if day in required.get(stock_id, ()):
+                        closes[(stock_id, day)] = close
     return closes
 
 

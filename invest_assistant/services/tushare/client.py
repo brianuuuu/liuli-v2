@@ -91,6 +91,73 @@ def fetch_a_stock_daily_bar_rows(
     return rows
 
 
+def fetch_a_stock_unadjusted_closes(
+    ts_codes: list[str],
+    *,
+    start_date: str,
+    end_date: str,
+) -> list[dict]:
+    """批量获取 A 股未复权日线收盘价（pro.daily），减少逐只请求与均线计算开销。"""
+    normalized_codes = list(dict.fromkeys(str(code or "").strip().upper() for code in ts_codes if str(code or "").strip()))
+    if not normalized_codes:
+        return []
+
+    token = get_tushare_token()
+    if not token:
+        raise RuntimeError("tushare token is not configured")
+
+    try:
+        import tushare as ts
+    except Exception as exc:
+        raise RuntimeError(f"tushare is unavailable: {exc}") from exc
+
+    try:
+        start_dt = datetime.strptime(start_date, "%Y%m%d").date()
+        end_dt = datetime.strptime(end_date, "%Y%m%d").date()
+        span_days = max(1, (end_dt - start_dt).days + 1)
+    except ValueError:
+        span_days = 60
+    # Tushare pro.daily 单次上限约 6000 行，按时间跨度分批确保单次返回远低于上限。
+    batch_size = max(1, min(50, 4000 // span_days))
+
+    try:
+        ts.set_token(token)
+        pro = ts.pro_api(token)
+    except Exception as exc:
+        raise RuntimeError(f"failed to initialize Tushare client: {exc}") from exc
+
+    rows: list[dict] = []
+    for offset in range(0, len(normalized_codes), batch_size):
+        batch = normalized_codes[offset : offset + batch_size]
+        try:
+            df = pro.daily(
+                ts_code=",".join(batch),
+                start_date=start_date,
+                end_date=end_date,
+                fields="ts_code,trade_date,close",
+            )
+        except Exception as exc:
+            raise RuntimeError(f"failed to fetch unadjusted closes from Tushare: {exc}") from exc
+
+        if df is None or getattr(df, "empty", False):
+            continue
+
+        required_columns = {"ts_code", "trade_date", "close"}
+        missing_columns = required_columns - set(df.columns)
+        if missing_columns:
+            raise RuntimeError(f"Tushare daily closes missing columns: {', '.join(sorted(missing_columns))}")
+
+        for _, row in df.iterrows():
+            rows.append(
+                {
+                    "ts_code": str(row.get("ts_code") or "").strip().upper(),
+                    "trade_date": str(row.get("trade_date") or "").strip(),
+                    "close": row.get("close"),
+                }
+            )
+    return rows
+
+
 def fetch_market_index_daily_bar_rows(
     ts_code: str,
     *,
