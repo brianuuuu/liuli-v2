@@ -1,4 +1,4 @@
-import { FileTextOutlined, InfoCircleOutlined, PushpinFilled, PushpinOutlined, ReloadOutlined, RightOutlined, TeamOutlined } from "@ant-design/icons";
+import { FileTextOutlined, InfoCircleOutlined, ReloadOutlined, RightOutlined, TeamOutlined } from "@ant-design/icons";
 import { Alert, Button, Drawer, Popover, Select, Space, Spin, Tooltip } from "antd";
 import { useCallback, useMemo, useState } from "react";
 import { getAdjustAdviceReviews, getPositionChangeReview } from "../../api/portfolio";
@@ -51,10 +51,9 @@ type Snapshot = {
 export function TradeReview({ portfolioId, portfolioOptions, onPortfolioChange }: TradeReviewProps) {
   const [dateRange, setDateRange] = useState(() => buildPositionChangeReviewRange());
   const [researcherCode, setResearcherCode] = useState<string>();
-  const [pinned, setPinned] = useState(true);
   const [filter, setFilter] = useState<ReviewFilter>({ view: "changes" });
   const [columns, setColumns] = useState(defaultColumns);
-  const [detailsOpen, setDetailsOpen] = useState(true);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const { start_date: startDate, end_date: endDate } = positionChangeReviewRangeParams(dateRange);
   const scopeKey = `${portfolioId ?? "all"}:${researcherCode ?? "all"}:${startDate}:${endDate}`;
   const snapshot = useAsyncData<Snapshot | null>(useCallback(async () => {
@@ -67,26 +66,21 @@ export function TradeReview({ portfolioId, portfolioOptions, onPortfolioChange }
     return { scopeKey, changes, advice, loadReports };
   }, [portfolioId, startDate, endDate, researcherCode, scopeKey]), null);
   const current = snapshot.data?.scopeKey === scopeKey && !snapshot.error ? snapshot.data : null;
-  const pinTitle = pinned ? "取消固定筛选栏" : "固定筛选栏";
   return (
     <div className="portfolio-dashboard trade-review">
-      <div className={pinned ? "review-scope pinned" : "review-scope"}>
-        <PortfolioScopeBar value={portfolioId} options={portfolioOptions} onChange={onPortfolioChange} extra={
-          <>
-            <Select size="small" allowClear prefix={<TeamOutlined />} showSearch={{ optionFilterProp: "label" }} aria-label="研究员筛选"
-              placeholder="全部研究员" value={researcherCode} onChange={(code) => {
-                setResearcherCode(code);
-                setFilter((previous) => ({ ...previous, source: undefined }));
-              }} className="review-researcher"
-              options={(snapshot.data?.advice.researcher_options ?? []).map((item) => ({ value: item.researcher_code, label: item.display_name }))} />
-            <PositionChangeDateFilter value={dateRange} onChange={setDateRange} />
-            <Tooltip title="刷新复盘"><Button size="small" type="text" aria-label="刷新复盘" loading={snapshot.loading}
-              onClick={() => void snapshot.refresh()} icon={<ReloadOutlined />} /></Tooltip>
-            <Tooltip title={pinTitle}><Button size="small" type="text" aria-label={pinTitle} aria-pressed={pinned} className="review-pin"
-              icon={pinned ? <PushpinFilled /> : <PushpinOutlined />} onClick={() => setPinned(!pinned)} /></Tooltip>
-          </>
-        } />
-      </div>
+      <PortfolioScopeBar value={portfolioId} options={portfolioOptions} onChange={onPortfolioChange} extra={
+        <>
+          <Select size="small" allowClear prefix={<TeamOutlined />} showSearch={{ optionFilterProp: "label" }} aria-label="研究员筛选"
+            placeholder="全部研究员" value={researcherCode} onChange={(code) => {
+              setResearcherCode(code);
+              setFilter((previous) => ({ ...previous, source: undefined }));
+            }} className="review-researcher"
+            options={(snapshot.data?.advice.researcher_options ?? []).map((item) => ({ value: item.researcher_code, label: item.display_name }))} />
+          <PositionChangeDateFilter value={dateRange} onChange={setDateRange} />
+          <Tooltip title="刷新复盘"><Button size="small" type="text" aria-label="刷新复盘" loading={snapshot.loading}
+            onClick={() => void snapshot.refresh()} icon={<ReloadOutlined />} /></Tooltip>
+        </>
+      } />
       {snapshot.error ? <Alert type="error" showIcon title="复盘加载失败"
         action={<Button size="small" onClick={() => void snapshot.refresh()}>重试</Button>} /> : current ? (
         <ReviewPanel key={scopeKey} {...current} researcher={!!researcherCode} showPortfolio={portfolioId == null && portfolioOptions.length > 1}

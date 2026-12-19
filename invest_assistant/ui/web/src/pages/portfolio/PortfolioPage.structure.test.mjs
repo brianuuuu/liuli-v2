@@ -98,7 +98,7 @@ assert.match(tradeReview, /tabbed-table-panel/);
 assert.match(tradeReview, /<CountLabel/);
 assert.match(tradeReview, /Promise\.all\(\[\s*getPositionChangeReview[\s\S]*getAdjustAdviceReviews/);
 assert.match(tradeReview, /snapshot\.data\?\.scopeKey === scopeKey/);
-assert.match(tradeReview, /取消固定筛选栏/);
+assert.match(tradeReview, /\[detailsOpen, setDetailsOpen\] = useState\(false\)/);
 assert.match(tradeReview, /<ReviewMetrics/);
 assert.match(tradeReview, /<ReviewFilters/);
 assert.match(tradeReview, /<PositionChangeTable/);
