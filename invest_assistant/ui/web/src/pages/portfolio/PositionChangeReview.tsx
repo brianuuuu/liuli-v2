@@ -1,404 +1,198 @@
-import { Pagination, Table, Tag, Tooltip, Typography } from "antd";
-import type { ColumnsType, TableProps } from "antd/es/table";
-import { useEffect, useMemo, useState } from "react";
-import type {
-  PositionChangeReview as PositionChangeReviewData,
-  PositionChangeReviewDetail,
-  PositionChangeReviewRow
-} from "../../types/api";
-import { reasonTypeLabels } from "./positionChangeLabels";
+import { ArrowDownOutlined, ArrowUpOutlined, ThunderboltOutlined } from "@ant-design/icons";
+import { Empty, Pagination, Tooltip } from "antd";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { regimeLabels } from "./AdjustAdviceReview";
+import { formatMoney } from "./portfolioOverviewChartModel";
+import { adviceActionLabels, adviceTriggerLabel, marketDirectionLabels, reasonTypeLabels, riskLevelLabels } from "./positionChangeLabels";
 import { positionChangeToDateAmount, summarizePositionChangeAmounts } from "./positionChangeReviewAmounts";
+import { reviewAmount, reviewExcessPoints, reviewPercent, ReviewStatus } from "./ReviewValues";
+import type { ReviewEntry, ReviewSort, ReviewView } from "./tradeReviewModel";
 
-export const initialPositionChangeReview: PositionChangeReviewData = { rules: "", rows: [] };
+export const positionChangeHint = "按每笔成交价独立评估，增持看涨幅，减持看跌幅。20 日方向收益超过 1% 为正确，低于 −1% 为错误，其余持平。至今金额和 20 日影响为调仓金额乘以方向收益，不是已实现盈亏。至今最长 60 个交易日。";
+const pageSizes = [8, 20, 50];
 
-export const POSITION_CHANGE_PAGE_SIZE = 20;
+export const changeColumnNames = {
+  date: "调仓日期", stock: "标的", portfolio: "组合", source: "来源", direction: "方向", quantity: "股数", price: "成交价",
+  amount: "金额 (元)", toDate: "至今 (元)", five: "5 日", twenty: "20 日", impact: "20 日影响 (元)", status: "评估状态"
+};
+export const defaultColumns = ["date", "stock", "source", "direction", "amount", "toDate", "five", "twenty", "impact", "status"];
 
-export type SourceFilterKey = "all" | "ai_advice" | "personal" | "other";
-
-export const SOURCE_FILTER_OPTIONS: { key: SourceFilterKey; label: string }[] = [
-  { key: "all", label: "全部来源" },
-  { key: "ai_advice", label: "AI建议" },
-  { key: "personal", label: "个人判断" },
-  { key: "other", label: "其他" }
-];
-
-type SortField = "change_date" | "amount" | "effect_to_date" | "effect_5d" | "effect_20d" | "impact_20d";
-type SortDirection = "ascend" | "descend";
-
-export function matchesSourceFilter(row: PositionChangeReviewDetail, filter: SourceFilterKey): boolean {
-  if (filter === "all") return true;
-  if (filter === "ai_advice") return row.reason_type === "ai_advice" || Boolean(row.researcher_code);
-  if (filter === "personal") return row.reason_type === "personal" && !row.researcher_code;
-  return row.reason_type !== "ai_advice" && row.reason_type !== "personal" && !row.researcher_code;
-}
-
-const directionMeta: Record<string, { label: string; className: string }> = {
-  add: { label: "↑ 增持", className: "review-dir-pill is-add" },
-  reduce: { label: "↓ 减持", className: "review-dir-pill is-reduce" }
+type Column = {
+  key: string;
+  title: string;
+  width: number;
+  sort?: ReviewSort["field"];
+  align?: "right" | "center";
+  render: (row: ReviewEntry) => ReactNode;
 };
 
-const verdictMeta: Record<string, { label: string; className: string }> = {
-  correct: { label: "✓ 对", className: "review-verdict-pill is-correct" },
-  wrong: { label: "× 错", className: "review-verdict-pill is-wrong" },
-  neutral: { label: "· 平", className: "review-verdict-pill is-neutral" }
-};
-
-function pnlColor(value?: number | null) {
-  if (!value) return undefined;
-  return value > 0 ? "var(--ll-up)" : "var(--ll-down)";
+function source(row: ReviewEntry) {
+  const { change, report, market } = row;
+  const person = change ?? report ?? market;
+  const name = person?.researcher_name || person?.researcher_code;
+  const content = name ? <><ThunderboltOutlined />{name}</> : change ? reasonTypeLabels[change.reason_type] : "未标注";
+  const label = name ? `AI 建议 · ${name}` : change ? reasonTypeLabels[change.reason_type] : "未标注";
+  return <Tooltip title={[label, change?.note].filter(Boolean).join(" · ")}>
+    <span className={change?.note ? "review-note-trigger" : undefined}>{content}</span>
+  </Tooltip>;
 }
 
-function formatPrice(value: number) {
-  return value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function direction({ direction, market }: ReviewEntry) {
+  const label = direction && (market ? marketDirectionLabels : adviceActionLabels)[direction];
+  if (direction !== "add" && direction !== "reduce") return label || "—";
+  return <span className="review-direction">{direction === "add" ? <ArrowUpOutlined /> : <ArrowDownOutlined />}{label}</span>;
 }
 
-function formatReturn(value?: number | null) {
-  if (value === null || value === undefined) return null;
-  const roundedPct = Math.round(value * 10000) / 100;
-  if (roundedPct === 0) return <span>0.00%</span>;
-  const sign = roundedPct > 0 ? "+" : "−";
-  return <span style={{ color: pnlColor(roundedPct) }}>{`${sign}${Math.abs(roundedPct).toFixed(2)}%`}</span>;
-}
-
-/** 金额过万按"万"显示，表格里一眼能比大小；正负号统一用 + / −，避免 -0 */
-function formatAmount(value?: number | null, signed = false) {
-  if (value === null || value === undefined) return <Typography.Text type="secondary">-</Typography.Text>;
-  const abs = Math.abs(value);
-  if (abs < 10000) {
-    const rounded = Math.round(abs);
-    if (rounded === 0) return <span>0</span>;
-    const sign = signed ? (value > 0 ? "+" : "−") : "";
-    return <span style={signed ? { color: pnlColor(value) } : undefined}>{sign}{rounded.toLocaleString("zh-CN")}</span>;
-  }
-  const sign = signed ? (value > 0 ? "+" : "−") : "";
-  return <span style={signed ? { color: pnlColor(value) } : undefined}>{sign}{(abs / 10000).toFixed(2)}万</span>;
-}
-
-function compareNullable(a: number | null | undefined, b: number | null | undefined, dir: SortDirection): number {
-  const aValid = a !== null && a !== undefined && Number.isFinite(a);
-  const bValid = b !== null && b !== undefined && Number.isFinite(b);
-  if (!aValid && !bValid) return 0;
-  if (!aValid) return 1;
-  if (!bValid) return -1;
-  return dir === "ascend" ? a - b : b - a;
-}
-
-function sortMetricValue(row: PositionChangeReviewDetail, field: Exclude<SortField, "change_date">): number | null {
-  if (field === "effect_to_date") return positionChangeToDateAmount(row);
-  return row[field] ?? null;
-}
-
-export function sourceWinRate(rows: PositionChangeReviewRow[], reasonType: string) {
-  const matched = rows.filter((row) => row.reason_type === reasonType);
-  const samples = matched.reduce((sum, row) => sum + row.samples, 0);
-  const correct = matched.reduce((sum, row) => sum + row.correct, 0);
-  return { samples, rate: samples ? `${((correct / samples) * 100).toFixed(1)}%` : null };
-}
-
-export const positionChangeHint = "每笔按自身成交价独立评估：增持看涨幅，减持看跌幅。调仓金额=股数变化绝对值×调仓价；至今金额、20日影响=调仓金额×对应方向收益，不是已实现盈亏。表底汇总筛选范围内全部记录，跨分页累计。";
-
-// 至今收益算到满 60 个交易日为止，与后端 TO_DATE_CAP_DAYS 一致
-const TO_DATE_CAP_DAYS = 60;
-
-const impactTitle = (
-  <Tooltip title="调仓金额 × 按方向折算的 20 日收益：增持后赚亏、减持后避开或错过的金额（估算）">20日影响</Tooltip>
-);
-
-// 没满 20 个交易日的调仓：20日、20日影响、对错合成一个空格子，不铺一排横线；"至今"不在其中，刚调完也有数
-const EVAL_COLUMNS = 3;
-const evalLead = (row: PositionChangeReviewDetail) => ({ colSpan: row.effect_20d == null ? EVAL_COLUMNS : 1 });
-const evalRest = (row: PositionChangeReviewDetail) => ({ colSpan: row.effect_20d == null ? 0 : 1 });
-
-type PositionChangeTableProps = {
-  data: PositionChangeReviewData;
-  loading: boolean;
-  showPortfolio?: boolean;
-  sourceFilter?: SourceFilterKey;
-};
-
-/** 调仓来源对比：逐笔展示每次调仓的来源、标的、股数、金额和事后效果，默认按日期倒序、每页 20 条，底部单行整合汇总与分页 */
-export function PositionChangeTable({
-  data,
-  loading,
-  showPortfolio = false,
-  sourceFilter = "all"
-}: PositionChangeTableProps) {
-  const [sortField, setSortField] = useState<SortField>("change_date");
-  const [sortOrder, setSortOrder] = useState<SortDirection>("descend");
-  const [page, setPage] = useState(1);
-
-  useEffect(() => {
-    setPage(1);
-  }, [sourceFilter, sortField, sortOrder]);
-
-  const allChanges = useMemo(() => data.rows.flatMap((row) => row.changes), [data.rows]);
-  const filteredChanges = useMemo(
-    () => (sourceFilter === "all" ? allChanges : allChanges.filter((row) => matchesSourceFilter(row, sourceFilter))),
-    [allChanges, sourceFilter]
-  );
-
-  const sortedChanges = useMemo(() => {
-    return [...filteredChanges].sort((a, b) => {
-      if (sortField === "change_date") {
-        const cmp = a.change_date.localeCompare(b.change_date) || a.id - b.id;
-        return sortOrder === "ascend" ? cmp : -cmp;
-      }
-      const cmp = compareNullable(sortMetricValue(a, sortField), sortMetricValue(b, sortField), sortOrder);
-      if (cmp !== 0) return cmp;
-      return b.change_date.localeCompare(a.change_date) || b.id - a.id;
-    });
-  }, [filteredChanges, sortField, sortOrder]);
-
-  const totals = useMemo(() => summarizePositionChangeAmounts(filteredChanges), [filteredChanges]);
-  const totalCount = sortedChanges.length;
-  const totalPages = Math.max(1, Math.ceil(totalCount / POSITION_CHANGE_PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const startIdx = (safePage - 1) * POSITION_CHANGE_PAGE_SIZE;
-  const pageRows = sortedChanges.slice(startIdx, startIdx + POSITION_CHANGE_PAGE_SIZE);
-  const evaluated20d = totalCount - totals.impact20d.missing;
-
-  const columns: ColumnsType<PositionChangeReviewDetail> = useMemo(
-    () => [
-      {
-        title: "日期",
-        dataIndex: "change_date",
-        key: "change_date",
-        width: 102,
-        sorter: true,
-        sortOrder: sortField === "change_date" ? sortOrder : null,
-        render: (value: string) => <span className="position-change-date">{value}</span>
-      },
-      {
-        // 来源用普通文字，只有"未标注"给标签提醒补标；关联建议并入本列，有调仓理由时悬浮可看
-        title: "来源",
-        dataIndex: "reason_type",
-        key: "reason_type",
-        width: 164,
-        render: (value: string, row) => {
-          const baseLabel = row.researcher_code
-            ? row.researcher_name || row.researcher_code
-            : value === "unlabeled"
-              ? <Tag>未标注</Tag>
-              : reasonTypeLabels[value] || value;
-          const noteText = row.note?.trim();
-          const labelNode = noteText ? (
-            <Tooltip title={noteText}>
-              <span className="review-note-trigger">{baseLabel}</span>
-            </Tooltip>
-          ) : (
-            baseLabel
-          );
-          const adviceDate = row.advice_target_trade_date;
-          const adviceNode = adviceDate ? (
-            <Tooltip title={`关联 ${adviceDate} 建议${adviceDate === row.change_date ? "（与调仓日同日）" : ""}`}>
-              <span className="review-advice-badge">建议</span>
-            </Tooltip>
-          ) : null;
-          return (
-            <span className="review-source-cell">
-              {labelNode}
-              {adviceNode}
-            </span>
-          );
-        }
-      },
-      {
-        title: "标的",
-        key: "stock",
-        render: (_, row) => (
-          <span className="review-stock">
-            {row.stock_name || row.stock_code}
-            <small>
-              {row.stock_code}
-              {showPortfolio && row.portfolio_name ? ` · ${row.portfolio_name}` : ""}
-            </small>
-          </span>
-        )
-      },
-      {
-        title: "方向",
-        dataIndex: "action",
-        key: "action",
-        width: 78,
-        align: "center",
-        render: (value: string) => {
-          const meta = directionMeta[value];
-          return meta ? <span className={meta.className}>{meta.label}</span> : value;
-        }
-      },
-      {
-        // 方向已由标签表达，股数只留正负号、用正文色，不再重复红绿
-        title: "股数",
-        dataIndex: "quantity_delta",
-        key: "quantity_delta",
-        width: 84,
-        align: "right",
-        render: (value: number) => (
-          <span className="tabular-num">{`${value > 0 ? "+" : "−"}${Math.abs(value).toLocaleString("zh-CN")}`}</span>
-        )
-      },
-      {
-        title: <Tooltip title="灰色为未填成交价、按调仓日收盘价估算">成交价</Tooltip>,
-        dataIndex: "price",
-        key: "price",
-        width: 84,
-        align: "right",
-        render: (value: number | null | undefined, row) => {
-          if (value === null || value === undefined) return <Typography.Text type="secondary">-</Typography.Text>;
-          const formatted = formatPrice(value);
-          return row.price_source === "estimated" ? (
-            <Tooltip title="未填成交价，按调仓日收盘价估算">
-              <span className="estimated-price tabular-num">{formatted}</span>
-            </Tooltip>
-          ) : (
-            <span className="tabular-num">{formatted}</span>
-          );
-        }
-      },
-      {
-        title: "金额",
-        dataIndex: "amount",
-        key: "amount",
-        width: 90,
-        align: "right",
-        sorter: true,
-        sortOrder: sortField === "amount" ? sortOrder : null,
-        render: (value?: number | null) => <span className="tabular-num">{formatAmount(value)}</span>
-      },
-      {
-        // 同一列里各行算的天数不同，右侧固定宽天数槽让所有行的金额严格垂直对齐
-        title: <Tooltip title="调仓金额 × 至今效果，单位元；增持看赚亏，减持看避开或错过的金额。按最新收盘计算，当天收盘后可显示 0 日，满 60 个交易日后固定；只作过程参考，不参与对错">至今</Tooltip>,
-        dataIndex: "effect_to_date",
-        key: "effect_to_date",
-        width: 136,
-        align: "right",
-        sorter: true,
-        sortOrder: sortField === "effect_to_date" ? sortOrder : null,
-        render: (_: number | null | undefined, row) => {
-          const amount = positionChangeToDateAmount(row);
-          const showDays = amount != null && row.to_date_days != null && row.to_date_days < TO_DATE_CAP_DAYS;
-          return (
-            <span className="position-change-todate tabular-num">
-              <span>{formatAmount(amount, true)}</span>
-              <span className="position-change-todate-days">{showDays ? `${row.to_date_days}日` : ""}</span>
-            </span>
-          );
-        }
-      },
-      {
-        title: "5日",
-        dataIndex: "effect_5d",
-        key: "effect_5d",
-        width: 82,
-        align: "right",
-        sorter: true,
-        sortOrder: sortField === "effect_5d" ? sortOrder : null,
-        render: (value?: number | null) => <span className="tabular-num">{formatReturn(value)}</span>
-      },
-      {
-        title: "20日",
-        dataIndex: "effect_20d",
-        key: "effect_20d",
-        width: 82,
-        align: "right",
-        sorter: true,
-        sortOrder: sortField === "effect_20d" ? sortOrder : null,
-        onCell: evalLead,
-        render: (value: number | null | undefined) => (value == null ? null : <span className="tabular-num">{formatReturn(value)}</span>)
-      },
-      {
-        title: impactTitle,
-        dataIndex: "impact_20d",
-        key: "impact_20d",
-        width: 96,
-        align: "right",
-        sorter: true,
-        sortOrder: sortField === "impact_20d" ? sortOrder : null,
-        onCell: evalRest,
-        render: (value?: number | null) => <span className="tabular-num">{formatAmount(value, true)}</span>
-      },
-      {
-        title: <Tooltip title="满 20 个交易日后判定：增持后涨超 1% 或减持后跌超 1% 为对，反向超过 1% 为错，其余为平">对错</Tooltip>,
-        dataIndex: "verdict",
-        key: "verdict",
-        width: 70,
-        align: "center",
-        onCell: evalRest,
-        render: (value?: string | null) => {
-          const meta = value ? verdictMeta[value] : undefined;
-          return meta ? <span className={meta.className}>{meta.label}</span> : null;
-        }
-      }
-    ],
-    [showPortfolio, sortField, sortOrder]
-  );
-
-  const handleTableChange: TableProps<PositionChangeReviewDetail>["onChange"] = (_pagination, _filters, sorter) => {
-    const active = Array.isArray(sorter) ? sorter[0] : sorter;
-    if (active?.order && active.columnKey) {
-      setSortField(active.columnKey as SortField);
-      setSortOrder(active.order);
-    } else {
-      setSortField("change_date");
-      setSortOrder("descend");
+function columnsFor(view: ReviewView, visible: string[], showPortfolio: boolean, aiOnly: boolean, maxImpact: number): Column[] {
+  const date: Column = {
+    key: "date", title: view === "changes" ? "调仓日期" : "适用日", width: 110, sort: "date",
+    render: (row) => <time dateTime={row.date} title={row.date}><span>{row.date.slice(0, 5)}</span>{row.date.slice(5)}</time>
+  };
+  const portfolioColumn = view === "changes" && visible.includes("portfolio");
+  const stock: Column = {
+    key: "stock", title: "标的", width: 119, render: ({ change, item, report }) => {
+      const stock = change ?? item;
+      const portfolio = change?.portfolio_name || report?.portfolio_name;
+      return <span title={[stock?.stock_name, stock?.stock_code, portfolio].filter(Boolean).join(" · ")}>
+        <strong>{stock?.stock_name || stock?.stock_code || "—"}</strong>
+        <small>{stock?.stock_code}{showPortfolio && portfolio && !portfolioColumn ? ` · ${portfolio}` : null}</small>
+      </span>;
     }
   };
+  const author: Column = { key: "source", title: aiOnly || view !== "changes" ? "研究员" : "来源", width: 92, render: source };
+  const action: Column = { key: "direction", title: "方向", align: "center", width: 70, render: direction };
+  const five: Column = { key: "five", title: "5 日", align: "right", width: 82, sort: "five", render: (row) => reviewPercent(row.five) };
+  const twenty: Column = { key: "twenty", title: "20 日", align: "right", width: 92, sort: "twenty", render: (row) => reviewPercent(row.twenty) };
+  const status: Column = { key: "status", title: "评估状态", align: "center", width: 110, sort: "status", render: (row) => <ReviewStatus value={row.status} /> };
 
+  if (view === "signals") return [date, stock, author, action,
+    { key: "trigger", title: "触价", width: 75, render: ({ item }) => item && adviceTriggerLabel(item) },
+    { key: "execution", title: "明确采纳", width: 100, render: ({ item }) => item?.execution_status ? <ReviewStatus value={item.execution_status} /> : "—" },
+    { ...five, title: "5 日效果", width: 96 }, { ...twenty, title: "20 日效果", width: 105 }, status];
+  if (view === "risks") return [date, stock, author,
+    { key: "risk", title: "级别", width: 72, render: ({ item }) => (item?.risk_level && riskLevelLabels[item.risk_level]) || item?.risk_level || "—" },
+    { ...twenty, title: "标的 20 日", width: 113 },
+    { key: "index", title: "沪深300", width: 101, align: "right", render: ({ item }) => reviewPercent(item?.benchmark_return_20d) },
+    { key: "impact", title: "相对表现", width: 132, align: "right", sort: "impact", render: ({ impact }) => reviewExcessPoints(impact) }, status];
+  if (view === "market") return [date, author,
+    { key: "regime", title: "大盘状态", width: 90, render: ({ market }) => market?.market_regime ? regimeLabels[market.market_regime]?.label : "—" },
+    { key: "ratio", title: "股票仓位", width: 122, render: ({ market }) => market?.stock_ratio_before == null || market.stock_ratio_after == null ? "—" :
+      `${Math.round(market.stock_ratio_before * 100)}% → ${Math.round(market.stock_ratio_after * 100)}%` },
+    { ...action, title: "仓位方向", width: 90 }, { ...five, title: "沪深300 5 日", width: 126 }, twenty, status];
+
+  const all: Column[] = [date, stock,
+    { key: "portfolio", title: "组合", width: 104, render: ({ change }) => change?.portfolio_name || "—" },
+    author, action,
+    { key: "quantity", title: "股数", width: 83, align: "right", render: ({ change }) => change?.quantity_delta.toLocaleString("zh-CN", { signDisplay: "always" }) },
+    { key: "price", title: "成交价", width: 91, align: "right", render: ({ change }) => <>{formatMoney(change?.price)}{change?.price_source === "estimated" && <small>估算</small>}</> },
+    { key: "amount", title: changeColumnNames.amount, width: 102, sort: "amount", align: "right", render: ({ change }) => reviewAmount(change?.amount) },
+    { key: "toDate", title: changeColumnNames.toDate, width: 99, sort: "toDate", align: "right", render: ({ change }) => {
+      const amount = change && positionChangeToDateAmount(change);
+      return <>{reviewAmount(amount, true)}{amount != null && change?.to_date_days != null && change.to_date_days < 60 && <small>{change.to_date_days} 日</small>}</>;
+    } },
+    five, twenty,
+    { key: "impact", title: changeColumnNames.impact, width: 143, align: "right", sort: "impact", render: ({ impact }) =>
+      <span className="review-impact">
+        {!!impact && <span className="review-impact-track" aria-hidden><i className={impact > 0 ? "positive" : "negative"} style={{ width: `${Math.abs(impact) / maxImpact * 50}%` }} /></span>}
+        <b>{reviewAmount(impact, true)}</b>
+      </span> },
+    status
+  ];
+  return all.filter((column) => visible.includes(column.key));
+}
+
+const ReviewTotals = memo(function ReviewTotals({ rows, view }: { rows: ReviewEntry[]; view: ReviewView }) {
+  if (view !== "changes") {
+    const unit = view === "market" ? "次" : "条";
+    return <><span>合计 <b>{rows.length}</b> {unit}</span><span>待评估 <b>{rows.filter((r) => r.status === "pending").length}</b> {unit}</span></>;
+  }
+  const totals = summarizePositionChangeAmounts(rows.flatMap((r) => r.change ? [r.change] : []));
+  const missing = (n: number) => n ? `${n} 笔缺少数据，未计入合计` : undefined;
+  const evaluated = rows.length - totals.impact20d.missing;
   return (
-    <div className="position-change-table-wrap">
-      <Table
-        rowKey="id"
-        size="small"
-        loading={loading}
-        columns={columns}
-        dataSource={pageRows}
-        pagination={false}
-        showSorterTooltip={false}
-        onChange={handleTableChange}
-        locale={{ emptyText: sourceFilter !== "all" && allChanges.length > 0 ? "当前来源下暂无调仓记录" : "暂无调仓记录" }}
-      />
-      {totalCount > 0 ? (
-        <div className="position-change-footer">
-          <div className="position-change-footer-summary tabular-num">
-            <span>
-              筛选汇总 <b>{totalCount}</b> 笔
-            </span>
-            <Tooltip title={totals.amount.missing ? `仅汇总有价格的记录，${totals.amount.missing} 笔缺少价格未计入` : undefined}>
-              <span>
-                调仓金额 <b>{formatAmount(totals.amount.value)}</b>
-              </span>
-            </Tooltip>
-            <Tooltip title={totals.toDateAmount.missing ? `仅汇总有至今数据的记录，${totals.toDateAmount.missing} 笔缺少数据未计入` : undefined}>
-              <span>
-                至今 <b>{formatAmount(totals.toDateAmount.value, true)}</b>
-              </span>
-            </Tooltip>
-            <Tooltip title={totals.impact20d.missing ? `仅汇总已满 20 个交易日且有价格的记录，其余 ${totals.impact20d.missing} 笔未计入` : undefined}>
-              <span>
-                20日影响 <b>{formatAmount(totals.impact20d.value, true)}</b>
-                <span className="position-change-footer-eval">
-                  （已评 {evaluated20d}/{totalCount} 笔）
-                </span>
-              </span>
-            </Tooltip>
-          </div>
-          {totalPages > 1 ? (
-            <div className="position-change-footer-pager tabular-num">
-              <span className="position-change-footer-range">
-                第 {startIdx + 1}–{Math.min(startIdx + POSITION_CHANGE_PAGE_SIZE, totalCount)} 笔，共 {totalCount} 笔
-              </span>
-              <Pagination
-                size="small"
-                current={safePage}
-                pageSize={POSITION_CHANGE_PAGE_SIZE}
-                total={totalCount}
-                showSizeChanger={false}
-                onChange={setPage}
-              />
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
+    <>
+      <span>合计 <b>{rows.length}</b> 笔</span>
+      <Tooltip title={missing(totals.amount.missing)}><span>调仓金额 <b>{reviewAmount(totals.amount.value, false, true)}</b>{totals.amount.value != null && Math.abs(totals.amount.value) < 10000 ? " 元" : null}</span></Tooltip>
+      <Tooltip title={missing(totals.toDateAmount.missing)}><span>至今 <b>{reviewAmount(totals.toDateAmount.value, true)}</b>{totals.toDateAmount.value != null ? " 元" : null}</span></Tooltip>
+      <Tooltip title={missing(totals.impact20d.missing)}><span>20 日影响 <b>{reviewAmount(totals.impact20d.value, true)}</b>{totals.impact20d.value != null ? " 元" : null}</span></Tooltip>
+      <span>已评估 <b>{evaluated}</b> / {rows.length} 笔</span>
+    </>
+  );
+});
+
+export function PositionChangeTable({ rows, view, visible, showPortfolio, aiOnly, sort, onSort, selected, onSelect, onPageChange, detailsOpen }: {
+  rows: ReviewEntry[];
+  view: ReviewView;
+  visible: string[];
+  showPortfolio: boolean;
+  aiOnly: boolean;
+  sort: ReviewSort;
+  onSort: (field: ReviewSort["field"]) => void;
+  selected: number;
+  onSelect: (index: number) => void;
+  onPageChange: (firstRowId: number) => void;
+  detailsOpen: boolean;
+}) {
+  const [pageSize, setPageSize] = useState(pageSizes[0]);
+  const page = Math.floor(selected / pageSize) + 1;
+  const start = (page - 1) * pageSize;
+  const columns = useMemo(() => {
+    const maxImpact = rows.reduce((max, row) => Math.max(max, Math.abs(row.impact ?? 0)), 1);
+    return columnsFor(view, visible, showPortfolio, aiOnly, maxImpact);
+  }, [rows, view, visible, showPortfolio, aiOnly]);
+  const width = columns.reduce((sum, col) => sum + col.width, 0);
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = scroller.current;
+    if (!box || box.scrollHeight <= box.clientHeight) return;
+    const row = box.querySelector("tbody")?.rows[selected - start];
+    if (!row) return;
+    const top = row.offsetTop - (box.querySelector("thead")?.offsetHeight ?? 0);
+    if (top < box.scrollTop) box.scrollTop = top;
+    else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight) {
+      box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
+    }
+  }, [selected, start, rows, pageSize]);
+
+  if (!rows.length) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前条件下暂无记录" />;
+  return (
+    <>
+      <div className="review-table-scroll" ref={scroller}>
+        <table className="review-records" aria-label="复盘明细" style={{ minWidth: width > 1050 ? width : Math.min(810, width) }}>
+          <colgroup>{columns.map((col) => <col key={col.key} style={{ width: `${100 * col.width / width}%` }} />)}</colgroup>
+          <thead><tr>{columns.map(({ key, title, sort: field, align }) => {
+            const sorted = field === sort.field;
+            return <th key={key} scope="col" className={`col-${key}`} style={{ textAlign: align }}
+              aria-sort={sorted ? (sort.ascending ? "ascending" : "descending") : undefined}>
+              {field ? <button type="button" onClick={() => onSort(field)} className={sorted ? "active" : ""}>
+                {title.endsWith(" (元)") ? <span>{title.slice(0, -4)}<span className="review-money-unit"> (元)</span></span> : title}{sorted ? sort.ascending ? <ArrowUpOutlined /> : <ArrowDownOutlined /> : <span className="review-sort-icon" aria-hidden />}
+              </button> : title}
+            </th>;
+          })}</tr></thead>
+          <tbody>{rows.slice(start, start + pageSize).map((row, i) =>
+            <tr key={row.id} tabIndex={0} aria-selected={detailsOpen && start + i === selected}
+              onClick={() => onSelect(start + i)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(start + i); }
+              }}>
+              {columns.map((col) => <td key={col.key} className={`col-${col.key}`} style={{ textAlign: col.align }}>{col.render(row)}</td>)}
+            </tr>)}</tbody>
+        </table>
+      </div>
+      <footer className="position-change-footer tabular-num">
+        <div className="position-change-footer-summary"><ReviewTotals rows={rows} view={view} /></div>
+        {rows.length > pageSizes[0] && (
+          <Pagination size="small" current={page} total={rows.length} pageSize={pageSize}
+            showLessItems showSizeChanger pageSizeOptions={pageSizes}
+            onChange={(next, size) => {
+              if (size !== pageSize) setPageSize(size);
+              else {
+                const target = rows[(next - 1) * pageSize];
+                if (target) onPageChange(target.id);
+              }
+            }} />
+        )}
+      </footer>
+    </>
   );
 }

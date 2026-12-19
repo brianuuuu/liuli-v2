@@ -81,58 +81,59 @@ assert.match(calendar, /WEEKDAYS/);
 assert.match(calendar, /color-mix/);
 assert.match(performance, /portfolio-review-metrics/);
 assert.match(performance, /基准行情可能暂时不可用/);
-// 调仓复盘：指标条 → 三张统计表 → 微操报告；口径说明收进标题 ⓘ，正文不再铺说明文字
+// 调仓复盘保留全页口径，明细、报告和分类汇总可独立查看。
+const metrics = fs.readFileSync(new URL("./ReviewMetrics.tsx", import.meta.url), "utf8");
+const detail = fs.readFileSync(new URL("./ReviewDetail.tsx", import.meta.url), "utf8");
+const filters = fs.readFileSync(new URL("./ReviewFilters.tsx", import.meta.url), "utf8");
+const values = fs.readFileSync(new URL("./ReviewValues.tsx", import.meta.url), "utf8");
+const model = fs.readFileSync(new URL("./tradeReviewModel.ts", import.meta.url), "utf8");
 assert.match(page, /<TradeReview/);
-assert.match(tradeReview, /getAdjustAdviceReviews/);
-assert.match(tradeReview, /getPositionChangeReview/);
-assert.match(tradeReview, /review-kpi-strip/);
-// 三张统计表合成一张卡、分段切换；调仓来源逐笔展示标的、股数、金额、20 日影响，默认每页 20 条、单行底栏整合汇总与分页
-assert.match(tradeReview, /className="tabbed-table-panel"/);
-assert.match(tradeReview, /tabbed-table-toolbar/);
-assert.match(tradeReview, /toolbar-filter-button active/);
-assert.doesNotMatch(tradeReview, /<Segmented/);
-assert.match(tradeReview, /调仓来源/);
-assert.match(tradeReview, /label: "AI建议"/);
-assert.match(tradeReview, /label: "AI警示"/);
-assert.doesNotMatch(tradeReview, /trade-review-grid/);
-assert.match(positionChange, /flatMap\(\(row\) => row\.changes\)/);
-assert.match(positionChange, /POSITION_CHANGE_PAGE_SIZE = 20/);
+assert.match(tradeReview, /Promise\.all\(\[\s*getPositionChangeReview[\s\S]*getAdjustAdviceReviews/);
+assert.match(tradeReview, /snapshot\.data\?\.scopeKey === scopeKey/);
+assert.match(tradeReview, /取消固定筛选栏/);
+assert.match(tradeReview, /<ReviewMetrics/);
+assert.match(tradeReview, /<ReviewFilters/);
+assert.match(tradeReview, /<PositionChangeTable/);
+assert.match(tradeReview, /<ReviewDetail/);
+assert.match(tradeReview, /<AdviceStatsReview/);
+assert.match(tradeReview, /<Drawer[\s\S]*<AdviceReportList/);
+assert.match(tradeReview, /changes: "调仓明细", signals: "AI 建议", risks: "AI 警示"/);
+assert.match(tradeReview, /flatMap\(\(row\) => row\.changes\)/);
+assert.match(metrics, /实际调仓/);
+assert.match(metrics, /AI 建议表现/);
+assert.match(metrics, /"NA"/);
+assert.match(metrics, /<SampleCount/);
+assert.match(metrics, /aria-pressed/);
+assert.match(metrics, /<HintTitle/);
+assert.match(filters, /重置/);
+assert.match(filters, /列设置/);
+assert.match(filters, /分类汇总/);
 assert.match(positionChange, /position-change-footer/);
-assert.match(positionChange, /impact_20d/);
 assert.match(positionChange, /quantity_delta/);
-assert.doesNotMatch(positionChange, /expandedRowRender/);
+assert.match(positionChange, /评估状态/);
+assert.match(positionChange, /aria-sort/);
 assert.match(positionChange, /不是已实现盈亏/);
-// 60日常年空着，换成"至今"（满 60 日后固定为 60 日），并且不和 20 日那几列合并
-assert.match(positionChange, /effect_to_date/);
-assert.doesNotMatch(positionChange, /title: "60日"/);
-// 微操报告放在数据面板里，表格样式与调仓来源表一致；"显示更多"开关在本表表头最右端，口径说明挂在明细"对错"表头
+assert.match(model, /impact_20d/);
+assert.match(model, /effect_to_date/);
+assert.doesNotMatch(positionChange, /expandedRowRender|title: "60日"|max-content|加仓|减仓/);
+assert.match(detail, /建议[\s\S]*执行[\s\S]*结果/);
+assert.match(detail, /ReactECharts/);
+assert.match(detail, /item\.id === change\?\.advice_item_id/);
 assert.match(adjustAdvice, /<DataPanel>/);
-assert.doesNotMatch(adjustAdvice, /WorkbenchCard/);
-assert.match(adjustAdvice, /显示更多/);
-assert.doesNotMatch(tradeReview + adjustAdvice, /显示维持和等待/);
+assert.match(adjustAdvice, /显示维持和等待/);
 assert.match(adjustAdvice, /report-note-toggle/);
 assert.match(adjustAdvice, /本期要点/);
 assert.match(adjustAdvice, /expandRowByClick: true/);
+assert.match(adjustAdvice, /defaultExpandedRowKeys/);
 assert.match(adjustAdvice, /advice-expanded-note/);
 assert.match(adjustAdvice, /position-change-footer/);
-assert.doesNotMatch(tradeReview, /showQuiet/);
-assert.match(tradeReview, /<header>实际调仓<\/header>/);
-assert.match(adjustAdvice, /title="对错" hint=/);
-assert.match(adjustAdvice, /HintTitle/);
-assert.match(tradeReview, /HintTitle/);
-assert.doesNotMatch(adjustAdvice, /Typography\.Paragraph type="secondary"/);
-assert.doesNotMatch(positionChange, /Typography\.Paragraph/);
-// 统计表不出横向滚动条、样本不足不整行置灰、全页统一"增持 / 减持"、微操机会三态同尺寸
-assert.doesNotMatch(positionChange, /max-content/);
-assert.doesNotMatch(adjustAdvice, /max-content/);
-assert.doesNotMatch(positionChange + adjustAdvice, /adjust-advice-thin-sample/);
+assert.match(adjustAdvice, /查看复盘/);
+assert.match(adjustAdvice, /查看原报告/);
 assert.match(adjustAdvice, /<SampleCount/);
-assert.doesNotMatch(positionChange, /加仓|减仓/);
 assert.match(adjustAdvice, /opportunity-badge is-yes/);
 assert.match(adjustAdvice, /opportunity-badge is-no/);
+assert.doesNotMatch(positionChange + adjustAdvice, /adjust-advice-thin-sample/);
 assert.doesNotMatch(tradeReview + adjustAdvice, /AdviceStatsPending/);
-assert.match(tradeReview, />NA</);
-assert.doesNotMatch(tradeReview, /样本 \$\{|待积累|条建议/);
 assert.doesNotMatch(page, /coordinateSystem: "calendar"/);
 assert.doesNotMatch(page, /cellSize: \["auto", 18\]/);
 assert.match(page, /renderOverview/);
@@ -153,13 +154,11 @@ assert.doesNotMatch(page + performance + tradeReview, /value=\{(overviewPortfoli
 assert.doesNotMatch(page, /WorkbenchCard title="实盘组合"/);
 assert.doesNotMatch(page, /与实盘持仓页共用/);
 
-// 整页优化：涨跌色走主题变量（深色主题换亮一档）、来源用普通文字、股数不再红绿、没满期的评估列合并、刷新改图标按钮
+// 整页优化：涨跌色走主题变量（深色主题换亮一档）、来源用普通文字、股数不再红绿、未满期用待评估状态、刷新改图标按钮
 assert.doesNotMatch(page + overviewCharts + performance + tradeReview + positionChange + adjustAdvice, /#b42318|#047857/);
-assert.match(positionChange, /var\(--ll-up\)/);
-assert.match(positionChange, /evalLead/);
-assert.doesNotMatch(positionChange, /满 20 个交易日后评估/);
+assert.match(values, /pnlColor/);
+assert.match(values, /ClockCircleOutlined/);
 assert.doesNotMatch(positionChange, /reasonTypeColors/);
-assert.doesNotMatch(positionChange, /value\.slice\(5\)/);
 assert.match(tradeReview + page + performance, /ReloadOutlined/);
 assert.doesNotMatch(tradeReview + page + performance, />\s*刷新(复盘|看板|收益)\s*</);
 
@@ -196,7 +195,7 @@ assert.match(page, /<PositionChangeEditModal/);
 assert.match(changeEdit, /updatePortfolioPositionChange/);
 assert.match(changeEdit, /股数和标的不能改/);
 // 调仓复盘加"大盘判断"分段与"仓位方向"指标
-assert.match(tradeReview, /\{ value: "market", label: "AI大盘判断"/);
+assert.match(tradeReview, /market: "大盘判断"/);
 assert.match(tradeReview, /<MarketReviewTable/);
-assert.match(tradeReview, /label="仓位方向"/);
+assert.match(metrics, /仓位方向胜率/);
 assert.match(adjustAdvice, /export function MarketReviewTable/);

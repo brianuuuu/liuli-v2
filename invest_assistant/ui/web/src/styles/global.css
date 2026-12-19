@@ -1347,18 +1347,6 @@ body {
   margin-left: auto;
 }
 
-/* 调仓复盘：指标分"实际调仓""AI 建议"两组，一行排开；组名在每组左侧竖列，指标只占三行 */
-.review-kpi-strip {
-  display: grid;
-  /* 组名 + 2 个指标 | 组名 + 6 个指标：8 个指标列等宽，数值在同一条竖线上 */
-  grid-template-columns: auto repeat(2, minmax(0, 1fr)) auto repeat(6, minmax(0, 1fr));
-  margin-bottom: 10px;
-  overflow: hidden;
-  border: 1px solid var(--ll-border);
-  border-radius: 8px;
-  background: var(--ll-panel);
-}
-
 /* 大盘判断：连续同方向未计入统计的报告淡化；表下按状态 × 方向汇总胜率 */
 .market-review-uncounted > td {
   color: var(--ll-muted);
@@ -1378,55 +1366,8 @@ body {
   color: var(--ll-text);
 }
 
-.review-kpi-group,
-.review-kpi-group > .review-kpi-row {
-  display: contents;
-}
-
-.review-kpi-group + .review-kpi-group > header {
-  border-left: 1px solid var(--ll-border);
-}
-
-.review-kpi-group > header {
-  display: flex;
-  align-items: center;
-  padding: 0 6px 0 16px;
-  color: var(--ll-text);
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.review-kpi {
-  min-width: 0;
-  padding: 12px 14px;
-}
-
-.review-kpi-label,
-.review-kpi-note {
-  overflow: hidden;
-  color: var(--ll-muted);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.review-kpi-value {
-  margin: 6px 0 4px;
-  color: var(--ll-text);
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.review-kpi-value.is-pending {
-  color: var(--ll-muted);
-  font-weight: 400;
-}
-
 /* 调仓复盘全页：表头不要组件自带的列竖分隔线 */
-.trade-review .ant-table-wrapper .ant-table-thead > tr > th::before {
+.review-drawer .ant-table-wrapper .ant-table-thead > tr > th::before {
   display: none;
 }
 
@@ -1445,10 +1386,6 @@ body {
 
 .advice-report-panel .advice-report-table .ant-table-row {
   cursor: pointer;
-}
-
-.advice-report-panel .advice-item-table .ant-table-row {
-  cursor: default;
 }
 
 .advice-report-panel .advice-report-table > .ant-spin-nested-loading > .ant-spin-container > .ant-table > .ant-table-container > .ant-table-content > table > tbody > tr:last-child > td {
@@ -1551,34 +1488,10 @@ body {
 }
 
 /* 微操报告展开区：与面板同底色，左侧细色条表示从属，不再铺大块灰底 */
-.trade-review .advice-report-table .ant-table-expanded-row > td {
+.review-drawer .advice-report-table .ant-table-expanded-row > td {
   padding: 0 !important;
   background: var(--ll-panel) !important;
   box-shadow: inset 2px 0 0 var(--ll-accent);
-}
-
-/* 明细表：透明底，表头小一号、次要色、常规字重，一看就是下一层 */
-.trade-review .advice-item-table.ant-table-wrapper .ant-table,
-.trade-review .advice-item-table.ant-table-wrapper .ant-table-tbody > tr > td {
-  background: transparent;
-}
-
-/* 子表嵌在外层表格里，不再套自己的边框和圆角 */
-.trade-review .advice-item-table.ant-table-wrapper .ant-table,
-.trade-review .advice-item-table.ant-table-wrapper .ant-table-container,
-.trade-review .advice-item-table.ant-table-wrapper .ant-table-thead > tr > th {
-  border: 0;
-  border-radius: 0 !important;
-}
-
-.trade-review .advice-item-table.ant-table-wrapper .ant-table-thead > tr > th {
-  background: transparent;
-  border-bottom-color: var(--ll-border-soft);
-  font-size: 12px !important;
-}
-
-.trade-review .advice-item-table.ant-table-wrapper .ant-table-tbody > tr:hover > td {
-  background: var(--ll-table-row-hover);
 }
 
 .advice-review-muted { color: var(--ll-muted); }
@@ -1600,31 +1513,16 @@ body {
 .advice-review-number { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .advice-review-result { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; }
 .advice-review-result > span { white-space: nowrap; }
-.trade-review .advice-review-summary-table .ant-table-expanded-row > td { background: var(--ll-panel-subtle); }
+.review-drawer .advice-review-summary-table .ant-table-expanded-row > td { background: var(--ll-panel-subtle); }
 .advice-review-detail-table .ant-table-cell { vertical-align: top; }
 .advice-stats-review { overflow-x: auto; }
 .advice-stats-review.is-signal .advice-review-summary-table { min-width: 1080px; }
 .advice-stats-review.is-risk .advice-review-summary-table { min-width: 920px; }
 .advice-review-summary-table > .ant-spin-nested-loading > .ant-spin-container > .ant-table > .ant-table-container > .ant-table-content > table > .ant-table-thead > tr > th { white-space: nowrap; }
 
-.advice-stock {
-  white-space: nowrap;
-}
-
-.advice-stock small {
-  margin-left: 6px;
-  color: var(--ll-muted);
-  font-size: 12px;
-}
-
 .advice-rating {
   color: var(--ll-warn);
   letter-spacing: 1px;
-}
-
-.advice-eval-pending {
-  color: var(--ll-muted);
-  font-size: 12px;
 }
 
 /* 顶栏切换按钮与表格合成一个框（调仓复盘统计区、调仓记录共用） */
@@ -1663,10 +1561,6 @@ body {
 
 .position-change-date-filter {
   width: 244px;
-}
-
-.position-change-review-error {
-  margin: 8px 12px;
 }
 
 /* 顶栏只有一张表时用标题代替切换按钮 */
@@ -1779,37 +1673,12 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.review-source-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-
 .review-note-trigger {
   cursor: help;
   border-bottom: 1px dashed var(--ll-border-hover);
 }
 
-.review-advice-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 5px;
-  border-radius: var(--ll-radius-sm);
-  font-size: var(--ll-fs-micro);
-  line-height: 1.4;
-  color: var(--ll-accent);
-  background: var(--ll-accent-soft);
-  border: 1px solid rgba(37, 99, 235, 0.24);
-  cursor: help;
-}
-
-[data-theme="dark"] .review-advice-badge {
-  border-color: rgba(68, 147, 248, 0.34);
-}
-
-.review-dir-pill,
-.review-verdict-pill {
+.review-dir-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1849,89 +1718,6 @@ body {
   background: transparent;
   border-color: #2a313d;
   color: var(--ll-muted);
-}
-
-.review-verdict-pill.is-correct {
-  background: #eff6ff;
-  border-color: #bfdbfe;
-  color: #1d4ed8;
-}
-
-.review-verdict-pill.is-wrong {
-  background: #fffbeb;
-  border-color: #fde68a;
-  color: var(--ll-warn);
-}
-
-.review-verdict-pill.is-neutral {
-  background: var(--ll-panel-subtle);
-  border-color: var(--ll-border);
-  color: var(--ll-muted);
-}
-
-[data-theme="dark"] .review-verdict-pill.is-correct {
-  background: rgba(68, 147, 248, 0.14);
-  border-color: rgba(68, 147, 248, 0.32);
-  color: #6cb2ff;
-}
-
-[data-theme="dark"] .review-verdict-pill.is-wrong {
-  background: rgba(210, 153, 34, 0.14);
-  border-color: rgba(210, 153, 34, 0.34);
-  color: #e3b341;
-}
-
-.position-change-todate {
-  display: inline-flex;
-  align-items: baseline;
-  justify-content: flex-end;
-  width: 100%;
-}
-
-.position-change-todate-days {
-  display: inline-block;
-  width: 38px;
-  margin-left: 4px;
-  text-align: right;
-  font-size: var(--ll-fs-caption);
-  color: var(--ll-muted);
-  flex: none;
-}
-
-.position-change-source-filters {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.position-change-filter-btn {
-  appearance: none;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--ll-muted);
-  font-size: var(--ll-fs-caption);
-  line-height: 1;
-  padding: 5px 8px;
-  border-radius: var(--ll-radius-sm);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
-}
-
-.position-change-filter-btn:hover {
-  color: var(--ll-text);
-  background: var(--ll-table-row-hover);
-}
-
-.position-change-filter-btn.active {
-  color: var(--ll-text);
-  background: var(--ll-panel-subtle);
-  border-color: var(--ll-border);
-  font-weight: 600;
-}
-
-.position-change-table-wrap .ant-table-tbody > tr:last-child > td {
-  border-bottom: 0;
 }
 
 .position-change-footer {
@@ -6794,32 +6580,6 @@ body {
 
 [data-theme="dark"] .job-run-error {
   color: #fca5a5;
-}
-
-@media (max-width: 1440px) {
-  /* 窄屏两组上下排，组内指标等分 */
-  .review-kpi-strip {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .review-kpi-group {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .review-kpi-group > .review-kpi-row {
-    display: grid;
-    grid-auto-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
-  }
-
-  .review-kpi-group + .review-kpi-group {
-    border-top: 1px solid var(--ll-border);
-  }
-
-  .review-kpi-group + .review-kpi-group > header {
-    border-left: 0;
-  }
 }
 
 @media (max-width: 1180px) {

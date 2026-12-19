@@ -1,4 +1,4 @@
-import type { AdjustAdviceCandidate, PositionChangeReasonType } from "../../types/api";
+import type { AdjustAdviceCandidate, AdjustAdviceItem, PositionChangeReasonType } from "../../types/api";
 
 export const reasonTypeOptions: { value: PositionChangeReasonType; label: string }[] = [
   { value: "ai_advice", label: "AI建议" },
@@ -13,16 +13,18 @@ export const reasonTypeLabels: Record<string, string> = {
   unlabeled: "未标注"
 };
 
-export const reasonTypeColors: Record<string, string | undefined> = {
-  ai_advice: "blue",
-  personal: "purple",
-  fund_allocation: "cyan",
-  corporate_action: "default",
-  other: "default"
-};
-
-export const adviceActionLabels: Record<string, string> = { add: "增持", reduce: "减持" };
+export const tradeDirectionLabels = { add: "增持", reduce: "减持" };
+export const adviceActionLabels: Record<string, string> = { ...tradeDirectionLabels, hold: "维持", wait: "等待" };
+export const marketDirectionLabels: Record<string, string> = { add: "净增持", reduce: "净减持", hold: "维持" };
 export const adviceExecutionLabels: Record<string, string> = { executed: "已采纳", partial: "部分采纳", not_executed: "未关联" };
+export const riskLevelLabels: Record<string, string> = { none: "无警示", watch: "观察", warning: "警示", severe: "严重" };
+
+export function adviceTriggerLabel(item: AdjustAdviceItem, price = "") {
+  if (item.trigger_status === "n_a" || item.action === "hold" || item.action === "wait") return "不适用";
+  if (item.trigger_status === "touched") return `已触及${price}`;
+  if (item.trigger_status === "not_touched") return `未触及${price}`;
+  return "待核验";
+}
 
 /** 关联建议下拉的一项：已被别的调仓关联时写出那笔调仓，否则给价格区间 */
 export function adviceCandidateLabel(item: AdjustAdviceCandidate, linked = Boolean(item.linked_change)) {

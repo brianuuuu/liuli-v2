@@ -1,14 +1,15 @@
 import { Alert, Button, Drawer, Spin, Table, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { getReportContent } from "../../api/reports";
 import { MarkdownViewer } from "../../components/common/MarkdownViewer";
 import { useAsyncData } from "../../hooks/useAsyncData";
-import type { AdjustAdviceReviews } from "../../types/api";
-import { buildAdviceReviewGroups, directionEffect, riskExcess } from "./adviceReviewPresentation";
+import type { AdjustAdviceReport } from "../../types/api";
+import { directionEffect, riskExcess } from "./adviceReviewPresentation";
 import type { ReviewGroup, ReviewKind, ReviewRecord } from "./adviceReviewPresentation";
 import { SampleCount } from "./SampleCount";
-import { adviceExecutionLabels } from "./positionChangeLabels";
+import { adviceActionLabels, adviceExecutionLabels, adviceTriggerLabel, riskLevelLabels } from "./positionChangeLabels";
+import { reviewPercent } from "./ReviewValues";
 
 const signalLabels: Record<string, string> = {
   below_value_center: "价格低于价值中枢", above_value_center: "价格高于价值中枢",
@@ -25,25 +26,20 @@ const riskLabels: Record<string, string> = {
   regulatory_legal: "监管或诉讼风险", shareholder_action: "股东行为风险",
   event_window: "重要事件的不确定性", unknown: "报告未标注风险类型"
 };
-const levelLabels: Record<string, string> = { none: "无警示", watch: "观察", warning: "警示", severe: "严重" };
-const actionLabels: Record<string, string> = { add: "增持", reduce: "减持", hold: "维持", wait: "等待" };
-const inclusionLabels: Record<ReviewRecord["inclusion"], string> = {
+export const inclusionLabels: Record<ReviewRecord["inclusion"], string> = {
   counted: "计入统计", repeat: "连续重复，不计入", not_touched: "未触价，不计入",
   pending: "待评估", unknown: "明细不完整，以汇总为准"
 };
-const pct = (value: number) => `${value > 0 ? "+" : ""}${(value * 100).toFixed(2)}%`;
 const number = (value: number) => value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
 
 function ReturnValue({ value }: { value?: number | null }) {
-  return value == null ? <span className="advice-review-muted">待补齐</span> : (
-    <span style={{ color: value > 0 ? "var(--ll-up)" : value < 0 ? "var(--ll-down)" : undefined }}>{pct(value)}</span>
-  );
+  return value == null ? <span className="advice-review-muted">待补齐</span> : reviewPercent(value);
 }
 
-function ReportReader({ record, onClose }: { record: ReviewRecord; onClose: () => void }) {
-  const content = useAsyncData(useCallback(() => getReportContent(record.report.report_id!), [record.report.report_id]), "");
+export function ReportReader({ report, onClose }: { report: AdjustAdviceReport; onClose: () => void }) {
+  const content = useAsyncData(useCallback(() => getReportContent(report.report_id!), [report.report_id]), "");
   return (
-    <Drawer open onClose={onClose} size={860} title={`${record.report.target_trade_date} · ${record.report.researcher_name || record.report.researcher_code || "未标注研究员"} · 微操报告`}>
+    <Drawer open onClose={onClose} size={860} title={`${report.target_trade_date} · ${report.researcher_name || report.researcher_code || "未标注研究员"} · 微操报告`}>
       {content.loading ? <Spin /> : content.error ? (
         <Alert type="warning" showIcon title="报告读取失败" action={<Button onClick={() => void content.refresh()}>重试</Button>} />
       ) : <MarkdownViewer content={content.data} />}
@@ -96,9 +92,9 @@ function ReviewRecords({ group, kind, onOpenReport }: {
       title: kind === "signal" ? "当时建议与理由" : "当时风险与处理建议", key: "reason",
       render: (_, { item, latestRisk }: ReviewRecord) => <div className="advice-review-reason">
         <div className="advice-review-line">
-          <Tag>{actionLabels[item.action] || item.action}{kind === "signal" && item.quantity != null ? ` ${number(item.quantity)}股` : ""}</Tag>
+          <Tag>{adviceActionLabels[item.action] || item.action}{kind === "signal" && item.quantity != null ? ` ${number(item.quantity)}股` : ""}</Tag>
           {kind === "signal" && item.rating ? <span className="advice-rating">{"★".repeat(Math.min(5, Math.max(0, item.rating)))}</span> : null}
-          {kind === "risk" ? <Tag color={item.risk_level === "severe" ? "red" : "orange"}>{levelLabels[item.risk_level] || item.risk_level}</Tag> : null}
+          {kind === "risk" ? <Tag color={item.risk_level === "severe" ? "red" : "orange"}>{riskLevelLabels[item.risk_level] || item.risk_level}</Tag> : null}
         </div>
         {kind === "signal" ? <div>参考价格：{item.price_low == null || item.price_high == null ? "报告未提供" : `${number(item.price_low)}—${number(item.price_high)}元`}</div> : (
           <p>{item.risk_summary || "报告未提供风险摘要"}</p>
@@ -108,14 +104,14 @@ function ReviewRecords({ group, kind, onOpenReport }: {
         </Typography.Paragraph>
         {item.history_note ? <details><summary>历史建议与执行背景</summary><p>{item.history_note}</p></details> : null}
         {kind === "risk" && latestRisk ? <div className="advice-review-followup">
-          后续跟踪 · {latestRisk.date}：{levelLabels[item.risk_level] || item.risk_level} → {levelLabels[latestRisk.level] || latestRisk.level}
+          后续跟踪 · {latestRisk.date}：{riskLevelLabels[item.risk_level] || item.risk_level} → {riskLevelLabels[latestRisk.level] || latestRisk.level}
         </div> : null}
       </div>
     },
     {
       title: kind === "signal" ? "触价与明确采纳" : "警示后20日表现", key: "progress", width: 210,
       render: (_, { item }: ReviewRecord) => kind === "signal" ? <div className="advice-review-stack">
-        <span>价格：{item.trigger_status === "touched" ? "已触及参考价" : item.trigger_status === "not_touched" ? "未触及参考价" : "待核验"}</span>
+        <span>价格：{adviceTriggerLabel(item, "参考价")}</span>
         <span>采纳：{adviceExecutionLabels[item.execution_status || ""] || "待核验"}
           {item.executed_quantity != null ? ` · ${number(item.executed_quantity)}股` : ""}</span>
       </div> : <div className="advice-review-stack">
@@ -145,8 +141,7 @@ function ReviewRecords({ group, kind, onOpenReport }: {
 }
 
 /** 分类汇总始终采用后台全量统计；展开只展示现有接口返回的报告，不伪造缺失字段。 */
-export function AdviceStatsReview({ data, kind, loading = false }: { data: AdjustAdviceReviews; kind: ReviewKind; loading?: boolean }) {
-  const { groups, complete } = useMemo(() => buildAdviceReviewGroups(data, kind), [data, kind]);
+export function AdviceStatsReview({ groups, complete, kind }: { groups: ReviewGroup[]; complete: boolean; kind: ReviewKind }) {
   const [openedReport, setOpenedReport] = useState<ReviewRecord | null>(null);
   const columns: ColumnsType<ReviewGroup> = [
     {
@@ -173,19 +168,19 @@ export function AdviceStatsReview({ data, kind, loading = false }: { data: Adjus
   if (kind === "signal") {
     columns.unshift({
       title: "调仓方向", dataIndex: "action", width: 72, align: "center", className: "advice-review-direction",
-      render: (value: string) => <Tag color={value === "add" ? "red" : "green"}>{actionLabels[value] || value}</Tag>
+      render: (value: string) => <Tag color={value === "add" ? "red" : "green"}>{adviceActionLabels[value] || value}</Tag>
     });
     columns.push({ title: "20日平均方向效果", dataIndex: "avgEffect", width: 146, align: "right", className: "advice-review-number", render: (value: number | null) => value == null ? "待积累" : <ReturnValue value={value} /> });
   }
   return (
     <div className={`advice-stats-review is-${kind}`}>
-      <Table<ReviewGroup> rowKey="key" className="advice-review-summary-table" tableLayout="fixed" size="small" columns={columns} dataSource={groups} loading={loading}
+      <Table<ReviewGroup> rowKey="key" className="advice-review-summary-table" tableLayout="fixed" size="small" columns={columns} dataSource={groups}
         pagination={false} locale={{ emptyText: kind === "signal" ? "暂无调仓建议" : "暂无风险警示" }}
         expandable={{
           expandedRowRender: (group) => <ReviewRecords group={group} kind={kind} onOpenReport={setOpenedReport} />,
           columnWidth: 36
         }} />
-      {openedReport ? <ReportReader key={openedReport.report.report_id} record={openedReport} onClose={() => setOpenedReport(null)} /> : null}
+      {openedReport ? <ReportReader key={openedReport.report.report_id} report={openedReport.report} onClose={() => setOpenedReport(null)} /> : null}
     </div>
   );
 }

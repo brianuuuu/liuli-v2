@@ -1,5 +1,5 @@
 import { DownOutlined, EllipsisOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Button, Divider, Dropdown, Form, Input, InputNumber, Modal, Segmented, Select, Space, Switch, Table, Tag, Tooltip, Typography, message } from "antd";
+import { Button, Divider, Dropdown, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Tag, Tooltip, Typography, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { moduleTabs } from "../../app/navigation";
@@ -30,7 +30,7 @@ import { useAsyncData } from "../../hooks/useAsyncData";
 import { PerformanceReview, type ReviewPeriod } from "./PerformanceReview";
 import { AllocationPieCard, PortfolioValueCurveCard } from "./PortfolioOverviewCharts";
 import { PortfolioScopeBar } from "./PortfolioScopeBar";
-import { TradeReview } from "./TradeReview";
+import { ReviewRules, TradeReview } from "./TradeReview";
 import { formatPercent, pnlColor } from "./portfolioFormat";
 import { formatSignedPct } from "./performanceReviewModel";
 import { formatMoney, formatSignedMoney, overviewRatios, snapshotRequestDays, type SnapshotRangeKey } from "./portfolioOverviewChartModel";
@@ -85,11 +85,6 @@ const flowTypeLabels: Record<string, string> = {
   interest: "利息",
   trade: "调仓"
 };
-
-function formatDateTime(value?: string | null) {
-  if (!value) return "-";
-  return value.replace("T", " ").slice(0, 19);
-}
 
 /** 股数是整数，不套金额的两位小数格式 */
 function formatShares(value?: number | null) {
@@ -888,8 +883,11 @@ export function PortfolioPage() {
 
   return (
     <>
-      <PageHeader title="组合管理" />
-      <ModuleTabs activeKey={activeTab} items={moduleTabs.portfolio} onChange={setActiveTab} />
+      <div className={activeTab === "review" ? "review-page-heading" : undefined}>
+        <PageHeader title="组合管理" />
+        <ModuleTabs activeKey={activeTab} items={moduleTabs.portfolio} onChange={setActiveTab} />
+        {activeTab === "review" && <ReviewRules />}
+      </div>
       {renderContent()}
       <Modal title={editingPortfolio ? "重命名组合" : "新建组合"} open={portfolioModalOpen} onCancel={() => setPortfolioModalOpen(false)} onOk={submitPortfolio} confirmLoading={saving} destroyOnClose>
         <Form form={portfolioForm} layout="vertical" initialValues={{ base_currency: "CNY" }}>

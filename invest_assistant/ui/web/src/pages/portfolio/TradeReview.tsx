@@ -1,36 +1,20 @@
-import { ReloadOutlined } from "@ant-design/icons";
-import { Alert, Button, Select, Space, Tooltip } from "antd";
-import { useCallback, useState } from "react";
+import { FileTextOutlined, InfoCircleOutlined, PushpinFilled, PushpinOutlined, ReloadOutlined, RightOutlined, TeamOutlined } from "@ant-design/icons";
+import { Alert, Button, Drawer, Popover, Select, Spin, Tooltip } from "antd";
+import { useCallback, useMemo, useState } from "react";
 import { getAdjustAdviceReviews, getPositionChangeReview } from "../../api/portfolio";
-import { CountLabel } from "../../components/common/CountLabel";
 import { useAsyncData } from "../../hooks/useAsyncData";
-import type { AdjustAdviceReviews, PositionChangeReview as PositionChangeReviewData } from "../../types/api";
-import {
-  AdviceReportList,
-  MarketReviewTable,
-  adviceKpis,
-  initialAdviceReviews,
-  marketReviewHint,
-  riskStatsHint,
-  signalStatsHint
-} from "./AdjustAdviceReview";
+import type { AdjustAdviceItem, AdjustAdviceReport, AdjustAdviceReviews, PositionChangeReview } from "../../types/api";
+import { AdviceReportList, initialReportList, MarketReviewTable, marketReviewHint, riskStatsHint, signalStatsHint } from "./AdjustAdviceReview";
 import { AdviceStatsReview } from "./AdviceStatsReview";
-import { HintTitle } from "./HintTitle";
 import { PortfolioScopeBar } from "./PortfolioScopeBar";
-import {
-  PositionChangeTable,
-  SOURCE_FILTER_OPTIONS,
-  initialPositionChangeReview,
-  positionChangeHint,
-  sourceWinRate,
-  type SourceFilterKey
-} from "./PositionChangeReview";
 import { PositionChangeDateFilter } from "./PositionChangeDateFilter";
 import { buildPositionChangeReviewRange, positionChangeReviewRangeParams } from "./positionChangeReviewRange";
-
-type StatsView = "changes" | "signals" | "risks" | "market";
-
-const initialReviewSnapshot = { scopeKey: "", changes: initialPositionChangeReview, advice: initialAdviceReviews };
+import { defaultColumns, PositionChangeTable, positionChangeHint } from "./PositionChangeReview";
+import { ReviewDetail } from "./ReviewDetail";
+import { ReviewFilters } from "./ReviewFilters";
+import { ReviewMetrics } from "./ReviewMetrics";
+import { buildReviewView, createLinkedReportLoader, defaultSort, nextSort, selectReviewEntries, type ReviewFilter, type ReviewView } from "./tradeReviewModel";
+import "./tradeReview.css";
 
 type TradeReviewProps = {
   portfolioId: number | null;
@@ -38,161 +22,174 @@ type TradeReviewProps = {
   onPortfolioChange: (portfolioId: number | null) => void;
 };
 
-/** 没有样本时写 NA，不用一排横线让人误以为出错；下方小字只放数字（样本数或比值） */
-function Kpi({ label, value, note, hint }: { label: string; value: string | number | null; note: string | number; hint?: string }) {
+const labels = { changes: "调仓明细", signals: "AI 建议", risks: "AI 警示", market: "大盘判断" };
+
+export function ReviewRules() {
   return (
-    <div className="review-kpi">
-      <div className="review-kpi-label">{hint ? <Tooltip title={hint}>{label}</Tooltip> : label}</div>
-      {value === null ? <div className="review-kpi-value is-pending">NA</div> : <div className="review-kpi-value">{value}</div>}
-      <div className="review-kpi-note">{note}</div>
+    <Popover trigger="click" placement="bottomRight" title="评估口径" content={
+      <div className="review-rules">
+        <b>实际调仓</b><p>{positionChangeHint}</p>
+        <b>AI 建议</b><p>{signalStatsHint}</p>
+        <b>明确采纳</b><p>已到适用日或已关联的建议中，明确关联实际调仓的比例，含部分采纳。</p>
+        <b>风险警示</b><p>{riskStatsHint}</p>
+        <b>仓位方向</b><p>{marketReviewHint}</p>
+      </div>
+    }>
+      <Button type="text" icon={<InfoCircleOutlined />}>评估口径</Button>
+    </Popover>
+  );
+}
+
+type Snapshot = {
+  scopeKey: string;
+  changes: PositionChangeReview;
+  advice: AdjustAdviceReviews;
+  loadReports: ReturnType<typeof createLinkedReportLoader>;
+};
+
+export function TradeReview({ portfolioId, portfolioOptions, onPortfolioChange }: TradeReviewProps) {
+  const [dateRange, setDateRange] = useState(() => buildPositionChangeReviewRange());
+  const [researcherCode, setResearcherCode] = useState<string>();
+  const [pinned, setPinned] = useState(true);
+  const [filter, setFilter] = useState<ReviewFilter>({ view: "changes" });
+  const [columns, setColumns] = useState(defaultColumns);
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const { start_date: startDate, end_date: endDate } = positionChangeReviewRangeParams(dateRange);
+  const scopeKey = `${portfolioId ?? "all"}:${researcherCode ?? "all"}:${startDate}:${endDate}`;
+  const snapshot = useAsyncData<Snapshot | null>(useCallback(async () => {
+    const filters = { start_date: startDate, end_date: endDate, researcher_code: researcherCode };
+    const [changes, advice] = await Promise.all([
+      getPositionChangeReview(portfolioId, filters), getAdjustAdviceReviews(portfolioId, 200, filters)
+    ]);
+    const loadReports = createLinkedReportLoader((date, researcher_code) =>
+      getAdjustAdviceReviews(null, 200, { start_date: date, end_date: date, researcher_code }));
+    return { scopeKey, changes, advice, loadReports };
+  }, [portfolioId, startDate, endDate, researcherCode, scopeKey]), null);
+  const current = snapshot.data?.scopeKey === scopeKey && !snapshot.error ? snapshot.data : null;
+  const pinTitle = pinned ? "取消固定筛选栏" : "固定筛选栏";
+  return (
+    <div className="portfolio-dashboard trade-review">
+      <div className={pinned ? "review-scope pinned" : "review-scope"}>
+        <PortfolioScopeBar value={portfolioId} options={portfolioOptions} onChange={onPortfolioChange} extra={
+          <>
+            <Select allowClear prefix={<TeamOutlined />} showSearch={{ optionFilterProp: "label" }} aria-label="研究员筛选"
+              placeholder="全部研究员" value={researcherCode} onChange={(code) => {
+                setResearcherCode(code);
+                setFilter((previous) => ({ ...previous, source: undefined }));
+              }} className="review-researcher"
+              options={(snapshot.data?.advice.researcher_options ?? []).map((item) => ({ value: item.researcher_code, label: item.display_name }))} />
+            <PositionChangeDateFilter value={dateRange} onChange={setDateRange} />
+            <Tooltip title="刷新复盘"><Button type="text" aria-label="刷新复盘" loading={snapshot.loading}
+              onClick={() => void snapshot.refresh()} icon={<ReloadOutlined />} /></Tooltip>
+            <Tooltip title={pinTitle}><Button type="text" aria-label={pinTitle} aria-pressed={pinned} className="review-pin"
+              icon={pinned ? <PushpinFilled /> : <PushpinOutlined />} onClick={() => setPinned(!pinned)} /></Tooltip>
+          </>
+        } />
+      </div>
+      {snapshot.error ? <Alert type="error" showIcon title="复盘加载失败"
+        action={<Button size="small" onClick={() => void snapshot.refresh()}>重试</Button>} /> : current ? (
+        <ReviewPanel key={scopeKey} {...current} researcher={!!researcherCode} showPortfolio={portfolioId == null && portfolioOptions.length > 1}
+          filter={filter} setFilter={setFilter} columns={columns} setColumns={setColumns} detailsOpen={detailsOpen} setDetailsOpen={setDetailsOpen} />
+      ) : <div className="review-loading"><Spin /></div>}
     </div>
   );
 }
 
-/**
- * 调仓复盘：组合、研究员和日期共同筛选明细及汇总。
- * 指标（实际调仓 / AI 建议两组）→ 统计表（分段切换）→ 微操报告明细，由浅到深。
- */
-export function TradeReview({ portfolioId, portfolioOptions, onPortfolioChange }: TradeReviewProps) {
-  const [dateRange, setDateRange] = useState(() => buildPositionChangeReviewRange());
-  const [researcherCode, setResearcherCode] = useState<string | undefined>();
-  const { start_date: startDate, end_date: endDate } = positionChangeReviewRangeParams(dateRange);
-  const changeReviewKey = `${portfolioId ?? "all"}:${researcherCode ?? "all"}:${startDate}:${endDate}`;
-  const snapshot = useAsyncData<{ scopeKey: string; changes: PositionChangeReviewData; advice: AdjustAdviceReviews }>(
-    useCallback(async () => {
-      const filters = { start_date: startDate, end_date: endDate, researcher_code: researcherCode };
-      const [changes, advice] = await Promise.all([
-        getPositionChangeReview(portfolioId, filters), getAdjustAdviceReviews(portfolioId, 200, filters)
-      ]);
-      return { scopeKey: changeReviewKey, changes, advice };
-    }, [portfolioId, startDate, endDate, researcherCode, changeReviewKey]), initialReviewSnapshot
-  );
-  // 两个请求完成后一起发布，切换范围或失败时不显示旧合计。
-  const current = snapshot.data.scopeKey === changeReviewKey && !snapshot.error;
-  const changeReviewData = current ? snapshot.data.changes : initialPositionChangeReview;
-  const adviceData = current ? snapshot.data.advice : initialAdviceReviews;
-  const aiRate = sourceWinRate(changeReviewData.rows, "ai_advice");
-  const personalRate = sourceWinRate(changeReviewData.rows, "personal");
-  const kpis = adviceKpis(adviceData);
-  const [statsView, setStatsView] = useState<StatsView>("changes");
-  const [sourceFilter, setSourceFilter] = useState<SourceFilterKey>("all");
-  const effectiveSourceFilter: SourceFilterKey = researcherCode ? "all" : sourceFilter;
-  const showPortfolioInChanges = portfolioId === null && portfolioOptions.length > 1;
-  // 分段上的数字：调仓来源为调仓笔数，另两段为已评估样本数，切换前就知道有没有数据
-  const changeCount = changeReviewData.rows.reduce((sum, row) => sum + row.change_count, 0);
-  const signalSamples = adviceData.signal_stats.by_signal.reduce((sum, row) => sum + row.samples, 0);
-  const statsViews: { value: StatsView; label: string; count: number }[] = [
-    { value: "changes", label: "调仓来源", count: changeCount },
-    { value: "signals", label: "AI建议", count: signalSamples },
-    { value: "risks", label: "AI警示", count: kpis.risk.samples },
-    { value: "market", label: "AI大盘判断", count: adviceData.market_review.rows.length }
-  ];
-  const coverageHint = adviceData.reports.length < adviceData.summary.report_count
-    ? `统计含 ${adviceData.summary.report_count} 份报告，明细仅展示最近 ${adviceData.reports.length} 份。`
-    : "";
-  const statsHint = statsView === "changes" ? positionChangeHint : statsView === "signals" ? signalStatsHint + coverageHint : statsView === "risks" ? riskStatsHint + coverageHint : marketReviewHint;
+function ReviewPanel({ changes, advice, loadReports, researcher, showPortfolio, filter, setFilter, columns, setColumns, detailsOpen, setDetailsOpen }: Snapshot & {
+  researcher: boolean;
+  showPortfolio: boolean;
+  filter: ReviewFilter;
+  setFilter: (filter: ReviewFilter) => void;
+  columns: string[];
+  setColumns: (columns: string[]) => void;
+  detailsOpen: boolean;
+  setDetailsOpen: (open: boolean) => void;
+}) {
+  const [sort, setSort] = useState(defaultSort);
+  const [selectedId, setSelectedId] = useState<number>();
+  const [drawer, setDrawer] = useState<"stats" | "reports" | AdjustAdviceReport>();
+  const [reportList, setReportList] = useState(initialReportList);
+  const { view } = filter;
+  const trades = useMemo(() => changes.rows.flatMap((row) => row.changes), [changes]);
+  const { entries, groups } = useMemo(() => buildReviewView(view, trades, advice), [view, trades, advice]);
+  const rows = useMemo(() => selectReviewEntries(entries, filter, sort), [entries, filter, sort]);
+  const selected = Math.max(0, rows.findIndex((row) => row.id === selectedId));
+  const current = rows[selected];
+  const incomplete = advice.reports.length < advice.summary.report_count;
+  const focused = typeof drawer === "object" ? drawer : undefined;
+  const external = focused && !advice.reports.some((report) => report.id === focused.id);
+  const counts = {
+    changes: trades.length,
+    signals: advice.signal_stats.by_signal.reduce((sum, row) => sum + row.samples, 0),
+    risks: advice.risk_stats.reduce((sum, row) => sum + row.samples, 0),
+    market: advice.market_review.rows.length
+  };
+  const coverage = incomplete && <Alert type="info" showIcon title={`统计覆盖 ${advice.summary.report_count} 份报告，明细仅含最近 ${advice.reports.length} 份。`} />;
+
+  function applyFilter(next: ReviewFilter) {
+    setFilter(next);
+    setSelectedId(undefined);
+    if (next.view !== view) setSort(defaultSort);
+  }
+  function select(index: number) {
+    setSelectedId(rows[index]?.id);
+    setDetailsOpen(true);
+  }
+  function openReview(item: AdjustAdviceItem) {
+    const existing = rows.findIndex((row) => row.item?.id === item.id || row.change?.advice_item_id === item.id);
+    if (existing >= 0) {
+      select(existing);
+      setDrawer(undefined);
+      return;
+    }
+    const trade = trades.find((change) => change.advice_item_id === item.id);
+    applyFilter({ view: trade ? "changes" : item.action === "add" || item.action === "reduce" ? "signals" : "risks" });
+    setSelectedId(trade?.id ?? item.id);
+    setDetailsOpen(true);
+    setDrawer(undefined);
+  }
 
   return (
-    <div className="portfolio-dashboard trade-review">
-      <PortfolioScopeBar
-        value={portfolioId}
-        options={portfolioOptions}
-        onChange={onPortfolioChange}
-        extra={(
-          <Space wrap>
-            <Select
-              size="small" allowClear showSearch optionFilterProp="label" aria-label="研究员筛选"
-              placeholder="全部研究员" value={researcherCode} onChange={setResearcherCode} style={{ minWidth: 180 }}
-              options={(snapshot.data.advice.researcher_options ?? []).map((item) => ({ value: item.researcher_code, label: item.display_name }))}
-            />
-            <PositionChangeDateFilter value={dateRange} onChange={setDateRange} />
-            <Tooltip title="刷新复盘">
-              <Button
-                size="small"
-                type="text"
-                aria-label="刷新复盘"
-                icon={<ReloadOutlined />}
-                loading={snapshot.loading}
-                onClick={() => {
-                  void snapshot.refresh();
-                }}
-              />
-            </Tooltip>
-          </Space>
+    <>
+      <ReviewMetrics changes={changes.rows} advice={advice} filter={filter} onFilter={applyFilter} researcher={researcher} />
+      <div className={detailsOpen && current ? "review-content has-detail" : "review-content"}>
+        <section className="review-list">
+          <div className="review-panel-head">
+            <nav aria-label="复盘维度">
+              {(Object.keys(labels) as ReviewView[]).map((key) => (
+                <button key={key} type="button" aria-pressed={view === key} onClick={() => applyFilter({ view: key })}
+                  title={key === "signals" || key === "risks" ? "数量为已评估样本数" : undefined}>
+                  {labels[key]} <span>{counts[key]}</span>
+                </button>
+              ))}
+            </nav>
+            <Button className="review-reports-button" icon={<FileTextOutlined />} onClick={() => setDrawer("reports")}>
+              微操报告 <span className="report-count">{advice.summary.report_count}</span><RightOutlined />
+            </Button>
+          </div>
+          {view !== "changes" && coverage}
+          <ReviewFilters filter={filter} onFilter={applyFilter} count={rows.length} total={entries.length} visible={columns}
+            onColumns={(keys) => { setColumns(keys); if (!keys.includes(sort.field)) setSort(defaultSort); }}
+            researcher={researcher} detailsOpen={detailsOpen} onShow={() => setDetailsOpen(true)} onStats={() => setDrawer("stats")} incomplete={incomplete} />
+          <PositionChangeTable rows={rows} view={view} visible={columns} showPortfolio={showPortfolio} aiOnly={researcher || filter.source === "ai_advice"}
+            sort={sort} onSort={(field) => { setSort(nextSort(sort, field)); setSelectedId(undefined); }}
+            selected={selected} onSelect={select} onPageChange={setSelectedId} detailsOpen={detailsOpen} />
+        </section>
+        {detailsOpen && current && (
+          <ReviewDetail key={`${view}:${current.id}`} entry={current} view={view} index={selected} total={rows.length}
+            loadReports={loadReports} onSelect={select} onClose={() => setDetailsOpen(false)} onReport={setDrawer} />
         )}
-      />
-      {snapshot.error ? <Alert type="error" showIcon title="复盘加载失败" action={<Button size="small" onClick={() => void snapshot.refresh()} loading={snapshot.loading}>重试</Button>} /> : null}
-      <div className="review-kpi-strip">
-        <section className="review-kpi-group review-kpi-group--changes">
-          {/* 组名放左侧竖列，每个指标只剩名称、数值、样本三行 */}
-          <header>实际调仓</header>
-          <div className="review-kpi-row">
-            <Kpi label="AI 建议" value={aiRate.rate} note={aiRate.samples} hint="所选日期范围内，AI 建议来源调仓的 20 日胜率" />
-            <Kpi label="个人判断" value={personalRate.rate} note={personalRate.samples} hint="所选日期范围内，个人判断来源调仓的 20 日胜率" />
-          </div>
-        </section>
-        <section className="review-kpi-group review-kpi-group--advice">
-          <header>AI 建议</header>
-          <div className="review-kpi-row">
-            <Kpi label="增持胜率" value={kpis.addRate.rate} note={kpis.addRate.samples} />
-            <Kpi label="减持胜率" value={kpis.reduceRate.rate} note={kpis.reduceRate.samples} />
-            <Kpi label="明确采纳率" value={kpis.executed.rate} note={kpis.executed.note} hint="已到适用日或已关联的建议中，明确关联实际调仓的比例" />
-            <Kpi label="警示命中率" value={kpis.risk.rate} note={kpis.risk.samples} />
-            <Kpi label="仓位方向" value={kpis.market.rate} note={kpis.market.samples} hint="整体仓位净增持 / 净减持方向按沪深300 20 日收益判定的胜率" />
-            <Kpi label="待评估" value={kpis.pending.count} note={`${kpis.pending.count} / ${kpis.pending.total}`} />
-          </div>
-        </section>
       </div>
-      {/* 三张统计表维度不同，不需要并排对照：切换按钮作为表格框的顶栏，和表格是一个整体；
-          页首的组合切换条管整页，这里只管下面这张表，两者层级不同、外观也区分开 */}
-      <section className="tabbed-table-panel">
-        <div className="data-panel-toolbar tabbed-table-toolbar">
-          <Space size={4} className="toolbar-status-buttons">
-            {statsViews.map((item) => (
-              <Button
-                key={item.value}
-                size="small"
-                className={statsView === item.value ? "toolbar-filter-button active" : "toolbar-filter-button"}
-                onClick={() => setStatsView(item.value)}
-              >
-                <CountLabel label={item.label} count={item.count} />
-              </Button>
-            ))}
-          </Space>
-          <Space size={8} className="tabbed-table-actions">
-            {statsView === "changes" && !researcherCode ? (
-              <div className="position-change-source-filters" role="group" aria-label="来源筛选">
-                {SOURCE_FILTER_OPTIONS.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    className={sourceFilter === item.key ? "position-change-filter-btn active" : "position-change-filter-btn"}
-                    aria-pressed={sourceFilter === item.key}
-                    onClick={() => setSourceFilter(item.key)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            <HintTitle title={null} hint={statsHint} />
-          </Space>
-        </div>
-        {statsView === "changes" ? (
-          <PositionChangeTable
-            key={changeReviewKey}
-            data={changeReviewData}
-            loading={snapshot.loading}
-            showPortfolio={showPortfolioInChanges}
-            sourceFilter={effectiveSourceFilter}
-          />
-        ) : null}
-        {statsView === "signals" || statsView === "risks" ? (
-          <AdviceStatsReview key={`${changeReviewKey}:${statsView}`} kind={statsView === "signals" ? "signal" : "risk"} data={adviceData} loading={snapshot.loading} />
-        ) : null}
-        {statsView === "market" ? <MarketReviewTable data={adviceData} /> : null}
-      </section>
-      <AdviceReportList key={changeReviewKey} data={adviceData} loading={snapshot.loading} />
-    </div>
+      {drawer && (
+        <Drawer open title={drawer === "stats" ? `${labels[view]} · 分类汇总` : external ? "关联微操报告" : "微操报告"}
+          onClose={() => setDrawer(undefined)} size="min(1260px, 94vw)" className="review-drawer">
+          {!external && coverage}
+          {drawer === "stats" ? view === "market" ? <MarketReviewTable data={advice} /> :
+            <AdviceStatsReview kind={view === "signals" ? "signal" : "risk"} groups={groups} complete={!incomplete} /> :
+            <AdviceReportList reports={external ? [focused] : advice.reports} browse={reportList} onBrowse={setReportList}
+              focusId={focused?.id} onReview={external ? undefined : openReview} />}
+        </Drawer>
+      )}
+    </>
   );
 }
