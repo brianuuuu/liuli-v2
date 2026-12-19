@@ -1,5 +1,5 @@
-import { FilterOutlined, RedoOutlined, SettingOutlined, VerticalRightOutlined } from "@ant-design/icons";
-import { Button, Checkbox, Dropdown, Popover, Select, Tag } from "antd";
+import { RedoOutlined, SettingOutlined, VerticalRightOutlined } from "@ant-design/icons";
+import { Button, Checkbox, Popover, Select, Tag } from "antd";
 import { marketDirectionLabels, tradeDirectionLabels } from "./positionChangeLabels";
 import { changeColumnNames } from "./PositionChangeReview";
 import { statusLabels, type ReviewFilter, type SourceFilterKey } from "./tradeReviewModel";
@@ -9,16 +9,19 @@ const sources = { ai_advice: "AI 建议", personal: "个人判断", other: "其�
 function FilterSelect({ name, labels, value, onChange }: {
   name: string; labels: Record<string, string>; value?: string; onChange: (key?: string) => void;
 }) {
-  const options = Object.entries(labels).map(([key, label]) => ({ key, label, value: key }));
-  const title = `全部${name}`;
-  if (!value) return <Select size="small" aria-label={name} popupMatchSelectWidth={false}
-    options={[{ label: title, value: "" }, ...options]} value="" onChange={(key) => onChange(key || undefined)} />;
+  const options = Object.entries(labels).map(([key, label]) => ({ label, value: key }));
   return (
-    <Tag closable onClose={(e) => { e.preventDefault(); onChange(); }} className="review-filter-tag">
-      <Dropdown trigger={["click"]} menu={{ items: options, selectedKeys: [value], onClick: ({ key }) => onChange(key) }}>
-        <button type="button">{name} · {labels[value]}</button>
-      </Dropdown>
-    </Tag>
+    <Select
+      size="small"
+      allowClear
+      aria-label={name}
+      placeholder={`全部${name}`}
+      popupMatchSelectWidth={false}
+      value={value}
+      options={options}
+      labelRender={({ label, value: raw }) => `${name}：${label ?? raw}`}
+      onChange={(key) => onChange(key || undefined)}
+    />
   );
 }
 
@@ -41,8 +44,7 @@ export function ReviewFilters({ filter, onFilter, total, count, visible, onColum
   const subsetLabel = subset === "adopted" ? "已采纳" : incomplete && view === "signals" ? "近期触价已评估" : "计入统计";
   const unit = view === "changes" ? "笔" : view === "market" ? "次" : "条";
   return (
-    <div className="review-filters">
-      <FilterOutlined />
+    <div className="data-panel-toolbar tabbed-table-toolbar review-filters">
       {view === "changes" && !researcher && <FilterSelect name="来源" labels={sources} value={source}
         onChange={(source) => onFilter({ ...filter, source: source as SourceFilterKey | undefined })} />}
       {view !== "risks" && <FilterSelect name="方向" labels={view === "market" ? marketDirectionLabels : tradeDirectionLabels}

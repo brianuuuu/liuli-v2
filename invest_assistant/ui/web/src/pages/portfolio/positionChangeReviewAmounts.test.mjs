@@ -115,7 +115,7 @@ test("至今单元格显示对齐金额和 0 日，成交价固定两位小数�
   assert.match(html, /aria-sort="descending"/);
 });
 
-test("单行一体化底栏汇总筛选范围内全部记录，默认每页 8 条，空数据不显示底栏", () => {
+test("单行一体化底栏汇总筛选范围内全部记录，默认每页 20 条，空数据不显示底栏", () => {
   const rows = Array.from({ length: 21 }, (_, index) => ({
     id: index + 1, change_date: "2026-11-04", reason_type: "personal", action: "add",
     portfolio_id: 1, stock_id: 1, stock_name: "测试", quantity_delta: 100, price: 10,
@@ -127,9 +127,10 @@ test("单行一体化底栏汇总筛选范围内全部记录，默认每页 8 �
   assert.match(html, /\+2,100/);
   assert.match(html, /−420/);
   assert.match(html, /已评估 <b>21<\/b> \/ 21 笔/);
-  assert.equal((html.match(/aria-selected=/g) || []).length, 8);
+  assert.equal((html.match(/aria-selected=/g) || []).length, 20);
   assert.match(html, /错误/);
-  assert.match(html, /ant-pagination-item-3/);
+  assert.match(html, /ant-pagination-item-2/);
+  assert.doesNotMatch(html, /ant-pagination-item-3/);
   assert.match(html, /ant-pagination-options-size-changer/);
 
   const emptyHtml = renderTrades([]);

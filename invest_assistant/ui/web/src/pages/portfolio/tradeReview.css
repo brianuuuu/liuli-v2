@@ -234,15 +234,11 @@
   min-width: 0;
   container: records / inline-size;
 }
-.review-panel-head,
-.review-filters,
-.review-filter-actions {
+.review-panel-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-.review-panel-head {
   justify-content: space-between;
+  gap: 8px;
 }
 .review-reports-button .anticon-file-text {
   color: var(--ll-accent);
@@ -253,13 +249,16 @@
   color: var(--ll-muted);
 }
 
-.review-filters {
-  padding: 6px var(--review-pad);
+.tabbed-table-panel > .review-filters {
   flex-wrap: wrap;
-  min-height: 36px;
-  border-bottom: 1px solid var(--ll-border-soft);
+  border-bottom-color: var(--ll-border-soft);
   color: var(--ll-muted);
-  font-size: var(--ll-fs-caption);
+}
+.review-filters .ant-btn-link:not(:disabled) {
+  color: var(--ll-accent);
+}
+.review-filters .ant-btn-link:not(:disabled):hover {
+  color: color-mix(in srgb, var(--ll-accent) 82%, var(--ll-text));
 }
 .review-filters .ant-select {
   min-width: 96px;
@@ -268,7 +267,6 @@
   line-height: 22px;
   padding: 0 7px;
   margin: 0;
-  font-size: var(--ll-fs-caption);
   color: var(--ll-accent);
   background: var(--ll-accent-soft);
   border-radius: var(--ll-radius-sm);
@@ -279,8 +277,10 @@
   color: inherit;
 }
 .review-filter-actions {
+  display: flex;
+  align-items: center;
   margin-left: auto;
-  font-size: var(--ll-fs-caption);
+  gap: 2px;
 }
 .review-filter-actions b {
   color: var(--ll-text);
@@ -288,10 +288,12 @@
 }
 .review-filter-actions > span {
   padding-right: 10px;
+  margin-right: 1px;
   border-right: 1px solid var(--ll-border);
 }
 .review-filter-actions .ant-btn {
-  font-size: var(--ll-fs-caption);
+  padding-inline: 7px;
+  gap: 5px;
 }
 .review-column-settings.ant-checkbox-group {
   display: grid;
@@ -303,7 +305,7 @@
   --review-row: 41px;
   position: relative;
   overflow: auto;
-  max-height: max(62vh, calc(8 * var(--review-row) + 38px));
+  max-height: max(62vh, calc(10 * var(--review-row) + 38px));
 }
 .review-records thead {
   position: sticky;
@@ -394,9 +396,6 @@
 }
 .review-records tbody tr + tr td {
   border-top: 1px solid var(--ll-border-soft);
-}
-.review-records td:is(.col-impact, .col-twenty) {
-  background: var(--ll-panel-subtle);
 }
 .review-records tbody tr:hover td {
   background: var(--ll-table-row-hover);
@@ -829,8 +828,7 @@
   .review-records .review-money-unit {
     display: none;
   }
-  .review-filter-actions > span,
-  .review-filters > .anticon {
+  .review-filter-actions > span {
     display: none;
   }
   .review-panel-head .review-reports-button .anticon-right {

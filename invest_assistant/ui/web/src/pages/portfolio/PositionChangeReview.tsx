@@ -9,7 +9,7 @@ import { reviewAmount, reviewExcessPoints, reviewPercent, ReviewStatus } from ".
 import type { ReviewEntry, ReviewSort, ReviewView } from "./tradeReviewModel";
 
 export const positionChangeHint = "按每笔成交价独立评估，增持看涨幅，减持看跌幅。20 日方向收益超过 1% 为正确，低于 −1% 为错误，其余持平。至今金额和 20 日影响为调仓金额乘以方向收益，不是已实现盈亏。至今最长 60 个交易日。";
-const pageSizes = [8, 20, 50];
+const pageSizes = [20, 50, 100];
 
 export const changeColumnNames = {
   date: "调仓日期", stock: "标的", portfolio: "组合", source: "来源", direction: "方向", quantity: "股数", price: "成交价",
