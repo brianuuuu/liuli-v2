@@ -1,4 +1,4 @@
-import { DatePicker, Segmented } from "antd";
+import { Button, DatePicker, Space } from "antd";
 import { buildPositionChangeReviewRange, type PositionChangeReviewRange } from "./positionChangeReviewRange";
 
 const periods = [
@@ -15,12 +15,20 @@ export function PositionChangeDateFilter({ value, onChange }: {
   const active = presets.find(({ range }) => range.every((date, i) => date.isSame(value[i], "day")));
   return (
     <>
-      <Segmented className="review-periods" value={active?.value ?? ""} options={[...periods]}
-        onChange={(key) => {
-          const preset = presets.find((period) => period.value === key);
-          if (preset) onChange(preset.range);
-        }} />
+      <Space size={4} className="toolbar-status-buttons review-periods" role="group" aria-label="快捷日期范围">
+        {presets.map((preset) => (
+          <Button
+            key={preset.value}
+            size="small"
+            className={active?.value === preset.value ? "toolbar-filter-button active" : "toolbar-filter-button"}
+            onClick={() => onChange(preset.range)}
+          >
+            {preset.label}
+          </Button>
+        ))}
+      </Space>
       <DatePicker.RangePicker
+        size="small"
         className="position-change-date-filter"
         aria-label="复盘日期范围"
         value={value}

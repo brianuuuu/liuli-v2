@@ -70,8 +70,8 @@ export function ReviewMetrics({ changes, advice, filter, onFilter, researcher }:
           </span>
           {!isTrade && <span className="review-meter"><i style={{ width: `${percent}%` }} /></span>}
         </span>
-        {isTrade && <Progress aria-hidden type="circle" percent={percent} showInfo={false} size={54} strokeWidth={11}
-          strokeColor={target.source === "personal" ? "#139c98" : "var(--ll-accent)"} railColor="var(--ll-border-soft)" />}
+        {isTrade && <Progress aria-hidden type="circle" percent={percent} showInfo={false} size={40} strokeWidth={9}
+          strokeColor={target.source === "personal" ? "#2aa89c" : "var(--ll-accent)"} railColor="var(--ll-border-soft)" />}
       </button>
     );
   }

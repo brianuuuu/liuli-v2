@@ -87,7 +87,15 @@ const detail = fs.readFileSync(new URL("./ReviewDetail.tsx", import.meta.url), "
 const filters = fs.readFileSync(new URL("./ReviewFilters.tsx", import.meta.url), "utf8");
 const values = fs.readFileSync(new URL("./ReviewValues.tsx", import.meta.url), "utf8");
 const model = fs.readFileSync(new URL("./tradeReviewModel.ts", import.meta.url), "utf8");
+const dateFilter = fs.readFileSync(new URL("./PositionChangeDateFilter.tsx", import.meta.url), "utf8");
+const reviewCss = fs.readFileSync(new URL("./tradeReview.css", import.meta.url), "utf8");
 assert.match(page, /<TradeReview/);
+assert.doesNotMatch(page + reviewCss, /review-page-heading/);
+assert.doesNotMatch(dateFilter, /<Segmented/);
+assert.match(dateFilter, /toolbar-filter-button active/);
+assert.doesNotMatch(reviewCss, /font-family:\s*"Segoe|font-weight:\s*(450|550|650)/);
+assert.match(tradeReview, /tabbed-table-panel/);
+assert.match(tradeReview, /<CountLabel/);
 assert.match(tradeReview, /Promise\.all\(\[\s*getPositionChangeReview[\s\S]*getAdjustAdviceReviews/);
 assert.match(tradeReview, /snapshot\.data\?\.scopeKey === scopeKey/);
 assert.match(tradeReview, /取消固定筛选栏/);

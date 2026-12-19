@@ -883,11 +883,8 @@ export function PortfolioPage() {
 
   return (
     <>
-      <div className={activeTab === "review" ? "review-page-heading" : undefined}>
-        <PageHeader title="组合管理" />
-        <ModuleTabs activeKey={activeTab} items={moduleTabs.portfolio} onChange={setActiveTab} />
-        {activeTab === "review" && <ReviewRules />}
-      </div>
+      <PageHeader title="组合管理" actions={activeTab === "review" ? <ReviewRules /> : undefined} />
+      <ModuleTabs activeKey={activeTab} items={moduleTabs.portfolio} onChange={setActiveTab} />
       {renderContent()}
       <Modal title={editingPortfolio ? "重命名组合" : "新建组合"} open={portfolioModalOpen} onCancel={() => setPortfolioModalOpen(false)} onOk={submitPortfolio} confirmLoading={saving} destroyOnClose>
         <Form form={portfolioForm} layout="vertical" initialValues={{ base_currency: "CNY" }}>

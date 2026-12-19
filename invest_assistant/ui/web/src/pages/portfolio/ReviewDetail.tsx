@@ -40,7 +40,7 @@ function ChangeChart({ change }: { change: PositionChangeReviewDetail }) {
           value: p.value, label: { formatter: formatSignedPct(p.value * 100), color: p.label === "20 日" ? color : colors.text2 },
           itemStyle: { color: p.label === "20 日" ? color : colors.panel, borderColor: color, borderWidth: 2 }
         })),
-        label: { show: true, position: "top", fontSize: 12, fontWeight: 500 },
+        label: { show: true, position: "top", fontSize: 11, fontWeight: 400 },
         lineStyle: { color, width: 2 },
         areaStyle: { origin: 0, color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: color + "40" }, { offset: 1, color: color + "05" }] } }
       }]

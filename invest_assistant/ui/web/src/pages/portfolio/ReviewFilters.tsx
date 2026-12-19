@@ -11,7 +11,7 @@ function FilterSelect({ name, labels, value, onChange }: {
 }) {
   const options = Object.entries(labels).map(([key, label]) => ({ key, label, value: key }));
   const title = `全部${name}`;
-  if (!value) return <Select aria-label={name} popupMatchSelectWidth={false}
+  if (!value) return <Select size="small" aria-label={name} popupMatchSelectWidth={false}
     options={[{ label: title, value: "" }, ...options]} value="" onChange={(key) => onChange(key || undefined)} />;
   return (
     <Tag closable onClose={(e) => { e.preventDefault(); onChange(); }} className="review-filter-tag">

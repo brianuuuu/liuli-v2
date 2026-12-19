@@ -1,7 +1,8 @@
 import { FileTextOutlined, InfoCircleOutlined, PushpinFilled, PushpinOutlined, ReloadOutlined, RightOutlined, TeamOutlined } from "@ant-design/icons";
-import { Alert, Button, Drawer, Popover, Select, Spin, Tooltip } from "antd";
+import { Alert, Button, Drawer, Popover, Select, Space, Spin, Tooltip } from "antd";
 import { useCallback, useMemo, useState } from "react";
 import { getAdjustAdviceReviews, getPositionChangeReview } from "../../api/portfolio";
+import { CountLabel } from "../../components/common/CountLabel";
 import { useAsyncData } from "../../hooks/useAsyncData";
 import type { AdjustAdviceItem, AdjustAdviceReport, AdjustAdviceReviews, PositionChangeReview } from "../../types/api";
 import { AdviceReportList, initialReportList, MarketReviewTable, marketReviewHint, riskStatsHint, signalStatsHint } from "./AdjustAdviceReview";
@@ -35,7 +36,7 @@ export function ReviewRules() {
         <b>仓位方向</b><p>{marketReviewHint}</p>
       </div>
     }>
-      <Button type="text" icon={<InfoCircleOutlined />}>评估口径</Button>
+      <Button size="small" type="text" className="review-rules-trigger" icon={<InfoCircleOutlined />}>评估口径</Button>
     </Popover>
   );
 }
@@ -72,16 +73,16 @@ export function TradeReview({ portfolioId, portfolioOptions, onPortfolioChange }
       <div className={pinned ? "review-scope pinned" : "review-scope"}>
         <PortfolioScopeBar value={portfolioId} options={portfolioOptions} onChange={onPortfolioChange} extra={
           <>
-            <Select allowClear prefix={<TeamOutlined />} showSearch={{ optionFilterProp: "label" }} aria-label="研究员筛选"
+            <Select size="small" allowClear prefix={<TeamOutlined />} showSearch={{ optionFilterProp: "label" }} aria-label="研究员筛选"
               placeholder="全部研究员" value={researcherCode} onChange={(code) => {
                 setResearcherCode(code);
                 setFilter((previous) => ({ ...previous, source: undefined }));
               }} className="review-researcher"
               options={(snapshot.data?.advice.researcher_options ?? []).map((item) => ({ value: item.researcher_code, label: item.display_name }))} />
             <PositionChangeDateFilter value={dateRange} onChange={setDateRange} />
-            <Tooltip title="刷新复盘"><Button type="text" aria-label="刷新复盘" loading={snapshot.loading}
+            <Tooltip title="刷新复盘"><Button size="small" type="text" aria-label="刷新复盘" loading={snapshot.loading}
               onClick={() => void snapshot.refresh()} icon={<ReloadOutlined />} /></Tooltip>
-            <Tooltip title={pinTitle}><Button type="text" aria-label={pinTitle} aria-pressed={pinned} className="review-pin"
+            <Tooltip title={pinTitle}><Button size="small" type="text" aria-label={pinTitle} aria-pressed={pinned} className="review-pin"
               icon={pinned ? <PushpinFilled /> : <PushpinOutlined />} onClick={() => setPinned(!pinned)} /></Tooltip>
           </>
         } />
@@ -153,18 +154,20 @@ function ReviewPanel({ changes, advice, loadReports, researcher, showPortfolio, 
     <>
       <ReviewMetrics changes={changes.rows} advice={advice} filter={filter} onFilter={applyFilter} researcher={researcher} />
       <div className={detailsOpen && current ? "review-content has-detail" : "review-content"}>
-        <section className="review-list">
-          <div className="review-panel-head">
-            <nav aria-label="复盘维度">
+        <section className="tabbed-table-panel review-list">
+          <div className="data-panel-toolbar tabbed-table-toolbar review-panel-head">
+            <Space size={4} className="toolbar-status-buttons" role="group" aria-label="复盘维度">
               {(Object.keys(labels) as ReviewView[]).map((key) => (
-                <button key={key} type="button" aria-pressed={view === key} onClick={() => applyFilter({ view: key })}
+                <Button key={key} size="small"
+                  className={view === key ? "toolbar-filter-button active" : "toolbar-filter-button"}
+                  aria-pressed={view === key} onClick={() => applyFilter({ view: key })}
                   title={key === "signals" || key === "risks" ? "数量为已评估样本数" : undefined}>
-                  {labels[key]} <span>{counts[key]}</span>
-                </button>
+                  <CountLabel label={labels[key]} count={counts[key]} />
+                </Button>
               ))}
-            </nav>
-            <Button className="review-reports-button" icon={<FileTextOutlined />} onClick={() => setDrawer("reports")}>
-              微操报告 <span className="report-count">{advice.summary.report_count}</span><RightOutlined />
+            </Space>
+            <Button size="small" type="text" className="review-reports-button" icon={<FileTextOutlined />} onClick={() => setDrawer("reports")}>
+              <CountLabel label="微操报告" count={advice.summary.report_count} /><RightOutlined />
             </Button>
           </div>
           {view !== "changes" && coverage}
