@@ -1,7 +1,7 @@
 interface:
   display_name: 琉璃实盘周复盘
-  short_description: 开篇看涨幅结构与大盘量价，追溯前三期周报，模拟 PK 001/002 与实盘胜负，末尾给下周行动剧本
-  default_prompt: 使用 $liuli-portfolio-weekly-review 复盘刚结束交易周的琉璃全部实盘组合：先总结本周涨幅结构对比沪深300与一周大盘量价，再追溯前三期周报做滚动回验、脚本模拟 PK 001 与 002 全部采纳及实盘胜负并审计交易行为，结合琉璃估值/评分/笔记做持仓四档分层与反方压力测试，最后在末尾给出下周硬纪律、1v1换仓擂台与 If-Then 应对剧本并上传琉璃。
+  short_description: 复盘实盘收益与关键决策，列出本周和近三周五方收益排名，给出下周行动剧本
+  default_prompt: 使用 $liuli-portfolio-weekly-review 复盘刚结束交易周的琉璃全部实盘组合，回验前三期周报，用脚本生成实盘操作者、不动者、001、002、沪深300的本周和近三周收益排行榜，审计交易、诊断持仓，最后给出下周行动剧本并上传琉璃。
   icon_small: assets/icon.svg
   icon_large: assets/icon.svg
 policy:
