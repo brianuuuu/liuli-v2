@@ -10,12 +10,39 @@ export const SNAPSHOT_RANGE_OPTIONS: { key: SnapshotRangeKey; label: string }[] 
   { key: "all", label: "全部" }
 ];
 
+function positionPercent(row: Pick<PortfolioValueSnapshot, "position_market_value" | "total_value">) {
+  if (row.total_value <= 0 || !Number.isFinite(row.total_value) || !Number.isFinite(row.position_market_value)) return null;
+  return (row.position_market_value / row.total_value) * 100;
+}
+
+export function buildValueCurveModel(rows: PortfolioValueSnapshot[]) {
+  const positionPcts = rows.map(positionPercent);
+  const positionPoints: [number, number][] = [];
+  let maxPositionPct: number | null = null;
+  for (const [i, pct] of positionPcts.entries()) {
+    if (pct === null) continue;
+    maxPositionPct = Math.max(maxPositionPct ?? pct, pct);
+    // 隐藏常规折点时，断线之间的单日仓位也需要单独标记。
+    if (i === rows.length - 1 || (positionPcts[i - 1] == null && positionPcts[i + 1] == null)) {
+      positionPoints.push([i, pct]);
+    }
+  }
+  return {
+    rows,
+    dates: rows.map((row) => row.snapshot_date),
+    assets: rows.map((row) => row.total_value),
+    positionPcts,
+    positionPoints,
+    maxPositionPct
+  };
+}
+
 export function overviewRatios(summary?: PortfolioOverview["summary"]) {
   const total = summary?.total_value ?? 0;
   // 总资产减年度盈亏等于年初资产加年内净入金，按分取整避免浮点残差被当成投入。
   const yearBase = summary ? Math.round((total - summary.year_pnl) * 100) / 100 : 0;
   return {
-    positionPct: summary && total > 0 ? (summary.position_market_value / total) * 100 : null,
+    positionPct: summary ? positionPercent(summary) : null,
     cashPct: summary && total > 0 ? (summary.cash_amount / total) * 100 : null,
     netReturnPct: summary && yearBase > 0 ? (summary.year_pnl / yearBase) * 100 : null
   };

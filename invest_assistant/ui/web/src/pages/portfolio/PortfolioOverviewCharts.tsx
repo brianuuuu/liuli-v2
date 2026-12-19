@@ -1,5 +1,5 @@
 import ReactECharts from "echarts-for-react";
-import type { ECharts, EChartsOption } from "echarts";
+import type { EChartsOption } from "echarts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiuliTheme } from "../../app/theme";
 import { themeColors } from "../../app/themeColors";
@@ -9,11 +9,12 @@ import { EmptyAction } from "../../components/common/EmptyAction";
 import { WorkbenchCard } from "../../components/common/WorkbenchCard";
 import type { PortfolioOverviewAllocationRow, PortfolioValueSnapshot } from "../../types/api";
 import { formatSignedPct } from "./performanceReviewModel";
-import { pnlColor, pnlColorForMode } from "./portfolioFormat";
+import { formatPercent, pnlColor, pnlColorForMode } from "./portfolioFormat";
 import {
   SNAPSHOT_RANGE_OPTIONS,
   allocationColorsForMode,
   buildAllocationModel,
+  buildValueCurveModel,
   escapeHtml,
   filterSnapshotsByRange,
   formatCompactWan,
@@ -264,35 +265,44 @@ type PortfolioValueCurveCardProps = {
 };
 
 export function PortfolioValueCurveCard({ rows, range, onRangeChange }: PortfolioValueCurveCardProps) {
+  const title = "组合资产与仓位走势";
   const { resolvedMode } = useLiuliTheme();
-  const visibleRows = useMemo(() => filterSnapshotsByRange(rows, range), [rows, range]);
-  // 切换区间时保留图例选择，关闭最后一条线时自动切到另一条。
-  const selection = useRef<Record<string, boolean>>({ 持仓市值: false });
+  const curve = useMemo(() => buildValueCurveModel(filterSnapshotsByRange(rows, range)), [rows, range]);
+  const [selection, setSelection] = useState({ 总资产: true, 仓位: true });
   const onEvents = useMemo(() => ({
-    legendselectchanged({ name, selected }: { name: string; selected: Record<string, boolean> }, chart: ECharts) {
-      selection.current = { ...selected };
-      if (!selected.总资产 && !selected.持仓市值) {
-        const other = name === "总资产" ? "持仓市值" : "总资产";
-        selection.current[other] = true;
-        chart.dispatchAction({ type: "legendSelect", name: other });
-      }
+    legendselectchanged({ name, selected }: { name: string; selected: typeof selection }) {
+      // 关闭最后一条曲线时切到另一条，避免留下空图。
+      setSelection(selected.总资产 || selected.仓位 ? selected : { 总资产: name === "仓位", 仓位: name === "总资产" });
     }
   }), []);
 
-  const lineOption = useMemo<EChartsOption>(() => {
+  const lineOption = useMemo<EChartsOption | null>(() => {
+    if (!curve.rows.length) return null;
     const dark = resolvedMode === "dark";
     const colors = themeColors(resolvedMode);
     const gridColor = chartGridColor(resolvedMode);
     const seriesBlue = colors.accent;
-    const seriesOrange = dark ? "#d95926" : "#eb6834";
+    const seriesOrange = dark ? "#f2a65a" : "#bc570f";
     const refLine = dark ? "rgba(255,255,255,0.22)" : "rgba(15,23,42,0.18)";
     const tooltipShadow = dark ? "rgba(0,0,0,0.45)" : "rgba(15,23,42,0.10)";
-    const lastIdx = visibleRows.length - 1;
-    const latest = visibleRows[lastIdx];
+    const lastIdx = curve.rows.length - 1;
+    const hasPositionData = curve.maxPositionPct !== null;
+    const exceedsFullPosition = (curve.maxPositionPct ?? 0) > 100;
+    const selected = hasPositionData ? selection : { 总资产: true, 仓位: false };
     const labelIndices = new Set(Array.from({ length: 9 }, (_, i) => Math.round((i * lastIdx) / 8)));
+    const markers = (name: string, points: [number, number][], color: string, size: number) =>
+      points.length ? {
+        silent: true,
+        symbol: "circle",
+        symbolSize: size,
+        label: { show: false },
+        itemStyle: { color, borderColor: colors.panel, borderWidth: 2 },
+        data: points.map((coord) => ({ name, coord }))
+      } : undefined;
 
     return {
       color: [seriesBlue, seriesOrange],
+      animationDuration: 200,
       tooltip: {
         trigger: "axis",
         appendToBody: true,
@@ -307,56 +317,53 @@ export function PortfolioValueCurveCard({ rows, range, onRangeChange }: Portfoli
         formatter: (params: unknown) => {
           const list = (Array.isArray(params) ? params : [params]) as { dataIndex?: number }[];
           const idx = typeof list[0]?.dataIndex === "number" ? list[0].dataIndex : -1;
-          const row = visibleRows[idx];
+          const row = curve.rows[idx];
           if (!row) return "";
-          const cashAmount = row.cash_amount ?? Math.max(0, row.total_value - row.position_market_value);
-          const posRatio = row.total_value > 0 ? (row.position_market_value / row.total_value) * 100 : null;
-          const bar = (color: string) =>
-            `<span style="display:inline-block;width:10px;height:2px;border-radius:1px;background:${color};margin-right:8px;vertical-align:middle"></span>`;
+          const seriesRow = (label: string, value: string, color: string, style = "solid") =>
+            `<div style="display:flex;align-items:center;line-height:22px">` +
+            `<span style="width:14px;border-top:2px ${style} ${color};margin-right:8px"></span>` +
+            `<span style="color:${colors.muted}">${label}</span>` +
+            `<span style="margin-left:auto;padding-left:20px;font-weight:600;font-variant-numeric:tabular-nums;color:${colors.text}">${value}</span></div>`;
+          const detailRow = (label: string, value: string, color?: string) =>
+            `<div style="display:flex;align-items:center;line-height:21px"><span style="color:${colors.muted}">${label}</span>` +
+            `<span style="margin-left:auto;padding-left:20px;font-weight:${color ? 600 : 400};font-variant-numeric:tabular-nums;color:${color ?? colors.text2}">${value}</span></div>`;
           const pctBadge =
             row.day_pct !== null && row.day_pct !== undefined
               ? `<span style="font-weight:600;font-variant-numeric:tabular-nums;color:${pnlColorForMode(resolvedMode, row.day_pct)}">${formatSignedPct(row.day_pct)}</span>`
-              : "";
-          const posRatioRow =
-            posRatio !== null
-              ? `<div style="display:flex;align-items:center;line-height:21px"><span style="color:${colors.muted}">仓位比例</span><span style="margin-left:auto;padding-left:20px;font-weight:600;font-variant-numeric:tabular-nums;color:${colors.text}">${posRatio.toFixed(1)}%</span></div>`
-              : "";
-          const dayPnlRow =
-            row.day_pnl !== null && row.day_pnl !== undefined
-              ? `<div style="display:flex;align-items:center;line-height:21px"><span style="color:${colors.muted}">当日盈亏</span><span style="margin-left:auto;padding-left:20px;font-weight:600;font-variant-numeric:tabular-nums;color:${pnlColorForMode(resolvedMode, row.day_pnl)}">${formatSignedMoney(row.day_pnl)}</span></div>`
               : "";
           return (
             `<div style="min-width:210px">` +
             `<div style="display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:4px">` +
             `<span style="color:${colors.muted};font-variant-numeric:tabular-nums">${escapeHtml(row.snapshot_date)}</span>${pctBadge}</div>` +
-            `<div style="display:flex;align-items:center;line-height:22px">${bar(seriesBlue)}<span style="color:${colors.muted}">总资产</span><span style="margin-left:auto;padding-left:20px;font-weight:600;font-variant-numeric:tabular-nums;color:${colors.text}">${formatMoney(row.total_value)}</span></div>` +
-            `<div style="display:flex;align-items:center;line-height:22px">${bar(seriesOrange)}<span style="color:${colors.muted}">持仓市值</span><span style="margin-left:auto;padding-left:20px;font-weight:600;font-variant-numeric:tabular-nums;color:${colors.text}">${formatMoney(row.position_market_value)}</span></div>` +
+            seriesRow("总资产", formatMoney(row.total_value), seriesBlue) +
+            seriesRow("仓位", formatPercent(curve.positionPcts[idx]), seriesOrange, "dashed") +
             `<div style="margin-top:5px;padding-top:5px;border-top:1px solid ${colors.border}">` +
-            `<div style="display:flex;align-items:center;line-height:21px"><span style="color:${colors.muted}">现金余额</span><span style="margin-left:auto;padding-left:20px;font-variant-numeric:tabular-nums;color:${colors.text2}">${formatMoney(cashAmount)}</span></div>` +
-            posRatioRow +
-            dayPnlRow +
+            detailRow("持仓市值", formatMoney(row.position_market_value)) +
+            detailRow("现金余额", formatMoney(row.cash_amount)) +
+            (row.day_pnl == null ? "" : detailRow("当日盈亏", formatSignedMoney(row.day_pnl), pnlColorForMode(resolvedMode, row.day_pnl))) +
             `</div></div>`
           );
         }
       },
       legend: {
-        selected: selection.current,
+        selected,
+        selectedMode: hasPositionData,
         inactiveColor: colors.tableHeaderColor,
         inactiveBorderWidth: 0,
+        lineStyle: { inactiveColor: colors.tableHeaderColor },
         itemStyle: { borderWidth: 0 },
         top: 0,
         left: 0,
-        icon: "roundRect",
-        itemWidth: 14,
+        itemWidth: 22,
         itemHeight: 3,
         itemGap: 16,
         textStyle: { color: colors.text2, fontSize: 12 }
       },
-      grid: { top: 36, left: 8, right: 24, bottom: 6, containLabel: true },
+      grid: { top: 36, left: selected.总资产 ? 8 : 24, right: selected.仓位 ? 8 : 24, bottom: 6, containLabel: true },
       xAxis: {
         type: "category",
         boundaryGap: false,
-        data: visibleRows.map((item) => item.snapshot_date),
+        data: curve.dates,
         axisLabel: {
           color: colors.tableHeaderColor,
           interval: (index: number) => labelIndices.has(index),
@@ -365,18 +372,33 @@ export function PortfolioValueCurveCard({ rows, range, onRangeChange }: Portfoli
           hideOverlap: true,
           showMinLabel: true,
           showMaxLabel: true,
-          formatter: (value: string) => formatSnapshotAxisDate(value, visibleRows)
+          formatter: (value: string) => formatSnapshotAxisDate(value, curve.rows)
         },
         axisLine: { lineStyle: { color: gridColor } },
         axisTick: { show: false }
       },
-      yAxis: {
-        type: "value",
-        scale: true,
-        splitNumber: 4,
-        axisLabel: { color: colors.tableHeaderColor, fontSize: 11, formatter: (value: number) => formatWanAxisLabel(value) },
-        splitLine: { lineStyle: { color: gridColor } }
-      },
+      yAxis: [
+        {
+          type: "value",
+          position: "left",
+          show: selected.总资产,
+          alignTicks: selected.总资产 && selected.仓位,
+          scale: true,
+          splitNumber: 4,
+          axisLabel: { color: colors.tableHeaderColor, fontSize: 11, formatter: formatWanAxisLabel },
+          splitLine: { lineStyle: { color: gridColor } }
+        },
+        {
+          type: "value",
+          position: "right",
+          show: selected.仓位,
+          min: 0,
+          max: exceedsFullPosition ? undefined : 100,
+          interval: exceedsFullPosition ? undefined : 25,
+          axisLabel: { show: selected.仓位, color: seriesOrange, fontSize: 11, formatter: "{value}%" },
+          splitLine: { show: !selected.总资产, lineStyle: { color: gridColor } }
+        }
+      ],
       series: [
         {
           name: "总资产",
@@ -387,45 +409,28 @@ export function PortfolioValueCurveCard({ rows, range, onRangeChange }: Portfoli
           symbolSize: 7,
           lineStyle: { width: 2.2, cap: "round", join: "round" },
           itemStyle: { color: seriesBlue, borderColor: colors.panel, borderWidth: 2 },
-          markPoint: latest
-            ? {
-                silent: true,
-                symbol: "circle",
-                symbolSize: 7,
-                label: { show: false },
-                itemStyle: { color: seriesBlue, borderColor: colors.panel, borderWidth: 2 },
-                data: [{ name: "最新总资产", coord: [lastIdx, latest.total_value] }]
-              }
-            : undefined,
-          data: visibleRows.map((item) => item.total_value)
+          markPoint: markers("总资产", [[lastIdx, curve.assets[lastIdx]]], seriesBlue, 7),
+          data: curve.assets
         },
         {
-          name: "持仓市值",
+          name: "仓位",
           type: "line",
+          yAxisIndex: 1,
           smooth: false,
           showSymbol: false,
           symbol: "circle",
           symbolSize: 6,
-          lineStyle: { width: 1.6, opacity: 0.9, cap: "round", join: "round" },
+          lineStyle: { type: "dashed", width: 1.6, opacity: 0.9, cap: "round", join: "round" },
           itemStyle: { color: seriesOrange, borderColor: colors.panel, borderWidth: 1.8 },
-          markPoint: latest
-            ? {
-                silent: true,
-                symbol: "circle",
-                symbolSize: 6,
-                label: { show: false },
-                itemStyle: { color: seriesOrange, borderColor: colors.panel, borderWidth: 1.8 },
-                data: [{ name: "最新持仓市值", coord: [lastIdx, latest.position_market_value] }]
-              }
-            : undefined,
-          data: visibleRows.map((item) => item.position_market_value)
+          markPoint: markers("仓位", curve.positionPoints, seriesOrange, 6),
+          data: curve.positionPcts
         }
       ]
     };
-  }, [visibleRows, resolvedMode]);
+  }, [curve, resolvedMode, selection]);
 
   const ranges = (
-    <div className="portfolio-range-group" role="group" aria-label="资产曲线时间范围">
+    <div className="portfolio-range-group" role="group" aria-label={`${title}时间范围`}>
       {SNAPSHOT_RANGE_OPTIONS.map((item) => (
         <button
           key={item.key}
@@ -440,13 +445,13 @@ export function PortfolioValueCurveCard({ rows, range, onRangeChange }: Portfoli
     </div>
   );
 
-  if (!visibleRows.length) {
+  if (!lineOption) {
     return (
-      <WorkbenchCard title="组合资产曲线" extra={rows.length ? ranges : null}>
+      <WorkbenchCard title={title} extra={rows.length ? ranges : null}>
         <EmptyAction description={rows.length ? "今年暂无资产快照" : "暂无资产快照，任务中心每日 17:00 生成后显示"} />
       </WorkbenchCard>
     );
   }
 
-  return <ChartCard title="组合资产曲线" extra={ranges} option={lineOption} onEvents={onEvents} height={310} />;
+  return <ChartCard title={title} extra={ranges} option={lineOption} onEvents={onEvents} height={310} />;
 }

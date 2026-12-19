@@ -17,6 +17,7 @@ function load(sourcePath) {
 
 const {
   buildAllocationModel,
+  buildValueCurveModel,
   escapeHtml,
   filterSnapshotsByRange,
   formatCompactWan,
@@ -30,6 +31,32 @@ test("看板仓位和现金按总资产计算，净投入收益率按年初资�
   const ratios = overviewRatios({ total_value: 105000, position_market_value: 84000, cash_amount: 21000, year_pnl: 5000 });
   assert.deepEqual(ratios, { positionPct: 80, cashPct: 20, netReturnPct: 5 });
   assert.equal(overviewRatios({ total_value: 90000, year_pnl: -10000 }).netReturnPct, -10);
+});
+
+test("仓位按每个快照的总资产计算，空仓为零，无有效资产时断线，超过满仓时保留原值", () => {
+  const rows = [
+    { total_value: 10000, position_market_value: 8000 },
+    { total_value: 16000, position_market_value: 8000 },
+    { total_value: 10000, position_market_value: 0 },
+    { total_value: 0, position_market_value: 0 },
+    { total_value: -1, position_market_value: 100 },
+    { total_value: 10000, position_market_value: 12500 }
+  ];
+  const curve = buildValueCurveModel(rows);
+  assert.deepEqual(curve.positionPcts, [80, 50, 0, null, null, 125]);
+  assert.equal(curve.maxPositionPct, 125);
+  assert.deepEqual(curve.positionPoints, [[5, 125]]);
+});
+
+test("仓位断线时保留孤立的有效值，区分空仓和没有有效数据", () => {
+  const missing = { total_value: 0, position_market_value: 0 };
+  const invested = { total_value: 100, position_market_value: 72 };
+  const cash = { total_value: 100, position_market_value: 0 };
+  const curve = buildValueCurveModel([missing, invested, missing, cash, missing]);
+  assert.deepEqual(curve.positionPoints, [[1, 72], [3, 0]]);
+  assert.equal(buildValueCurveModel([missing]).maxPositionPct, null);
+  assert.equal(buildValueCurveModel([cash]).maxPositionPct, 0);
+  assert.deepEqual(buildValueCurveModel([cash, invested]).positionPoints, [[1, 72]]);
 });
 
 test("空组合和非正投入基数不显示无意义的百分比", () => {
