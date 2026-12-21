@@ -197,6 +197,7 @@
   flex-direction: column;
   margin-bottom: 0;
   min-width: 0;
+  overflow: clip;
   container: records / inline-size;
 }
 .review-panel-head {
@@ -266,15 +267,9 @@
   grid-template-columns: 1fr 1fr;
 }
 
-.review-table-scroll {
-  --review-row: 41px;
-  position: relative;
-  overflow: auto;
-  max-height: max(62vh, calc(10 * var(--review-row) + 38px));
-}
 .review-records thead {
   position: sticky;
-  top: 0;
+  top: -14px; /* 抵消 .app-content 顶部内边距，避免表头上方露出数据行。 */
   z-index: 2;
 }
 .review-records {
@@ -351,13 +346,14 @@
   font-weight: 400;
 }
 .review-records td {
-  height: var(--review-row);
+  height: 41px;
 }
 .review-records td:has(small) {
   padding-block: 0;
 }
 .review-records tbody tr {
   cursor: pointer;
+  scroll-margin-top: 40px;
 }
 .review-records tbody tr + tr td {
   border-top: 1px solid var(--ll-border-soft);
@@ -511,6 +507,8 @@
 
 /* 右侧单笔复盘 */
 .review-detail {
+  position: sticky;
+  top: var(--review-gap);
   overflow: hidden;
 }
 .review-detail .review-panel-head {
@@ -755,6 +753,7 @@
     display: block;
   }
   .review-detail {
+    position: static;
     grid-row: 1;
   }
   .review-timeline {

@@ -8,7 +8,7 @@ import { positionChangeToDateAmount, summarizePositionChangeAmounts } from "./po
 import { reviewAmount, reviewExcessPoints, reviewPercent, ReviewStatus } from "./ReviewValues";
 import type { ReviewEntry, ReviewSort, ReviewView } from "./tradeReviewModel";
 
-const pageSizes = [20, 50, 100];
+const pageSizes = [10, 20, 50, 100];
 
 export const changeColumnNames = {
   date: "调仓日期", stock: "标的", portfolio: "组合", source: "来源", direction: "方向", quantity: "股数", price: "成交价",
@@ -140,24 +140,35 @@ export function PositionChangeTable({ rows, view, visible, showPortfolio, aiOnly
     return columnsFor(view, visible, showPortfolio, aiOnly, maxImpact);
   }, [rows, view, visible, showPortfolio, aiOnly]);
   const width = columns.reduce((sum, col) => sum + col.width, 0);
-  const scroller = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const box = scroller.current;
-    if (!box || box.scrollHeight <= box.clientHeight) return;
-    const row = box.querySelector("tbody")?.rows[selected - start];
-    if (!row) return;
-    const top = row.offsetTop - (box.querySelector("thead")?.offsetHeight ?? 0);
-    if (top < box.scrollTop) box.scrollTop = top;
-    else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight) {
-      box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
-    }
-  }, [selected, start, rows, pageSize]);
+  const minWidth = width > 1050 ? width : Math.min(810, width);
+  const table = useRef<HTMLTableElement>(null);
+  const hasRows = rows.length > 0;
 
-  if (!rows.length) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前条件下暂无记录" />;
+  // 仅在列宽超出容器时开启横向滚动，否则表头无法随页面吸顶。
+  useEffect(() => {
+    const box = table.current?.parentElement;
+    if (!box) return;
+    const observer = new ResizeObserver(([entry]) => {
+      box.style.overflowX = entry.contentRect.width < minWidth ? "auto" : "";
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [minWidth, hasRows]);
+
+  useEffect(() => {
+    const records = table.current;
+    if (!records || (!detailsOpen && records.getBoundingClientRect().top >= 0)) return;
+    const detail = records.closest(".review-content")?.querySelector(".review-detail");
+    const target = detail && getComputedStyle(detail).position === "static"
+      ? detail : records.tBodies[0].rows[selected - start];
+    target?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [detailsOpen, selected, start, pageSize, sort]);
+
+  if (!hasRows) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前条件下暂无记录" />;
   return (
     <>
-      <div className="review-table-scroll" ref={scroller}>
-        <table className="review-records" aria-label="复盘明细" style={{ minWidth: width > 1050 ? width : Math.min(810, width) }}>
+      <div className="review-table-scroll">
+        <table ref={table} className="review-records" aria-label="复盘明细" style={{ minWidth }}>
           <colgroup>{columns.map((col) => <col key={col.key} style={{ width: `${100 * col.width / width}%` }} />)}</colgroup>
           <thead><tr>{columns.map(({ key, title, sort: field, align }) => {
             const sorted = field === sort.field;

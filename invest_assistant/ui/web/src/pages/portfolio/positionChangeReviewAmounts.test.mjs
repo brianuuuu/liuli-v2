@@ -115,26 +115,31 @@ test("至今单元格显示对齐金额和 0 日，成交价固定两位小数�
   assert.match(html, /aria-sort="descending"/);
 });
 
-test("单行一体化底栏汇总筛选范围内全部记录，默认每页 20 条，空数据不显示底栏", () => {
-  const rows = Array.from({ length: 21 }, (_, index) => ({
+test("复盘明细默认每页 10 条，末页只显示余下记录，底栏始终汇总全部筛选结果", () => {
+  const rows = Array.from({ length: 12 }, (_, index) => ({
     id: index + 1, change_date: "2026-11-04", reason_type: "personal", action: "add",
     portfolio_id: 1, stock_id: 1, stock_name: "测试", quantity_delta: 100, price: 10,
     amount: 1000, effect_to_date: 0.1, to_date_days: 20, effect_20d: -0.02, impact_20d: -20, verdict: "wrong"
   }));
   const html = renderTrades(rows);
   assert.match(html, /position-change-footer/);
-  assert.match(html, /合计.*21.*笔/);
-  assert.match(html, /\+2,100/);
-  assert.match(html, /−420/);
-  assert.match(html, /已评估 <b>21<\/b> \/ 21 笔/);
-  assert.equal((html.match(/aria-selected=/g) || []).length, 20);
+  assert.match(html, /合计.*12.*笔/);
+  assert.match(html, /\+1,200/);
+  assert.match(html, /−240/);
+  assert.match(html, /已评估 <b>12<\/b> \/ 12 笔/);
+  assert.equal((html.match(/aria-selected=/g) || []).length, 10);
   assert.match(html, /错误/);
   assert.match(html, /ant-pagination-item-2/);
   assert.doesNotMatch(html, /ant-pagination-item-3/);
   assert.match(html, /ant-pagination-options-size-changer/);
 
-  const emptyHtml = renderTrades([]);
-  assert.doesNotMatch(emptyHtml, /position-change-footer/);
+  const lastPage = renderTrades(rows, { selected: 10 });
+  assert.equal((lastPage.match(/aria-selected=/g) || []).length, 2);
+  assert.match(lastPage, /aria-selected="true"/);
+  assert.match(lastPage, /合计.*12.*笔/);
+  assert.match(lastPage, /\+1,200/);
+  assert.doesNotMatch(renderTrades(rows.slice(0, 10)), /ant-pagination/);
+  assert.doesNotMatch(renderTrades([]), /position-change-footer/);
 });
 
 test("部分未满 20 日时底栏清晰标出已评笔数，且来源过滤按 AI/个人/其他分类准确", () => {
