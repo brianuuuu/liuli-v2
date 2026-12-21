@@ -42,6 +42,8 @@ def execute_job(db: Session, job_name: str, params: dict | None = None, trigger_
     error_message = None
     try:
         result = _validate_job_result(job_name, _normalize_result(definition.handler(**params)))
+        if not result.success and definition.log_failure_message:
+            error_message = result.message
     except Exception as exc:
         result = JobResult(success=False, message=str(exc))
         error_message = str(exc)

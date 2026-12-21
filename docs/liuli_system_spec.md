@@ -2,7 +2,7 @@
 
 > 项目名称：`liuli`（琉璃）
 > 当前版本：**1.0.51**（2026-11-08；App 报告中心组合筛选与赛道库排序）
-> 待发布：工作日任务调度（2026-11-10）；多研究员微操与复盘筛选（2026-11-12）；App 记调仓页移除研究员选择框、组合趋势进攻师章程及持仓角色分析修订、研究回流 title 命名与旧名称兼容、App 报告中心其他分类与加载更多（2026-11-13）。MCP 舆情导入与 Web 来源筛选支持 X（2026-12-18）。
+> 待发布：工作日任务调度（2026-11-10）；多研究员微操与复盘筛选（2026-11-12）；App 记调仓页移除研究员选择框、组合趋势进攻师章程及持仓角色分析修订、研究回流 title 命名与旧名称兼容、App 报告中心其他分类与加载更多（2026-11-13）。MCP 舆情导入与 Web 来源筛选支持 X（2026-12-18）。标的日线双口径存储、调仓复盘本地查询和行情更新统计（2026-12-20）。
 > 定位：个人投资辅助系统
 > 形态：后端服务 + 桌面 Web + Android（原生薄壳 + 手机 H5）
 > 用户模式：单用户安全登录，按个人投资系统设计
@@ -282,7 +282,7 @@ MCP_PUBLIC_BASE_URL          MCP 对外地址，推导 host/origin 校验
 | 数据 | 来源 | 接入方式 | 归属模块 |
 |---|---|---|---|
 | A 股基础库 | Tushare（失败时 AkShare 兜底） | `services/tushare`、`services/akshare` | `basic/stock_master` |
-| 标的日线（前复权）、主要指数日线 | Tushare | `services/tushare` | `stock_analysis` |
+| 标的日线（前复权、未复权）、主要指数日线 | Tushare | `services/tushare` | `stock_analysis` |
 | 实时行情（持仓、主要指数） | Tushare 实时行情 | `services/tushare` | `portfolio`、`stock_analysis` |
 | 公告 | 巨潮资讯 | `disclosure_library/cninfo_client.py` | `basic/disclosure_library` |
 | 富途快讯 | 富途官网快讯接口（直连，15 秒超时，按 `seqMark` 翻页，带 `level` 重要标记） | `market_radar/futu_client.py` | `market_radar` |
@@ -410,7 +410,7 @@ Cron 由 APScheduler 解析，工作日使用 `mon-fri`；数字星期从周一 
 |---|---|---|---|
 | `stock_master.sync_stock_basic` | 同步股票基础库 | 手动 | — |
 | `stock_analysis.refresh_major_indices_realtime` | 刷新 A 股主要指数实时行情 | 手动 | — |
-| `stock_analysis.sync_daily_bars` | 同步标的日线行情（前复权 + MA） | 定时/手动 | `30 18 * * mon-fri` |
+| `stock_analysis.sync_daily_bars` | 同步标的前复权日线、均线和未复权日线 | 定时/手动 | `30 18 * * mon-fri` |
 | `stock_analysis.sync_market_index_daily_bars` | 同步沪深300、中证500、创业板指日线（缓存不足约三年时补齐，否则从最后一天增量） | 定时/手动 | `25 18 * * mon-fri` |
 | `stock_analysis.review_stock_events_deepseek` | AI 审核标的事件 | 手动 | — |
 | `disclosure_library.fetch_stock_announcements` | 按标的池拉取巨潮公告并转写信息流 | 定时/手动 | `30 8 * * *` |
@@ -728,10 +728,22 @@ stock_trend_snapshot：suggested_group 只是建议，不改 stock_pool.status�
 ### 12.5 行情
 
 ```text
-stock_daily_bar：Tushare 前复权日线 + MA5/20/60/250，UNIQUE(stock_id, trade_date, adj, source)；
+stock_daily_bar：Tushare 前复权日线（qfq，含 MA5/20/60/250）和未复权日线（raw），UNIQUE(stock_id, trade_date, adj, source)；
 market_index_daily_bar：主要指数日线，沪深300 日线同时充当交易日历；
 market_index_realtime_quote：六个 A 股主要指数实时报价缓存。
 ```
+
+日线任务默认每个工作日 18:30 拉取标的池近三年全量行情，按原规则最多处理 200 只。同步和标的详情刷新复用 `pro_bar` 的同一次 `daily` 返回，保留原始开高低收、昨收、涨跌和量额，未复权均线留空。手动指定 `raw` 也同步两套行情，`hfq` 独立同步。
+
+历史区间只取、只写指定范围的日线。SDK 补值前只校验实际日线对应的因子和前复权所用的最新基准，忽略无关日期的因子。历史不足时，前复权均线仅在该日收盘价未变化时保留原值，收盘价变化或新增记录时留空。
+
+每只股票的两套行情一起提交。股票代码或日期错配、日期重复、任一口径开高低收或必要因子缺失、非正或非有限时，该股整批失败，保留原行情，其他股票继续同步。区间无日线时记为跳过，正常停牌处理不变。
+
+有任一股票失败时任务状态为 `failed`，执行日志显示成功、跳过及失败数量并提示重新执行。`extra.failed_count` 和 `extra.per_stock[].error` 记录失败数量和逐股原因。任务中心「重试」沿用原同步流程，成功后清除当前失败状态。
+
+任务主计数沿用请求的复权类型，默认为 `qfq`。`job_run_log.result_json` 中的 `extra.by_adj` 和 `extra.per_stock[].by_adj` 分别按任务和股票统计每种行情的新增（`inserted`）、实际更新（`updated`）、未变化（`unchanged`）行数。多字段改变只计一行，未变化的行不改写 `updated_at`。
+
+Web、MCP、估值、调仓记录估价、微操建议和控制台日线统计沿用 `qfq`。原有日线随下次同步补齐覆盖范围内的 `raw`，池外股票可按代码运行同一任务。
 
 其余表：`stock_thesis`（投资假设）、`stock_compare_group`（对比组）。
 
@@ -816,7 +828,7 @@ advice_item_id：reason_type = ai_advice 时可关联近 10 天同标的的增�
 
 全页按组合、研究员和日期筛选，日期默认近一个月，支持近一周（含当日）、近一月、近三月和自选起止日，月份按自然月回退。实际调仓按发生日、建议按适用交易日包含首尾筛选；指定研究员只计明确关联其建议的调仓。切换范围回到第一页，两个请求成功后同步更新统计，只采用最后一次请求结果，切换范围或失败时隐藏旧统计；前端按查询范围短期缓存已加载快照（手动刷新或组合/持仓/调仓变更后失效）。事后行情仍读取到最新；开始日晚于结束日返回 422。
 
-每笔以自身成交价独立评估，后续买卖不终止或改变之前记录。调仓日为 T（非交易日顺延），先用 `成交价 × T 日前复权收盘 / T 日未复权收盘` 把成交价折到与评估日线相同的尺度；增持效果 = `评估日前复权收盘 / 折算成交价 - 1`，减持效果取相反数。T 日必须有准确日线，不能用停牌前收盘替代换算依据。未填价（包括历史 `estimated` 价格）按 T 日未复权收盘现算估价并显示估算标识，不回写。未复权行情按所涉股票合并所需日期范围，通过 Tushare `pro.daily` 批量只读获取，并在进程内缓存已收盘历史交易日收盘价（当日收盘短 TTL，失败与缺失不缓存）；缺失、无效或查询失败时相关收益留空，不混用未复权成交价与前复权行情。
+每笔以自身成交价独立评估，后续买卖不终止或改变之前记录。调仓日为 T（非交易日顺延），只读本地同一标的、同日、同源的两套日线。折算成交价 = `成交价 × T 日前复权收盘 / T 日未复权收盘`，增持效果 = `评估日前复权收盘 / 折算成交价 - 1`，减持效果取相反数。调仓金额使用原始成交价，未填价（含历史 `estimated`）按 T 日未复权收盘现算并标注估算，不回写。T 日任一收盘价缺失或无效时保留手填价和金额，收益留空，不计入胜率，不请求外部行情。
 
 5 / 20 / 60 日评估分别取 T+5 / T+20 / T+60 收盘，按沪深300日线数交易日；20 日为主判定，按方向折算后大于 +1% 为对、小于 -1% 为错，其余为平。调仓金额 = |股数变化| × 调仓价，20 日影响 = 调仓金额 × 按方向折算的 20 日收益，是相对不做该笔调仓的估算、不是已实现盈亏。胜率、对错、汇总与影响金额都使用逐笔成交价收益，微操建议本身的评估口径保持独立。
 
@@ -1580,7 +1592,7 @@ id, stock_id, report_time, researcher_code, business_moat_score, management_scor
 - 唯一索引 `uq_stock_score_snapshot_report_id(report_id)` 允许多个 NULL，保留同日多版本。
 - PostgreSQL 迁移：`tools/migrations/2026-11-07_stock_score_continuity.sql`；SQLite 启动时增量补列建索引，不重建表。
 
-#### `stock_daily_bar`：标的日线（前复权）与均线
+#### `stock_daily_bar`：标的日线（前复权、未复权）与均线
 
 ```text
 id, stock_id, ts_code, trade_date, open, high, low, close, pre_close, change, pct_chg, vol, amount, ma5, ma20, ma60, ma250, source, adj, created_at, updated_at

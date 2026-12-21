@@ -31,3 +31,4 @@ class JobDefinition:
     max_retries: int = 0
     params_schema: dict | None = None
     tags: list[str] | None = None
+    log_failure_message: bool = False

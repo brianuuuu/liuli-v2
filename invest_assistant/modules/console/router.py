@@ -409,7 +409,8 @@ def data_sources(db: Session = Depends(get_db)) -> list[dict[str, str | int | No
         db.query(func.count(CompanyDisclosure.id)).filter(CompanyDisclosure.source == "cninfo").statement
     ) or 0
     stock_daily_bar_count = db.scalar(
-        db.query(func.count(StockDailyBar.id)).filter(StockDailyBar.source == "tushare").statement
+        db.query(func.count(StockDailyBar.id))
+        .filter(StockDailyBar.source == "tushare", StockDailyBar.adj == "qfq").statement
     ) or 0
     stock_job = db.query(JobConfig).filter(JobConfig.job_name == "stock_master.sync_stock_basic").one_or_none()
     futu_job = db.query(JobConfig).filter(JobConfig.job_name == "market_radar.fetch_futu_news").one_or_none()
@@ -436,7 +437,8 @@ def data_sources(db: Session = Depends(get_db)) -> list[dict[str, str | int | No
         db.query(func.max(CompanyDisclosure.publish_time)).filter(CompanyDisclosure.source == "cninfo").statement
     )
     latest_stock_daily_bar_time = db.scalar(
-        db.query(func.max(StockDailyBar.updated_at)).filter(StockDailyBar.source == "tushare").statement
+        db.query(func.max(StockDailyBar.updated_at))
+        .filter(StockDailyBar.source == "tushare", StockDailyBar.adj == "qfq").statement
     )
     latest_tushare_realtime_quote_time = db.scalar(
         db.query(func.max(PortfolioPosition.quote_time))

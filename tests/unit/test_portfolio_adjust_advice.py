@@ -462,10 +462,11 @@ def test_linked_position_change_drives_execution_and_review(tmp_path, monkeypatc
     days = trading_days(T, 70)
     # 关联调仓在 T+1，要多一天日线才算得出它的 20 日收益
     seed_bars(db, days[:22])
-    # 复盘只读换算所需的实际收盘；不依赖线上行情查询。
-    monkeypatch.setattr(position_change_review, "_load_trade_closes", lambda *args: {
-        (1, day): 40.0 - 0.1 * index for index, day in enumerate(days[:22])
-    })
+    # 两个成交日的原始价与前复权价不同，后续评估日只有前复权日线。
+    for day, price in zip(days[:2], [40.8, 40.7], strict=True):
+        db.add(StockDailyBar(stock_id=1, ts_code="601021.SH", trade_date=day, adj="raw",
+                             open=price, high=price, low=price, close=price))
+    db.commit()
     reduce_item = db.scalar(select(PortfolioAdjustAdviceItem).where(PortfolioAdjustAdviceItem.action == "reduce"))
 
     candidates = adjust_advice.list_advice_candidates(db, stock_id=1, change_date=days[1], portfolio_id=1)
@@ -513,8 +514,10 @@ def test_linked_position_change_drives_execution_and_review(tmp_path, monkeypatc
     # 金额口径：调仓金额 = |股数变化| × 调仓价（手填或估算）；20 日影响 = 金额 × 按方向折算的 20 日收益
     reduce_row, add_row = rows[("ai_advice", "reduce")], rows[("personal", "add")]
     assert reduce_row["stock_count"] == 1 and reduce_row["amount"] == 600 * 40.2
-    assert add_row["amount"] == 500 * 40.0
+    assert add_row["amount"] == 20400.0 and personal.price == 40.0
     reduce_change, add_change = reduce_row["changes"][0], add_row["changes"][0]
+    assert reduce_change["return_20d"] == round(37.9 / (40.2 * 39.9 / 40.7) - 1, 6)
+    assert add_change["return_20d"] == round(38.0 / 40.0 - 1, 6)
     assert reduce_change["stock_name"] == "春秋航空" and reduce_change["quantity_delta"] == -600
     assert reduce_change["price_source"] == "manual" and add_change["price_source"] == "estimated"
     assert reduce_change["advice_item_id"] == reduce_item.id and reduce_change["advice_target_trade_date"] == T
@@ -543,29 +546,31 @@ def test_linked_position_change_drives_execution_and_review(tmp_path, monkeypatc
     review = position_change_review.review_position_changes(db, portfolio_id=1)
     legacy_row = next(row for row in review["rows"] if row["reason_type"] == "unlabeled")
     legacy_change = legacy_row["changes"][0]
-    assert legacy_change["price"] == 40.0 and legacy_change["price_source"] == "estimated"
-    assert legacy_change["amount"] == 200 * 40.0 and legacy.price is None
+    assert legacy_change["price"] == 40.8 and legacy_change["price_source"] == "estimated"
+    assert legacy_change["amount"] == 8160.0 and legacy.price is None
 
 
 def test_position_change_to_date_return_caps_at_60_trading_days():
     from types import SimpleNamespace
 
-    from invest_assistant.modules.portfolio.position_change_review import _returns
+    from invest_assistant.modules.portfolio.position_change_review import _CloseBar, _evaluate_change
 
     days = trading_days(T, 70)
 
-    def series(count: int):
-        return adjust_advice._StockSeries([SimpleNamespace(trade_date=day, close=10.0 + index) for index, day in enumerate(days[:count])])
+    def evaluate(count: int, price: float = 10):
+        change = SimpleNamespace(change_date=T, price=price, price_source="manual")
+        bars = [_CloseBar(day, 10.0 + index, 10.0) for index, day in enumerate(days[:count])]
+        return _evaluate_change(change, days, adjust_advice._StockSeries(bars))
 
     # 满 60 个交易日后固定为 T+60，后面再涨也不变
-    full = _returns(T, days, series(70), price=10, raw_close=10)
+    full = evaluate(70)
     assert full["to_date_days"] == 60 and full["return_to_date"] == full["return_60d"] == round(70 / 10 - 1, 6)
     # 没满 60 日按最新收盘算
-    partial = _returns(T, days, series(13), price=10, raw_close=10)
+    partial = evaluate(13)
     assert partial["to_date_days"] == 12 and partial["return_to_date"] == round(22 / 10 - 1, 6)
     assert partial["return_20d"] is None
     # 调仓当天收盘即可显示 0 日效果；不再等待下一根日线。
-    same_day = _returns(T, days, series(1), price=8, raw_close=10)
+    same_day = evaluate(1, price=8)
     assert same_day["return_to_date"] == 0.25 and same_day["to_date_days"] == 0
 
 

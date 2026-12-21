@@ -7,8 +7,10 @@ from apscheduler.triggers.cron import CronTrigger
 from sqlalchemy.orm import Session
 
 from invest_assistant.modules.basic.job_center import service
+from invest_assistant.modules.basic.job_center.dispatcher import execute_job
 from invest_assistant.modules.basic.job_center.models import JobConfig
 from invest_assistant.modules.basic.job_center.registry import JOB_REGISTRY
+from invest_assistant.modules.basic.job_center.types import JobResult
 
 
 WEEKDAY_JOBS = [
@@ -17,6 +19,19 @@ WEEKDAY_JOBS = [
     ("portfolio.evaluate_adjust_advice", 19, 15),
 ]
 BEIJING = ZoneInfo("Asia/Shanghai")
+
+
+def test_index_job_still_logs_only_exceptions_as_errors(monkeypatch):
+    name = "stock_analysis.sync_market_index_daily_bars"
+    handler = Mock(side_effect=[JobResult(success=False, message="no data"), RuntimeError("network error")])
+    monkeypatch.setattr(JOB_REGISTRY[name], "handler", handler)
+    db = Mock(spec=Session)
+    db.scalar.return_value = None
+
+    assert not execute_job(db, name).success
+    assert db.add.call_args.args[0].error_message is None
+    assert not execute_job(db, name).success
+    assert db.add.call_args.args[0].error_message == "network error"
 
 
 @pytest.mark.parametrize("job_name,hour,minute", WEEKDAY_JOBS)

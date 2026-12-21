@@ -69,6 +69,7 @@ EARNINGS_FOLLOW_UP_START_PERIOD = "2026-Q3"
 # 日线按年看周期，通用分页上限 100 只够五个月；与 MCP 注册表里 get_daily_bars 的
 # max_result_limit 保持一致，约三年交易日。
 DAILY_BAR_MAX_LIMIT = 800
+_DAILY_MA_WINDOWS = (5, 20, 60, 250)
 # 标的详情只回最近若干条材料与公告，避免单次请求拖慢移动端；完整计数仍由 summary 聚合返回。
 STOCK_DETAIL_MATERIAL_LIMIT = 50
 STOCK_DETAIL_DISCLOSURE_LIMIT = 20
@@ -2340,75 +2341,83 @@ def refresh_stock_daily_bars(
     end_date: date | None = None,
     force_refresh: bool = False,
 ) -> JobResult:
+    if adj not in {"qfq", "raw", "hfq"}:
+        raise ValueError(f"unsupported stock daily bar adjustment: {adj}")
+    # 手动指定 raw 也成对刷新，避免只改一侧价格。原有 hfq 单独处理。
+    fetch_adj = "qfq" if adj == "raw" else adj
     end = end_date or date.today()
     start = start_date or end - timedelta(days=max(int(years), 1) * 366)
     ts_code = _stock_ts_code(stock)
+    if start > end or start > date.today():
+        return JobResult(success=True, message=f"empty daily bar range for {ts_code}", skipped_count=1)
     rows = tushare_client.fetch_a_stock_daily_bar_rows(
         ts_code,
         start_date=start.strftime("%Y%m%d"),
         end_date=end.strftime("%Y%m%d"),
-        adj=adj,
-        ma=[5, 20, 60, 250],
+        adj=fetch_adj,
+        ma=list(_DAILY_MA_WINDOWS),
     )
-    normalized = _normalize_daily_bar_rows(rows, ts_code=ts_code)
+    series = _normalize_daily_bar_rows(rows, ts_code=ts_code, adj=fetch_adj, start=start, end=end)
+    normalized = series[fetch_adj]
     if not normalized:
         return JobResult(success=True, message=f"no daily bars fetched for {ts_code}", skipped_count=1)
 
     _fill_missing_moving_averages(normalized)
-    existing = {
-        item.trade_date: item
-        for item in db.scalars(
-            select(StockDailyBar).where(
-                StockDailyBar.stock_id == stock.id,
-                StockDailyBar.trade_date.in_([row["trade_date"] for row in normalized]),
-                StockDailyBar.adj == adj,
-                StockDailyBar.source == "tushare",
-            )
-        )
-    }
 
-    inserted = 0
-    updated = 0
-    for row in normalized:
-        payload = {
-            "stock_id": stock.id,
-            "ts_code": ts_code,
-            "trade_date": row["trade_date"],
-            "open": row["open"],
-            "high": row["high"],
-            "low": row["low"],
-            "close": row["close"],
-            "pre_close": row.get("pre_close"),
-            "change": row.get("change"),
-            "pct_chg": row.get("pct_chg"),
-            "vol": row.get("vol"),
-            "amount": row.get("amount"),
-            "ma5": row.get("ma5"),
-            "ma20": row.get("ma20"),
-            "ma60": row.get("ma60"),
-            "ma250": row.get("ma250"),
-            "source": "tushare",
-            "adj": adj,
-        }
-        item = existing.get(row["trade_date"])
-        if item is None:
-            db.add(StockDailyBar(**payload))
-            inserted += 1
-        else:
-            for key, value in payload.items():
-                setattr(item, key, value)
-            updated += 1
+    try:
+        # PostgreSQL 上串行化同一标的的定时和手动更新，两个口径共用一次提交。
+        stock_id = db.scalar(select(Stock.id).where(Stock.id == stock.id).with_for_update(key_share=True))
+        if stock_id is None:
+            raise RuntimeError(f"stock no longer exists: {ts_code}")
+        counts = {kind: _save_stock_daily_bars(db, stock_id, kind, bars) for kind, bars in series.items()}
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
-    db.commit()
     return JobResult(
         success=True,
         message=f"synced {len(normalized)} daily bars for {ts_code}",
         fetched_count=len(normalized),
         processed_count=1,
-        inserted_count=inserted,
-        updated_count=updated,
-        extra={"ts_code": ts_code, "adj": adj, "force_refresh": force_refresh},
+        inserted_count=counts[adj]["inserted"],
+        updated_count=counts[adj]["updated"],
+        extra={"ts_code": ts_code, "adj": adj, "force_refresh": force_refresh, "by_adj": counts},
     )
+
+
+def _save_stock_daily_bars(db: Session, stock_id: int, adj: str, rows: list[dict]) -> dict[str, int]:
+    existing = {
+        item.trade_date: item
+        for item in db.scalars(
+            select(StockDailyBar).where(
+                StockDailyBar.stock_id == stock_id,
+                StockDailyBar.trade_date.in_([row["trade_date"] for row in rows]),
+                StockDailyBar.adj == adj,
+                StockDailyBar.source == "tushare",
+            )
+        )
+    }
+    inserted = updated = 0
+    for row in rows:
+        item = existing.get(row["trade_date"])
+        if item is None:
+            db.add(StockDailyBar(stock_id=stock_id, adj=adj, source="tushare", **row))
+            inserted += 1
+            continue
+
+        # 写入新收盘价前判断，除权后不能沿用旧价格算出的均线。
+        keep_missing_ma = adj == "hfq" or (adj == "qfq" and item.close == row["close"])
+        changed = False
+        for key, value in row.items():
+            if keep_missing_ma and value is None and key.startswith("ma"):
+                continue
+            if getattr(item, key) != value:
+                setattr(item, key, value)
+                changed = True
+        if changed:
+            updated += 1
+    return {"inserted": inserted, "updated": updated, "unchanged": len(rows) - inserted - updated}
 
 
 def sync_daily_bars(
@@ -2430,15 +2439,16 @@ def sync_daily_bars(
     if not stocks:
         return JobResult(success=True, message="no target stocks", skipped_count=1, extra={"per_stock": []})
 
-    processed = 0
-    fetched = 0
-    inserted = 0
-    updated = 0
-    skipped = 0
+    fetched = inserted = updated = skipped = failed = 0
     per_stock: list[dict] = []
+    by_adj: dict[str, dict[str, int]] = {}
     for stock in stocks:
-        processed += 1
-        ts_code = _stock_ts_code(stock)
+        identity = {
+            "stock_id": stock.id,
+            "stock_code": stock.stock_code,
+            "stock_name": stock.stock_name,
+            "ts_code": _stock_ts_code(stock),
+        }
         try:
             result = refresh_stock_daily_bars(
                 db,
@@ -2448,48 +2458,48 @@ def sync_daily_bars(
                 force_refresh=force_refresh,
             )
         except Exception as exc:
-            db.rollback()
-            skipped += 1
-            per_stock.append(
-                {
-                    "stock_id": stock.id,
-                    "stock_code": stock.stock_code,
-                    "stock_name": stock.stock_name,
-                    "ts_code": ts_code,
-                    "status": "failed",
-                    "error": str(exc),
-                }
-            )
+            result = JobResult(success=False, message=str(exc))
+        if not result.success:
+            failed += 1
+            per_stock.append({**identity, "status": "failed", "error": result.message})
             continue
 
         fetched += result.fetched_count
         inserted += result.inserted_count
         updated += result.updated_count
         skipped += result.skipped_count
+        stock_counts = (result.extra or {}).get("by_adj", {})
+        for kind, counts in stock_counts.items():
+            totals = by_adj.setdefault(kind, {})
+            for key, value in counts.items():
+                totals[key] = totals.get(key, 0) + value
         per_stock.append(
             {
-                "stock_id": stock.id,
-                "stock_code": stock.stock_code,
-                "stock_name": stock.stock_name,
-                "ts_code": ts_code,
-                "status": "success" if getattr(result, "success", True) else "skipped",
+                **identity,
+                "status": "success" if result.fetched_count else "skipped",
+                "by_adj": stock_counts,
                 "fetched": result.fetched_count,
                 "inserted": result.inserted_count,
                 "updated": result.updated_count,
                 "skipped": result.skipped_count,
-                "message": getattr(result, "message", ""),
+                "message": result.message,
             }
         )
 
+    message = f"本次同步 {len(stocks)} 只股票，成功 {len(stocks) - skipped - failed} 只"
+    if skipped:
+        message += f"，跳过 {skipped} 只"
+    if failed:
+        message += f"，失败 {failed} 只。请重新执行同步任务。"
     return JobResult(
-        success=True,
-        message=f"synced daily bars for {processed} stocks",
+        success=failed == 0,
+        message=message,
         fetched_count=fetched,
-        processed_count=processed,
+        processed_count=len(stocks),
         inserted_count=inserted,
         updated_count=updated,
-        skipped_count=skipped,
-        extra={"per_stock": per_stock, "adj": adj, "years": years},
+        skipped_count=skipped + failed,
+        extra={"per_stock": per_stock, "adj": adj, "years": years, "failed_count": failed, "by_adj": by_adj},
     )
 
 
@@ -2551,50 +2561,63 @@ def _stock_ts_code(stock: Stock) -> str:
     return f"{stock_code}.{suffix}".upper()
 
 
-def _normalize_daily_bar_rows(rows: list[dict], *, ts_code: str) -> list[dict]:
-    normalized: list[dict] = []
+def _normalize_daily_bar_rows(
+    rows: list[dict], *, ts_code: str, adj: str, start: date, end: date,
+) -> dict[str, list[dict]]:
+    series: dict[str, list[dict]] = {adj: []}
+    if adj == "qfq":
+        series["raw"] = []
+    seen: set[date] = set()
     for row in rows:
         trade_date = _parse_trade_date(row.get("trade_date"))
-        if trade_date is None:
+        if trade_date is None or trade_date in seen:
+            raise RuntimeError(f"invalid or duplicate daily bar for {ts_code} on {trade_date}")
+        if not start <= trade_date <= end:
             continue
-        open_price = _float_or_none(row.get("open"))
-        high_price = _float_or_none(row.get("high"))
-        low_price = _float_or_none(row.get("low"))
-        close_price = _float_or_none(row.get("close"))
-        if None in (open_price, high_price, low_price, close_price):
-            continue
-        normalized.append(
-            {
-                "ts_code": row.get("ts_code") or ts_code,
-                "trade_date": trade_date,
-                "open": open_price,
-                "high": high_price,
-                "low": low_price,
-                "close": close_price,
-                "pre_close": _float_or_none(row.get("pre_close")),
-                "change": _float_or_none(row.get("change")),
-                "pct_chg": _float_or_none(row.get("pct_chg")),
-                "vol": _float_or_none(row.get("vol")),
-                "amount": _float_or_none(row.get("amount")),
-                "ma5": _float_or_none(row.get("ma5") or row.get("ma_5")),
-                "ma20": _float_or_none(row.get("ma20") or row.get("ma_20")),
-                "ma60": _float_or_none(row.get("ma60") or row.get("ma_60")),
-                "ma250": _float_or_none(row.get("ma250") or row.get("ma_250")),
-            }
-        )
-    normalized.sort(key=lambda item: item["trade_date"])
-    return normalized
+        seen.add(trade_date)
+        series[adj].append(_normalize_daily_bar(row, ts_code, trade_date))
+        if adj == "qfq":
+            original = row.get("raw")
+            if not isinstance(original, dict) or _parse_trade_date(original.get("trade_date")) != trade_date:
+                raise RuntimeError(f"unmatched raw daily bar for {ts_code} on {trade_date}")
+            series["raw"].append(_normalize_daily_bar(original, ts_code, trade_date))
+
+    for bars in series.values():
+        bars.sort(key=lambda item: item["trade_date"])
+    return series
+
+
+def _normalize_daily_bar(row: dict, ts_code: str, trade_date: date) -> dict:
+    if str(row.get("ts_code") or ts_code).strip().upper() != ts_code:
+        raise RuntimeError(f"unexpected stock in daily bars for {ts_code} on {trade_date}")
+    prices = {key: _float_or_none(row.get(key)) for key in ("open", "high", "low", "close")}
+    if any(value is None or value <= 0 for value in prices.values()):
+        # 跳过坏行会让下游误判为停牌，整股校验通过后再写库。
+        raise RuntimeError(f"invalid daily price for {ts_code} on {trade_date}")
+    return {
+        "ts_code": ts_code,
+        "trade_date": trade_date,
+        **prices,
+        "pre_close": _float_or_none(row.get("pre_close")),
+        "change": _float_or_none(row.get("change")),
+        "pct_chg": _float_or_none(row.get("pct_chg")),
+        "vol": _float_or_none(row.get("vol")),
+        "amount": _float_or_none(row.get("amount")),
+        "ma5": _float_or_none(row.get("ma5") or row.get("ma_5")),
+        "ma20": _float_or_none(row.get("ma20") or row.get("ma_20")),
+        "ma60": _float_or_none(row.get("ma60") or row.get("ma_60")),
+        "ma250": _float_or_none(row.get("ma250") or row.get("ma_250")),
+    }
 
 
 def _fill_missing_moving_averages(rows: list[dict]) -> None:
     closes: list[float] = []
     for row in rows:
         closes.append(float(row["close"]))
-        for window in (5, 20, 60, 250):
+        for window in _DAILY_MA_WINDOWS:
             key = f"ma{window}"
-            if row.get(key) is not None or len(closes) < window:
-                continue
-            row[key] = round(sum(closes[-window:]) / window, 6)
+            if row.get(key) is None and len(closes) >= window:
+                row[key] = round(sum(closes[-window:]) / window, 6)
 
 
 def _parse_trade_date(value) -> date | None:

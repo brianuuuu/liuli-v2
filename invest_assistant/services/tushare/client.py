@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 import math
 
 from invest_assistant.bootstrap.config import get_settings
@@ -44,6 +44,68 @@ def fetch_a_stock_basic_rows() -> list[dict]:
     return [dict(row) for _, row in df.iterrows()]
 
 
+class _DailyBarApi:
+    """让 pro_bar 继续计算复权和均线，同时保留本次 daily 的原始日线。"""
+
+    def __init__(self, pro, adj: str):
+        self._pro = pro
+        self._adj = adj
+        self.daily_dates: set[str] = set()
+        self.raw_rows: list[dict] = []
+        self.invalid_factor_dates: set[str] = set()
+
+    def daily(self, **kwargs):
+        frame = self._pro.daily(**kwargs)
+        # HTTP 错误时 SDK 可能返回无列空表，抛错交给 pro_bar 重试。正常空行情保留日期列。
+        if frame is None or "trade_date" not in frame:
+            raise RuntimeError("invalid Tushare daily response: missing trade_date")
+        self.daily_dates = set(frame["trade_date"])
+        if self._adj == "qfq":
+            self.raw_rows = frame.to_dict("records")
+        return frame
+
+    def adj_factor(self, **kwargs):
+        import pandas as pd
+
+        if not self.daily_dates:
+            return pd.DataFrame(columns=["ts_code", "trade_date", "adj_factor"])
+        # 历史区间只取所需日线，pro_bar 仍以最新复权因子为基准。
+        if self.raw_rows:
+            kwargs["end_date"] = date.today().strftime("%Y%m%d")
+        frame = self._pro.adj_factor(**kwargs)
+        # 与 daily 一致：HTTP 429/502 时 SDK 返回无列空表，抛错交给 pro_bar 重试。
+        if frame is None or "trade_date" not in frame:
+            raise RuntimeError("invalid Tushare adj_factor response: missing trade_date")
+        factors = pd.DataFrame(frame, columns=["ts_code", "trade_date", "adj_factor"])
+
+        # 历史区间只依赖实际日线和最新基准，不因中间无关日期的因子缺损而失败。
+        factors["trade_date"] = factors["trade_date"].astype(str)
+        required = self.daily_dates
+        if self.raw_rows and not factors.empty:
+            required = required | {factors["trade_date"].max()}
+        factors = factors.loc[factors["trade_date"].isin(required)].copy()
+        factors["adj_factor"] = factors["adj_factor"].map(_float_or_none)
+        dates = factors["trade_date"]
+        wrong_stock = ~factors["ts_code"].eq(kwargs["ts_code"]).fillna(False)
+        invalid_value = ~factors["adj_factor"].gt(0).fillna(False)
+        invalid = required.difference(dates)
+        invalid.update(dates[wrong_stock | invalid_value | dates.duplicated()])
+        for day in dates:
+            try:
+                date.fromisoformat(day)
+            except (TypeError, ValueError):
+                invalid.add(day)
+                continue
+            if not day.isdigit() or not kwargs["start_date"] <= day <= kwargs["end_date"]:
+                invalid.add(day)
+        if invalid:
+            # pro_bar 会补填缺失因子且吞掉异常重试。用空表终止计算，在 SDK 外报告原因。
+            self.invalid_factor_dates = set(map(str, invalid))
+            return factors.iloc[:0]
+        # pro_bar 用第 0 行作前复权基准，不能依赖上游的返回顺序。
+        return factors.sort_values("trade_date", ascending=False, ignore_index=True)
+
+
 def fetch_a_stock_daily_bar_rows(
     ts_code: str,
     *,
@@ -52,6 +114,7 @@ def fetch_a_stock_daily_bar_rows(
     adj: str | None = "qfq",
     ma: list[int] | None = None,
 ) -> list[dict]:
+    """前复权行附带同一交易日的 raw 原始行，不重复请求行情。"""
     token = get_tushare_token()
     if not token:
         raise RuntimeError("tushare token is not configured")
@@ -61,21 +124,24 @@ def fetch_a_stock_daily_bar_rows(
     except Exception as exc:
         raise RuntimeError(f"tushare is unavailable: {exc}") from exc
 
-    ma_windows = ma or [5, 20, 60, 250]
+    params = dict(ts_code=ts_code, start_date=start_date, end_date=end_date)
+    adjusted = adj in ("qfq", "hfq")
     try:
-        ts.set_token(token)
-        df = ts.pro_bar(
-            ts_code=ts_code,
-            start_date=start_date,
-            end_date=end_date,
-            freq="D",
-            adj=adj,
-            ma=ma_windows,
-        )
+        pro = ts.pro_api(token)
+        api = _DailyBarApi(pro, adj) if adjusted else pro
+        df = ts.pro_bar(**params, api=api, freq="D", adj=adj, ma=ma or [5, 20, 60, 250])
     except Exception as exc:
         raise RuntimeError(f"failed to fetch daily bars from Tushare for {ts_code}: {exc}") from exc
 
+    if adjusted and api.invalid_factor_dates:
+        ordered = sorted(api.invalid_factor_dates)
+        dates = ", ".join(ordered[:5])
+        if len(ordered) > 5:
+            dates += f" ... ({len(ordered)} dates)"
+        raise RuntimeError(f"missing or invalid adjustment factors for {ts_code} on {dates}")
     if df is None or getattr(df, "empty", False):
+        if adjusted and api.daily_dates:
+            raise RuntimeError(f"missing adjusted daily bars for {ts_code}")
         return []
 
     required_columns = {"trade_date", "open", "high", "low", "close"}
@@ -83,78 +149,18 @@ def fetch_a_stock_daily_bar_rows(
     if missing_columns:
         raise RuntimeError(f"Tushare daily bars missing columns: {', '.join(sorted(missing_columns))}")
 
-    rows: list[dict] = []
-    for _, row in df.iterrows():
-        payload = dict(row)
-        payload.setdefault("ts_code", ts_code)
-        rows.append(payload)
-    return rows
-
-
-def fetch_a_stock_unadjusted_closes(
-    ts_codes: list[str],
-    *,
-    start_date: str,
-    end_date: str,
-) -> list[dict]:
-    """批量获取 A 股未复权日线收盘价（pro.daily），减少逐只请求与均线计算开销。"""
-    normalized_codes = list(dict.fromkeys(str(code or "").strip().upper() for code in ts_codes if str(code or "").strip()))
-    if not normalized_codes:
-        return []
-
-    token = get_tushare_token()
-    if not token:
-        raise RuntimeError("tushare token is not configured")
-
-    try:
-        import tushare as ts
-    except Exception as exc:
-        raise RuntimeError(f"tushare is unavailable: {exc}") from exc
-
-    try:
-        start_dt = datetime.strptime(start_date, "%Y%m%d").date()
-        end_dt = datetime.strptime(end_date, "%Y%m%d").date()
-        span_days = max(1, (end_dt - start_dt).days + 1)
-    except ValueError:
-        span_days = 60
-    # Tushare pro.daily 单次上限约 6000 行，按时间跨度分批确保单次返回远低于上限。
-    batch_size = max(1, min(50, 4000 // span_days))
-
-    try:
-        ts.set_token(token)
-        pro = ts.pro_api(token)
-    except Exception as exc:
-        raise RuntimeError(f"failed to initialize Tushare client: {exc}") from exc
-
-    rows: list[dict] = []
-    for offset in range(0, len(normalized_codes), batch_size):
-        batch = normalized_codes[offset : offset + batch_size]
-        try:
-            df = pro.daily(
-                ts_code=",".join(batch),
-                start_date=start_date,
-                end_date=end_date,
-                fields="ts_code,trade_date,close",
-            )
-        except Exception as exc:
-            raise RuntimeError(f"failed to fetch unadjusted closes from Tushare: {exc}") from exc
-
-        if df is None or getattr(df, "empty", False):
-            continue
-
-        required_columns = {"ts_code", "trade_date", "close"}
-        missing_columns = required_columns - set(df.columns)
-        if missing_columns:
-            raise RuntimeError(f"Tushare daily closes missing columns: {', '.join(sorted(missing_columns))}")
-
-        for _, row in df.iterrows():
-            rows.append(
-                {
-                    "ts_code": str(row.get("ts_code") or "").strip().upper(),
-                    "trade_date": str(row.get("trade_date") or "").strip(),
-                    "close": row.get("close"),
-                }
-            )
+    rows = df.to_dict("records")
+    for row in rows:
+        row.setdefault("ts_code", ts_code)
+    if adj == "qfq":
+        raw_by_date = {row["trade_date"]: row for row in api.raw_rows}
+        if len(raw_by_date) != len(api.raw_rows) or len(rows) != len(raw_by_date):
+            raise RuntimeError(f"inconsistent daily bar counts for {ts_code}")
+        for row in rows:
+            raw = raw_by_date.pop(row["trade_date"], None)
+            if raw is None:
+                raise RuntimeError(f"unmatched daily bar for {ts_code} on {row['trade_date']}")
+            row["raw"] = raw
     return rows
 
 
