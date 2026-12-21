@@ -1,4 +1,5 @@
 import {
+  ContainerOutlined,
   DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
@@ -443,52 +444,61 @@ function NotesSection() {
             </div>
 
             <div className="knowledge-sidebar-section">
-              <div className="knowledge-sidebar-section-head">
-                <span>分组</span>
+              <div className="knowledge-sidebar-group-head">
+                <FolderOutlined className="knowledge-nav-icon" />
+                <span className="group-name-text">自定义分组</span>
                 <button
                   type="button"
                   className={isEditingGroups ? "knowledge-sidebar-action active" : "knowledge-sidebar-action"}
                   onClick={() => setIsEditingGroups((value) => !value)}
-                  title={isEditingGroups ? "完成编辑" : "管理分组"}
+                  title={isEditingGroups ? "完成编辑" : "管理自定义分组"}
                 >
                   {isEditingGroups ? "完成" : <EditOutlined />}
                 </button>
               </div>
-              {groups.data.map((group) => (
-                <div
-                  className={scopeKey === `group:${group.id}` ? "knowledge-group-row active" : "knowledge-group-row"}
-                  key={group.id}
-                  onClick={() => selectGroup(group.id)}
-                >
-                  <span className="group-name-text">{group.name}</span>
+              {groups.data.length > 0 || isEditingGroups ? (
+                <div className="knowledge-group-children">
+                  {groups.data.map((group) => (
+                    <div
+                      className={
+                        scopeKey === `group:${group.id}`
+                          ? "knowledge-group-row is-child active"
+                          : "knowledge-group-row is-child"
+                      }
+                      key={group.id}
+                      onClick={() => selectGroup(group.id)}
+                    >
+                      <span className="group-name-text" title={group.name}>{group.name}</span>
+                      {isEditingGroups ? (
+                        <Space size={2} onClick={(e) => e.stopPropagation()}>
+                          <Button size="small" type="text" icon={<EditOutlined />} onClick={() => openGroupModal(group)} />
+                          <Popconfirm
+                            title="删除这个分组？"
+                            description="这是软删除，分组内笔记会移动到未分组。"
+                            okText="删除"
+                            cancelText="取消"
+                            okButtonProps={{ danger: true }}
+                            onConfirm={() => softDeleteGroup(group)}
+                          >
+                            <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+                          </Popconfirm>
+                        </Space>
+                      ) : null}
+                    </div>
+                  ))}
                   {isEditingGroups ? (
-                    <Space size={2} onClick={(e) => e.stopPropagation()}>
-                      <Button size="small" type="text" icon={<EditOutlined />} onClick={() => openGroupModal(group)} />
-                      <Popconfirm
-                        title="删除这个分组？"
-                        description="这是软删除，分组内笔记会移动到未分组。"
-                        okText="删除"
-                        cancelText="取消"
-                        okButtonProps={{ danger: true }}
-                        onConfirm={() => softDeleteGroup(group)}
-                      >
-                        <Button size="small" type="text" danger icon={<DeleteOutlined />} />
-                      </Popconfirm>
-                    </Space>
+                    <Button
+                      type="dashed"
+                      block
+                      size="small"
+                      icon={<PlusOutlined />}
+                      onClick={() => openGroupModal(null)}
+                      className="knowledge-add-group-btn"
+                    >
+                      新增分组
+                    </Button>
                   ) : null}
                 </div>
-              ))}
-              {isEditingGroups ? (
-                <Button
-                  type="dashed"
-                  block
-                  size="small"
-                  icon={<PlusOutlined />}
-                  onClick={() => openGroupModal(null)}
-                  style={{ marginTop: 6 }}
-                >
-                  新增分组
-                </Button>
               ) : null}
             </div>
 
@@ -506,7 +516,7 @@ function NotesSection() {
                 className={scopeKey === "archived" ? "knowledge-group-row active" : "knowledge-group-row"}
                 onClick={() => setScopeKey("archived")}
               >
-                <FolderOutlined className="knowledge-nav-icon" />
+                <ContainerOutlined className="knowledge-nav-icon" />
                 <span className="group-name-text">已归档</span>
               </button>
             </div>
@@ -677,7 +687,7 @@ function NotesSection() {
                               <Button
                                 type="text"
                                 size="small"
-                                icon={<FolderOutlined />}
+                                icon={<ContainerOutlined />}
                                 onClick={() => archiveNote(note)}
                                 className="knowledge-note-action-btn"
                               >
