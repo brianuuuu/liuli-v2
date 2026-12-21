@@ -1,5 +1,6 @@
 from bisect import bisect_right
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 import math
 import json
@@ -2702,53 +2703,102 @@ def update_stock_material(db: Session, material_id: int, payload: "StockMaterial
     return _stock_material_dict(db, item)
 
 
-def create_pending_stock_materials_for_source_item(
+def load_active_stock_tag_map(
     db: Session,
-    source_item_id: int,
-    tag_ids: list[int] | None = None,
+    tag_ids: Iterable[int] | None = None,
+) -> dict[int, set[int]]:
+    scoped_tag_ids = {int(tag_id) for tag_id in tag_ids} if tag_ids is not None else None
+    if scoped_tag_ids is not None and not scoped_tag_ids:
+        return {}
+    stmt = (
+        select(StockTagRelation.tag_id, StockTagRelation.stock_id)
+        .join(Tag, Tag.id == StockTagRelation.tag_id)
+        .join(StockPoolItem, StockPoolItem.stock_id == StockTagRelation.stock_id)
+        .where(
+            Tag.status == "active",
+            StockTagRelation.status == "active",
+        )
+    )
+    if scoped_tag_ids is not None:
+        stmt = stmt.where(StockTagRelation.tag_id.in_(scoped_tag_ids))
+    mapping: dict[int, set[int]] = defaultdict(set)
+    for tag_id_val, stock_id_val in db.execute(stmt):
+        mapping[int(tag_id_val)].add(int(stock_id_val))
+    return dict(mapping)
+
+
+def create_pending_stock_materials_for_source_items(
+    db: Session,
+    source_item_ids: Iterable[int],
+    tag_ids: Iterable[int] | None = None,
+    stock_tag_map: dict[int, set[int]] | None = None,
 ) -> int:
-    db.flush()
-    scoped_tag_ids = set(int(tag_id) for tag_id in tag_ids) if tag_ids is not None else None
+    item_ids = sorted({int(item_id) for item_id in source_item_ids})
+    if not item_ids:
+        return 0
+    scoped_tag_ids = {int(tag_id) for tag_id in tag_ids} if tag_ids is not None else None
     if scoped_tag_ids is not None and not scoped_tag_ids:
         return 0
 
-    source_tag_stmt = select(SourceTag.tag_id).join(Tag, Tag.id == SourceTag.tag_id).where(
-        SourceTag.source_item_id == source_item_id,
-        Tag.status == "active",
-    )
-    if scoped_tag_ids is not None:
-        source_tag_stmt = source_tag_stmt.where(SourceTag.tag_id.in_(scoped_tag_ids))
-    matched_tag_ids = {int(tag_id) for tag_id in db.scalars(source_tag_stmt)}
-    if not matched_tag_ids:
-        return 0
-
-    stock_ids = {
-        int(stock_id)
-        for stock_id in db.scalars(
-            select(StockTagRelation.stock_id)
+    candidate_pairs: set[tuple[int, int]] = set()
+    if stock_tag_map is None:
+        db.flush()
+        candidate_stmt = (
+            select(StockTagRelation.stock_id, SourceTag.source_item_id)
             .join(StockPoolItem, StockPoolItem.stock_id == StockTagRelation.stock_id)
+            .join(Tag, Tag.id == StockTagRelation.tag_id)
+            .join(SourceTag, SourceTag.tag_id == StockTagRelation.tag_id)
             .where(
-                StockTagRelation.tag_id.in_(matched_tag_ids),
+                SourceTag.source_item_id.in_(item_ids),
+                Tag.status == "active",
                 StockTagRelation.status == "active",
             )
             .distinct()
         )
-    }
-    if not stock_ids:
+        if scoped_tag_ids is not None:
+            candidate_stmt = candidate_stmt.where(SourceTag.tag_id.in_(scoped_tag_ids))
+        for stock_id, source_item_id in db.execute(candidate_stmt):
+            candidate_pairs.add((int(stock_id), int(source_item_id)))
+    else:
+        effective_map = (
+            {tag_id: targets for tag_id, targets in stock_tag_map.items() if tag_id in scoped_tag_ids}
+            if scoped_tag_ids is not None
+            else stock_tag_map
+        )
+        if not effective_map:
+            return 0
+        db.flush()
+        source_tag_stmt = select(SourceTag.source_item_id, SourceTag.tag_id).where(
+            SourceTag.source_item_id.in_(item_ids),
+        )
+        if len(effective_map) <= 500:
+            source_tag_stmt = source_tag_stmt.where(SourceTag.tag_id.in_(sorted(effective_map)))
+        for source_item_id, tag_id in db.execute(source_tag_stmt):
+            stock_ids = effective_map.get(int(tag_id))
+            if not stock_ids:
+                continue
+            item_id_val = int(source_item_id)
+            for stock_id in stock_ids:
+                candidate_pairs.add((stock_id, item_id_val))
+
+    if not candidate_pairs:
         return 0
 
-    existing_stock_ids = {
-        int(stock_id)
-        for stock_id in db.scalars(
-            select(StockMaterial.stock_id).where(
-                StockMaterial.stock_id.in_(stock_ids),
-                StockMaterial.material_type == "source_item",
-                StockMaterial.material_id == source_item_id,
-            )
-        )
+    candidate_stock_ids = sorted({stock_id for stock_id, _ in candidate_pairs})
+    candidate_item_ids = sorted({item_id for _, item_id in candidate_pairs})
+    existing_stmt = select(StockMaterial.stock_id, StockMaterial.material_id).where(
+        StockMaterial.material_type == "source_item",
+        StockMaterial.material_id.in_(candidate_item_ids),
+    )
+    if len(candidate_stock_ids) <= 500:
+        existing_stmt = existing_stmt.where(StockMaterial.stock_id.in_(candidate_stock_ids))
+    existing_pairs = {
+        (int(stock_id), int(material_id))
+        for stock_id, material_id in db.execute(existing_stmt)
     }
+
     inserted = 0
-    for stock_id in sorted(stock_ids - existing_stock_ids):
+    for stock_id, source_item_id in sorted(candidate_pairs - existing_pairs):
         db.add(
             StockMaterial(
                 stock_id=stock_id,
@@ -2761,3 +2811,11 @@ def create_pending_stock_materials_for_source_item(
     if inserted:
         db.flush()
     return inserted
+
+
+def create_pending_stock_materials_for_source_item(
+    db: Session,
+    source_item_id: int,
+    tag_ids: list[int] | None = None,
+) -> int:
+    return create_pending_stock_materials_for_source_items(db, [source_item_id], tag_ids=tag_ids)

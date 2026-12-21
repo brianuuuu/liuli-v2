@@ -1,3 +1,4 @@
+from array import array
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from json import dumps
@@ -31,7 +32,11 @@ from invest_assistant.modules.market_radar.schemas import (
     TagCreate,
     TagUpdate,
 )
-from invest_assistant.modules.track_discovery.material_generation import create_pending_track_materials_for_source_item
+from invest_assistant.modules.track_discovery.material_generation import (
+    create_pending_track_materials_for_source_item,
+    create_pending_track_materials_for_source_items,
+    load_active_track_tag_map,
+)
 from invest_assistant.shared.pagination import Page, make_page, normalize_limit, normalize_offset
 from invest_assistant.shared.time_utils import BEIJING_TZ, beijing_now, utc_now
 
@@ -77,6 +82,7 @@ HIGH_WEIGHT_MULTIPLIER = 1.5
 EXTRACT_TAGS_STATE_NAMESPACE = "job.market_radar.extract_tags"
 EXTRACT_TAGS_SOURCE_ITEM_CURSOR_KEY = "source_item_last_id"
 DEFAULT_EXTRACT_TAGS_BATCH_LIMIT = 500
+DEFAULT_BACKFILL_SOURCE_TAGS_BATCH_SIZE = 200
 
 SENTIMENT_SOURCE_TYPE = "sentiment"
 SENTIMENT_IMPORT_MAX_ITEMS = 200
@@ -678,6 +684,99 @@ def get_source_item(db: Session, source_item_id: int) -> dict | None:
     return _source_item_dict(db, item) if item is not None else None
 
 
+def _load_active_tag_tokens(
+    db: Session,
+    tag_type: str | None = None,
+    tag_ids: list[int] | None = None,
+) -> list[tuple[int, str, str]]:
+    stmt = select(Tag.id, Tag.name).where(Tag.status == "active")
+    if tag_type and tag_type != "all":
+        stmt = stmt.where(Tag.type == tag_type)
+    if tag_ids is not None:
+        stmt = stmt.where(Tag.id.in_(tag_ids))
+    tokens: list[tuple[int, str, str]] = []
+    for tag_id_val, name in db.execute(stmt):
+        token = (name or "").strip()
+        if not token:
+            continue
+        tokens.append((int(tag_id_val), token, token.casefold()))
+    return tokens
+
+
+def _persist_source_tag_matches_batch(
+    db: Session,
+    items: list[tuple[int, str, str]],
+    tag_tokens: list[tuple[int, str, str]],
+    overwrite: bool = False,
+) -> int:
+    if not items or not tag_tokens:
+        return 0
+
+    matches: list[tuple[int, int, str]] = []
+    for item_id, title, content in items:
+        text = f"{title}\n{content}".casefold()
+        item_id_val = int(item_id)
+        for tag_id_val, token, lowered_token in tag_tokens:
+            if lowered_token in text:
+                matches.append((item_id_val, tag_id_val, token))
+    if not matches:
+        return 0
+
+    matched_item_ids = sorted({item_id for item_id, _, _ in matches})
+    matched_tag_ids = sorted({tag_id_val for _, tag_id_val, _ in matches})
+    existing_filter = [SourceTag.source_item_id.in_(matched_item_ids)]
+    if len(matched_tag_ids) <= 500:
+        existing_filter.append(SourceTag.tag_id.in_(matched_tag_ids))
+
+    inserted = 0
+    if overwrite:
+        existing_map = {
+            (int(row.source_item_id), int(row.tag_id)): row
+            for row in db.scalars(select(SourceTag).where(*existing_filter))
+        }
+        for item_id, tag_id_val, token in matches:
+            exists = existing_map.get((item_id, tag_id_val))
+            if exists is not None:
+                exists.trigger_text = token
+                exists.extractor = "rule"
+                exists.confidence = 1.0
+                continue
+            row = SourceTag(
+                source_item_id=item_id,
+                tag_id=tag_id_val,
+                trigger_text=token,
+                confidence=1.0,
+                extractor="rule",
+            )
+            db.add(row)
+            existing_map[(item_id, tag_id_val)] = row
+            inserted += 1
+        return inserted
+
+    existing_pairs = {
+        (int(source_item_id), int(existing_tag_id))
+        for source_item_id, existing_tag_id in db.execute(
+            select(SourceTag.source_item_id, SourceTag.tag_id).where(*existing_filter)
+        )
+    }
+    for item_id, tag_id_val, token in matches:
+        pair = (item_id, tag_id_val)
+        if pair in existing_pairs:
+            continue
+        db.add(
+            SourceTag(
+                source_item_id=item_id,
+                tag_id=tag_id_val,
+                trigger_text=token,
+                confidence=1.0,
+                extractor="rule",
+            )
+        )
+        existing_pairs.add(pair)
+        inserted += 1
+    return inserted
+
+
 def persist_source_tag_matches(
     db: Session,
     item: SourceItem,
@@ -686,28 +785,14 @@ def persist_source_tag_matches(
     tag_ids: list[int] | None = None,
     overwrite: bool = False,
 ) -> int:
-    text = f"{item.title}\n{item.content}".casefold()
-    stmt = select(Tag).where(Tag.status == "active")
-    if tag_type and tag_type != "all":
-        stmt = stmt.where(Tag.type == tag_type)
     scoped_tag_ids = _normalize_backfill_tag_ids(tag_id, tag_ids)
-    if scoped_tag_ids is not None:
-        stmt = stmt.where(Tag.id.in_(scoped_tag_ids))
-    inserted = 0
-    for tag in db.scalars(stmt):
-        token = tag.name.strip()
-        if not token or token.casefold() not in text:
-            continue
-        exists = db.scalar(select(SourceTag).where(SourceTag.source_item_id == item.id, SourceTag.tag_id == tag.id))
-        if exists is not None:
-            if overwrite:
-                exists.trigger_text = token
-                exists.extractor = "rule"
-                exists.confidence = 1.0
-            continue
-        db.add(SourceTag(source_item_id=item.id, tag_id=tag.id, trigger_text=token, confidence=1.0, extractor="rule"))
-        inserted += 1
-    return inserted
+    tag_tokens = _load_active_tag_tokens(db, tag_type=tag_type, tag_ids=scoped_tag_ids)
+    return _persist_source_tag_matches_batch(
+        db,
+        [(int(item.id), item.title, item.content)],
+        tag_tokens,
+        overwrite=overwrite,
+    )
 
 
 def _parse_datetime(value: datetime | str | None) -> datetime | None:
@@ -726,6 +811,54 @@ def _normalize_backfill_tag_ids(tag_id: int | None = None, tag_ids: list[int] | 
     return normalized or None
 
 
+def _iter_source_item_batches(
+    db: Session,
+    *,
+    conditions: list,
+    upper_id: int,
+    batch_size: int,
+):
+    if conditions:
+        # 带时间或类型筛选时先单次查出命中主键，再按主键分批取正文，避免 PostgreSQL 每批重复扫表排序。
+        matched_ids = array(
+            "q",
+            db.scalars(
+                select(SourceItem.id)
+                .where(SourceItem.id <= upper_id, *conditions)
+                .order_by(SourceItem.id.asc())
+            ),
+        )
+        for offset in range(0, len(matched_ids), batch_size):
+            chunk_ids = matched_ids[offset : offset + batch_size].tolist()
+            batch = [
+                (int(item_id), title, content)
+                for item_id, title, content in db.execute(
+                    select(SourceItem.id, SourceItem.title, SourceItem.content).where(SourceItem.id.in_(chunk_ids))
+                )
+            ]
+            if batch:
+                yield batch
+        return
+
+    last_id: int | None = None
+    while True:
+        stmt = (
+            select(SourceItem.id, SourceItem.title, SourceItem.content)
+            .where(SourceItem.id <= upper_id)
+            .order_by(SourceItem.id.asc())
+            .limit(batch_size)
+        )
+        if last_id is not None:
+            stmt = stmt.where(SourceItem.id > last_id)
+        batch = [(int(item_id), title, content) for item_id, title, content in db.execute(stmt)]
+        if not batch:
+            break
+        yield batch
+        last_id = batch[-1][0]
+        if len(batch) < batch_size:
+            break
+
+
 def backfill_source_tags(
     db: Session,
     tag_type: str | None = None,
@@ -735,45 +868,74 @@ def backfill_source_tags(
     end_time: datetime | str | None = None,
     source_type: str | None = None,
     overwrite: bool = False,
+    batch_size: int = DEFAULT_BACKFILL_SOURCE_TAGS_BATCH_SIZE,
 ) -> JobResult:
-    from invest_assistant.modules.stock_analysis.service import create_pending_stock_materials_for_source_item
-    start_dt = _parse_datetime(start_time)
-    end_dt = _parse_datetime(end_time)
-    stmt = select(SourceItem).order_by(SourceItem.id.asc())
-    if source_type:
-        stmt = stmt.where(SourceItem.source_type == source_type)
-    item_time = func.coalesce(SourceItem.publish_time, SourceItem.created_at)
-    if start_dt is not None:
-        stmt = stmt.where(item_time >= start_dt)
-    if end_dt is not None:
-        stmt = stmt.where(item_time <= end_dt)
-    items = list(db.scalars(stmt))
-    scoped_tag_ids = _normalize_backfill_tag_ids(tag_id, tag_ids)
+    from invest_assistant.modules.stock_analysis.service import (
+        create_pending_stock_materials_for_source_items,
+        load_active_stock_tag_map,
+    )
+
+    processed = 0
     inserted = 0
     material_inserted = 0
-    for item in items:
-        inserted += persist_source_tag_matches(
-            db,
-            item,
-            tag_type=tag_type,
-            tag_ids=scoped_tag_ids,
-            overwrite=overwrite,
-        )
-        material_inserted += create_pending_track_materials_for_source_item(
-            db,
-            item.id,
-            scoped_tag_ids,
-        )
-        create_pending_stock_materials_for_source_item(
-            db,
-            item.id,
-            scoped_tag_ids,
-        )
-    db.commit()
+    max_source_item_id = db.scalar(select(func.max(SourceItem.id)))
+    if max_source_item_id is None:
+        db.commit()
+    else:
+        upper_id = int(max_source_item_id)
+        effective_batch_size = batch_size if batch_size > 0 else DEFAULT_BACKFILL_SOURCE_TAGS_BATCH_SIZE
+        start_dt = _parse_datetime(start_time)
+        end_dt = _parse_datetime(end_time)
+        conditions = _source_item_time_condition(start_dt, end_dt)
+        if source_type:
+            conditions.append(SourceItem.source_type == source_type)
+
+        scoped_tag_ids = _normalize_backfill_tag_ids(tag_id, tag_ids)
+        tag_tokens = _load_active_tag_tokens(db, tag_type=tag_type, tag_ids=scoped_tag_ids)
+        track_tag_map = load_active_track_tag_map(db, tag_ids=scoped_tag_ids)
+        stock_tag_map = load_active_stock_tag_map(db, tag_ids=scoped_tag_ids)
+
+        if not tag_tokens and not track_tag_map and not stock_tag_map:
+            processed = int(
+                db.scalar(select(func.count(SourceItem.id)).where(SourceItem.id <= upper_id, *conditions)) or 0
+            )
+            db.commit()
+        else:
+            for batch in _iter_source_item_batches(
+                db,
+                conditions=conditions,
+                upper_id=upper_id,
+                batch_size=effective_batch_size,
+            ):
+                processed += len(batch)
+                inserted += _persist_source_tag_matches_batch(
+                    db,
+                    batch,
+                    tag_tokens,
+                    overwrite=overwrite,
+                )
+                batch_item_ids = [item_id for item_id, _, _ in batch]
+                material_inserted += create_pending_track_materials_for_source_items(
+                    db,
+                    batch_item_ids,
+                    track_tag_map=track_tag_map,
+                )
+                create_pending_stock_materials_for_source_items(
+                    db,
+                    batch_item_ids,
+                    stock_tag_map=stock_tag_map,
+                )
+                # 按批提交并清理会话缓存，防止全量回溯在低内存主机上持续占用内存。
+                db.commit()
+                db.expunge_all()
+
+            if processed == 0:
+                db.commit()
+
     return JobResult(
         success=True,
         message=f"backfilled {inserted} source tags and {material_inserted} track materials",
-        processed_count=len(items),
+        processed_count=processed,
         inserted_count=inserted,
         extra={"track_material_inserted_count": material_inserted},
     )
@@ -795,7 +957,7 @@ def _runtime_state_int_value(value: str | None) -> int:
 
 
 def extract_tags(db: Session, batch_limit: int | str | None = DEFAULT_EXTRACT_TAGS_BATCH_LIMIT) -> JobResult:
-    from invest_assistant.modules.stock_analysis.service import create_pending_stock_materials_for_source_item
+    from invest_assistant.modules.stock_analysis.service import create_pending_stock_materials_for_source_items
 
     limit = _normalize_extract_tags_batch_limit(batch_limit)
     state = get_runtime_state(db, EXTRACT_TAGS_STATE_NAMESPACE, EXTRACT_TAGS_SOURCE_ITEM_CURSOR_KEY)
@@ -823,15 +985,37 @@ def extract_tags(db: Session, batch_limit: int | str | None = DEFAULT_EXTRACT_TA
         )
 
     old_cursor = _runtime_state_int_value(state.state_value)
-    items = list(
-        db.scalars(
-            select(SourceItem)
-            .where(SourceItem.id > old_cursor)
-            .order_by(SourceItem.id.asc())
-            .limit(limit)
-        )
-    )
-    if not items:
+    tag_tokens: list[tuple[int, str, str]] | None = None
+    processed = 0
+    inserted = 0
+    track_material_inserted = 0
+    stock_material_inserted = 0
+    cursor = old_cursor
+    while processed < limit:
+        chunk_limit = min(limit - processed, DEFAULT_BACKFILL_SOURCE_TAGS_BATCH_SIZE)
+        batch = [
+            (int(item_id), title, content)
+            for item_id, title, content in db.execute(
+                select(SourceItem.id, SourceItem.title, SourceItem.content)
+                .where(SourceItem.id > cursor)
+                .order_by(SourceItem.id.asc())
+                .limit(chunk_limit)
+            )
+        ]
+        if not batch:
+            break
+        if tag_tokens is None:
+            tag_tokens = _load_active_tag_tokens(db)
+        processed += len(batch)
+        inserted += _persist_source_tag_matches_batch(db, batch, tag_tokens)
+        batch_item_ids = [item_id for item_id, _, _ in batch]
+        track_material_inserted += create_pending_track_materials_for_source_items(db, batch_item_ids)
+        stock_material_inserted += create_pending_stock_materials_for_source_items(db, batch_item_ids)
+        cursor = batch_item_ids[-1]
+        if len(batch) < chunk_limit:
+            break
+
+    if processed == 0:
         return JobResult(
             success=True,
             message="no new source items to extract tags",
@@ -845,15 +1029,7 @@ def extract_tags(db: Session, batch_limit: int | str | None = DEFAULT_EXTRACT_TA
             },
         )
 
-    inserted = 0
-    track_material_inserted = 0
-    stock_material_inserted = 0
-    for item in items:
-        inserted += persist_source_tag_matches(db, item)
-        track_material_inserted += create_pending_track_materials_for_source_item(db, item.id)
-        stock_material_inserted += create_pending_stock_materials_for_source_item(db, item.id)
-
-    new_cursor = int(items[-1].id)
+    new_cursor = cursor
     remaining_count = int(db.scalar(select(func.count(SourceItem.id)).where(SourceItem.id > new_cursor)) or 0)
     set_runtime_state(
         db,
@@ -870,8 +1046,8 @@ def extract_tags(db: Session, batch_limit: int | str | None = DEFAULT_EXTRACT_TA
     db.commit()
     return JobResult(
         success=True,
-        message=f"extracted {inserted} source tags from {len(items)} new source items",
-        processed_count=len(items),
+        message=f"extracted {inserted} source tags from {processed} new source items",
+        processed_count=processed,
         inserted_count=inserted,
         extra={
             "old_cursor": old_cursor,
