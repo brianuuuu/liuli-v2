@@ -66,14 +66,14 @@
    → 对外 Skills / 研究员体系 → 外部 AI 研究协作（经 MCP）→ 研究回流 → 回写各业务模块
 ```
 
-| 模块 | 层级 | 作用 |
+| 模块 | 工作环节 | 作用 |
 |---|---|---|
-| 市场雷达 `market_radar` | 信号层 | 发现市场正在关注什么 |
-| 赛道发现 `track_discovery` | 判断层 | 判断方向是否值得长期跟踪 |
-| 标的分析 `stock_analysis` | 研究层 | 找出能承接赛道的公司 |
-| 预警中心 `alert_center` | 时机层 | 跟踪热度、任务异常、组合风险警示 |
-| 组合管理 `portfolio` | 行动层 | 管理实盘持仓、调仓记录、收益分析、调仓复盘、微操建议跟踪 |
-| 知识库 `knowledge_base` | 认知沉淀层 | 笔记、对内 Prompt、对外 Skills、研究员、研究回流 |
+| 市场雷达 `market_radar` | 信号发现 | 发现市场正在关注什么 |
+| 赛道发现 `track_discovery` | 方向判断 | 判断方向是否值得长期跟踪 |
+| 标的分析 `stock_analysis` | 企业研究 | 找出能承接赛道的公司 |
+| 预警中心 `alert_center` | 时机跟踪 | 跟踪热度、任务异常、组合风险警示 |
+| 组合管理 `portfolio` | 组合操作 | 管理实盘持仓、调仓记录、收益分析、调仓复盘、微操建议跟踪 |
+| 知识库 `knowledge_base` | 认知沉淀 | 笔记、对内 Prompt、对外 Skills、研究员、研究回流 |
 | 控制台 `console` | 操作面板 | 数据源、任务、标签、配置、系统状态；不拥有业务能力 |
 
 #### 日常研究节奏
@@ -124,32 +124,26 @@ console 是操作面板，不是业务能力归属地
 
 ### 2.3 标签模型
 
-系统采用三层模型：信息层 `source_item` → 语言层 `tag` → 业务层 `stock / track / hotword`。
+琉璃采用**信息层、语言层、研究层**三层架构。信息条目是系统的信息载体，标签是系统的底层语素，研究对象是系统的业务主体。
+
+标的、赛道、热词是三类平等且独立的研究对象。它们通过标签识别外部信息，通过业务关系组织投资研究。名词和关系动词统一采用[第 7 节的术语](#7-术语)。
 
 ```mermaid
 flowchart TD
-    A[source_item 信息流<br/>新闻 / 公告 / 舆情 ...] --> B[source_tag<br/>信息流命中 tag]
-    B --> C[tag<br/>标签词 / 语言入口]
-    C --> D1[stock_tag_relation] --> E1[stock 标的]
-    C --> D2[track_tag_relation] --> E2[track 赛道]
-    C --> D3[hotword_tag_relation] --> E3[hotword 市场热词]
-    E1 --> F[stock_track_relation<br/>研究确认的标的-赛道绑定] --> E2
-    A --> G[AI 发现新词] --> H[ai_tag_suggestion 审核池] --> C
-    C --> I[tag_heat_snapshot 热度]
-    C --> J[tag_edge_snapshot 共现]
+    A["信息条目 source_item"] -->|命中| T["标签 tag"]
+    A -->|AI 发现新词| P["推荐词 ai_tag_suggestion"]
+    P -->|审核通过| T
+    T -->|归属| S["标的 stock"]
+    T -->|归属| R["赛道 track"]
+    T -->|归属| H["热词 hotword"]
+    S <-->|绑定| R
+    T --> Q["热度统计 tag_heat_snapshot"]
+    T --> G["共现统计 tag_edge_snapshot"]
 ```
 
-```text
-tag 是语言入口和离散语义锚点，不是业务主体；
-stock / track / hotword 是业务实体；
-*_tag_relation 是绑定（人工确认、稳定归属）——"这个实体叫什么"；
-stock_track_relation 是研究确认的标的-赛道业务绑定；
-source_tag / tag_edge_snapshot 是关联（信息流自动发现、统计共现）。
-```
+同一研究对象的多种叫法由多个标签表达。系统沿用三张标签归属表，不另建 `*_alias` 或 `tag_candidate` 表。信息条目命中标签后，还需结合上下文判断具体指向哪个研究对象。例如，「机器人行业需求增长」提到了行业，不能仅凭「机器人」三个字认定文中提到了同名上市公司。
 
-不使用"别名"概念：同一实体的多种叫法统一表现为"一个实体绑定多个 tag"。不建 `*_alias`、`tag_candidate` 表。
-
-> 待实施的[标签共享与热词关注设计](superpowers/specs/2026-12-25-shared-tag-identities-design.md)说明了跨类共享、同类唯一和业务关注的边界。
+> 上图展示当前实现。[标签共享与热词关注设计](superpowers/specs/2026-12-25-shared-tag-identities-design.md)说明跨类共享、同类唯一和热词关注的目标规则及实施范围。
 
 ### 2.4 候选对象不单独建表
 
@@ -168,7 +162,7 @@ AI 推荐词 = ai_tag_suggestion.status = pending
 派生值可冗余存储以便 SQL 排序筛选，但口径只在一处代码定义（如 track_discovery/scoring.py）；
 允许被删除的来源对象（研究回流、预警事件、微操建议条目）在引用方只存 ID，不建外键；
 材料引用表（track_material / stock_material）不保存原文，标题正文从源表读取；
-笔记不进材料引用表，经标签归属到标的和赛道（见 15.2）。
+笔记不进材料引用表，通过标签归属关联到标的和赛道（见 15.2）。
 ```
 
 ---
@@ -300,11 +294,43 @@ MCP_PUBLIC_BASE_URL          MCP 对外地址，推导 host/origin 校验
 
 ## 7. 术语
 
-- 只使用"赛道"（`track`），不引入题材、theme、topic。长期产业方向和短期市场方向都是赛道。
-- 标签类型只有 `stock / track / hotword`（`tag.type` 可空，表示通用词）。
-- "资讯热度"：系统统计的信息流标签命中数（`tag_heat_snapshot`）。
-- "资金热度"：研究员对资金与叙事关注度打的 0—10 分（`track_trend_snapshot.market_heat_score`，展示名"资金热度"，档位 `heat_tier`）。二者不可混用。
-- "看板"：各模块首页统一叫看板（今日看板、市场看板、赛道看板、标的看板、组合看板）。
+### 7.1 核心名词
+
+| 层次 | 规范名称 | 英文 | 数据模型 | 职责 |
+| --- | --- | --- | --- | --- |
+| 信息层 | 信息条目 | Source Item | `source_item` | 承载一条新闻、公告摘要、舆情或其他信息 |
+| 语言层 | 标签 | Tag | `tag` | 识别信息条目中出现的词语或专有名称 |
+| 研究层 | 研究对象 | Research Entity | `stock`、`track`、`hotword` | 组织投资研究，各类对象独立管理 |
+
+单条记录称「信息条目」，连续汇集的条目称「信息流」。「底层语素」用于解释标签的作用，文档、界面和研究指令统一称「标签」。
+
+| 研究对象 | 英文 | 表 | 研究问题 |
+| --- | --- | --- | --- |
+| 标的 | Stock | `stock` | 具体企业的经营、竞争力与估值如何？ |
+| 赛道 | Track | `track` | 产业或市场方向是否值得持续跟踪？ |
+| 热词 | Hotword | `hotword` | 哪些热点、事件或关键变量值得关注？ |
+
+长期产业方向和短期市场方向统一称「赛道」，不另设题材、theme 或 topic。「热词」是可以持续跟踪的研究对象，「热度」是随时间变化的指标。
+
+### 7.2 关系动词
+
+| 动词 | 关系方向 | 含义与示例 | 对应记录 |
+| --- | --- | --- | --- |
+| 命中 | 信息条目 → 标签 | 一条新闻匹配到「铝价」 | `source_tag` |
+| 归属 | 标签 → 研究对象 | 「创新药」是创新药赛道的一种叫法 | `stock_tag_relation`、`track_tag_relation`、`hotword_tag_relation` |
+| 绑定 | 标的 ↔ 赛道 | 研究确认爱柯迪参与机器人赛道 | `stock_track_relation` |
+| 关注 | 标的或赛道 → 热词 | 爱柯迪关注铝价，CXO 赛道关注创新药 | 待实施的 `stock_hotword_relation`、`track_hotword_relation` |
+| 共现 | 标签 ↔ 标签 | 同一信息条目同时命中「爱柯迪」和「铝价」两个不同标签 | `tag_edge_snapshot` 汇总共现 |
+| 共享 | 不同类型的研究对象使用同一标签 | 创新药热词与创新药赛道共享「创新药」标签 | 多张归属表引用同一 `tag_id` |
+
+命中来自文字匹配，共现来自统计，不能据此自动建立绑定或关注。共享描述已有的跨类归属，无须另建关系表。建立或解除标签与研究对象的关系，统一称「建立归属」或「解除归属」。
+
+### 7.3 分类、热度与界面
+
+- 当前 `tag.type` 是单值分类字段，取值为 `stock`、`track` 或 `hotword`，空值表示通用词。查询标签具体归属时以对应关系表为准。
+- **资讯热度**按统计窗口内信息条目命中标签的次数计算，见 `tag_heat_snapshot`。
+- **资金热度**由研究员对资金与叙事关注度打分，范围为 0–10 分，见 `track_trend_snapshot.market_heat_score` 和档位 `heat_tier`。
+- 各模块首页统一叫「看板」，如今日看板、市场看板、赛道看板、标的看板和组合看板。
 
 ---
 
@@ -473,19 +499,19 @@ Android 报告中心使用底部固定悬浮分段器切换“全部／市场／
 
 ```text
 新闻 / 公告摘要 / 舆情
-  → source_item
-  → 规则匹配已有 tag（market_radar.extract_tags）→ source_tag
+  → 信息条目 source_item
+  → 匹配已有标签（market_radar.extract_tags）→ 记录命中 source_tag
   → tag_heat_snapshot（热度）/ tag_edge_snapshot（共现）
-  → 实体热度：经 *_tag_relation 聚合到 stock / track / hotword
-  → 命中赛道/标的的信息流生成待审材料 track_material / stock_material(status=pending)
+  → 依据标签归属（*_tag_relation）汇总标的、赛道和热词的热度
+  → 信息条目命中的标签归属赛道或标的时，生成待审材料 track_material / stock_material(status=pending)
 
 AI 新词：当日 news 信息流 → DeepSeek → ai_tag_suggestion(pending)
-  → 人工审核（可修正名称）→ 创建或绑定 tag → 绑定到 stock / track / hotword → 回溯打标
+  → 人工审核（可修正名称）→ 创建或复用标签 → 确认标签归属的研究对象 → 回溯打标
 ```
 
-### 10.3 source_item 信息流
+### 10.3 source_item 信息条目
 
-统一信息流条目，`source_type`：`news / announcement / policy / sentiment / research`。
+信息流中的每条记录称为信息条目，`source_type` 取值为 `news / announcement / policy / sentiment / research`。
 
 ```text
 is_important：来源自带的重要标记，入库时由来源给出，不按关键词推断。
@@ -514,7 +540,7 @@ publish_time → 导入时间
 
 ### 10.4 AI 推荐词
 
-AI 只输出 `name / score / reason`，不判断实体类型。审核时 `final_tag_name` 为空则用 `suggested_text`；通过后写 `final_tag_id`，人工选择绑定到 stock / track / hotword。拒绝累计 `rejected_count`，可恢复。
+AI 只输出 `name / score / reason`，由审核人确认标签归属的研究对象。`final_tag_name` 为空时采用 `suggested_text`。审核通过后写入 `final_tag_id`，拒绝时累计 `rejected_count`，可恢复。
 
 ### 10.5 热度与排名
 
@@ -544,7 +570,7 @@ rank_change = previous_rank_no - current_rank_no；rank_movement = up / down / f
 默认排名变化取 7d。
 ```
 
-`tag_edge_snapshot` 记录 stock 标签与 track / hotword 标签的共现，是关联不是绑定。
+`tag_edge_snapshot` 汇总标的标签与赛道或热词标签的共现。共现不自动建立标的与赛道的绑定。
 
 ### 10.6 市场雷达日报
 
@@ -566,7 +592,7 @@ rank_change = previous_rank_no - current_rank_no；rank_movement = up / down / f
 
 ### 11.1 定位
 
-判断层：管理赛道认知与跟踪状态。市场雷达发现信号，赛道发现解释信号；不做成另一个标签管理系统。
+赛道发现负责解释市场雷达发现的信号，管理赛道认知与跟踪状态。标签定义由市场雷达维护。
 
 ### 11.2 赛道实体
 
@@ -574,7 +600,7 @@ rank_change = previous_rank_no - current_rank_no；rank_movement = up / down / f
 status：active 跟踪中 / candidate 候选 / archived 归档（等同软删除，只在 Web 可见）；
         列表与筛选一律跟踪中在前、候选在后。
 新建赛道：ensure tag(name=track.name) → 写 track_tag_relation。
-赛道多种叫法 = 一个 track 绑定多个 tag（主入口：赛道详情 → 标签）。
+多个标签可以归属同一赛道，表达赛道的不同叫法（主入口为赛道详情 → 标签）。
 产业阶段 industry_phase：intro / expansion / mature / contraction
 市场阶段 market_phase：latent / start / ferment / accelerate / climax / divergence / recede
 current_view / industry_phase / market_phase 是快照导入回填的缓存，结论真相在 track_trend_snapshot；
@@ -585,7 +611,7 @@ latest_snapshot_id 是看板排序的快捷指针。
 ### 11.3 赛道材料 track_material
 
 ```text
-材料来源只有 source_item（信息流）；笔记与材料并列，经标签归属到赛道（见 15.2）；
+材料仅来自信息条目 source_item。笔记与材料并列，通过标签归属关联到赛道（见 15.2）。
 UNIQUE(track_id, material_type, material_id)；
 direction：support / weaken / neutral / noise；importance_level：high / medium / low；
 信息流命中赛道 → 自动生成 pending；用户主动引用 → 直接 confirmed；
@@ -626,7 +652,7 @@ short = ≤3个月，mid = >3—12个月，long = >12—36个月；省略表示�
 key_contradiction、segments_json、scenarios_json、next_verification、next_verification_date、risk_falsification、change_vs_last、data_gaps、data_sources_json。
 next_verification_date（DATE，可空）是最新报告的验证日期；NULL表示未安排提醒，不继承旧日期，仅作页面到期提示。
 复盘复用 change_vs_last，记录新证据、验证/证伪与判断调整。
-代表公司只作报告留存；可检索的标的绑定只走 stock_track_relation。
+代表公司只作报告留存。可检索的标的与赛道绑定只记录在 stock_track_relation 中。
 ```
 
 当前判断按 `(research_date, id)` 分别取各周期及完整评分的最新来源，不受历史列表条数限制。`cycle_views` 各项与 `score_source` 返回原始 `snapshot_id / report_id / research_date`，不允许报告自行填写来源。`latest_snapshot` 保持原文，`score_snapshot` 单列评分来源；局部更新不刷新其他判断日期，缺失不补造。
@@ -651,7 +677,7 @@ App 赛道库与标的池左右外侧留白均为每侧 16px。赛道库保留�
 
 ### 12.1 定位
 
-研究层：公司是否真正受益、竞争力、估值成长与风险、哪些材料影响判断、是否进入重点跟踪。
+标的分析负责判断公司是否真正受益，评估竞争力、估值、成长与风险，识别影响判断的材料，决定是否进入重点跟踪。
 
 ### 12.2 标的池 stock_pool
 
@@ -688,10 +714,10 @@ Web 标的池、标的对比的分组筛选及标的池编辑的分组下拉统�
 ### 12.3 关系与材料
 
 ```text
-stock_tag_relation：这只股票叫什么（主入口：标的详情 → 标签；辅入口：控制台股票基础库）。
-stock_track_relation：这只股票属于哪个赛道（UNIQUE(stock_id, track_id)；relation_type、conviction、reason）；
+stock_tag_relation 记录哪些标签归属该标的。主入口为标的详情 → 标签，辅入口为控制台股票基础库。
+stock_track_relation 记录标的与赛道的绑定（UNIQUE(stock_id, track_id)，relation_type、conviction、reason）。
   主入口标的详情，辅入口赛道详情。
-stock_material：与 track_material 平行，来源为 source_item（信息流）和 company_disclosure（公告财报）；
+stock_material：与 track_material 平行，来源为 source_item（信息条目）和 company_disclosure（公告财报）；
   impact_direction = positive / negative / neutral / noise；
   信息流命中 → pending，主动引用 → confirmed；可由 review_stock_events_deepseek 辅助审核。
 标的笔记：不建表、不进 stock_material，经标签归属（见 15.2）。
@@ -775,7 +801,7 @@ alert_event：event_level、title、message、status（unread / read / handled�
 ### 14.1 定位
 
 ```text
-组合管理 = 实盘组合管理；标的分析 = 研究对象管理。
+组合管理负责实盘组合，标的分析负责标的研究。
 候选、观察、重点跟踪由 stock_pool 承载，组合管理不放观察池、非实盘分组。
 ```
 
@@ -918,7 +944,7 @@ group_id = NULL 即"未分组"（收件箱）；list_notes 支持 ungrouped 与 
 归档分组不改成员笔记的 group_id；分组可排序（note-groups/reorder）；
 MCP knowledge_base.create_note：只收 content，单行、≤ 80 字，同一 client 五分钟内同正文幂等；
   平台侧写死 group_id=NULL、note_type=mcp、related_module=<client 名>、status=active；不提供更新和删除。
-新建笔记（手动新建与 MCP 写入）自动按正文匹配已绑定标的/赛道的活跃标签并写入关联（纯 ASCII 字母/数字标签按非字母数字边界匹配，仅关联命中标签本身），手动新建时与已选标签合并去重；编辑笔记不重算。
+手动新建或经 MCP 写入笔记时，系统按正文匹配已归属标的或赛道的活跃标签，只关联命中的标签。纯 ASCII 字母或数字组成的标签按非字母数字边界匹配。手动新建时与已选标签合并去重，编辑笔记时不重算。
 Android 待办"笔记"只收 note_type=mcp 的未分组笔记，点开进笔记编辑页归组和打标签。
 ```
 
@@ -930,15 +956,15 @@ Android 笔记、待办和标的与赛道详情共用正文优先的笔记卡片
 |---|---|---|
 | 来源 | 用户本人的重大想法，数量很少 | 自动化流程产出（信息流命中、公告拉取） |
 | 确认 | 不需要确认，没有方向、重要性等研判字段 | pending → confirmed / ignored，带方向和重要性 |
-| 归属 | 经标签实时关联，不落中间记录 | 引用表一行一条 |
+| 关联方式 | 依据标签归属实时关联，不落中间记录 | 引用表一行一条 |
 | 分量 | 高于材料，分析时优先参考 | 证据与线索 |
 
 ```text
 标的笔记 = 状态为 active 的 knowledge_note，且其某个 tag 出现在该标的 status=active 的 stock_tag_relation 中；
 赛道笔记同理，换成 track_tag_relation。
-查询时实时关联（knowledge_base/entity_notes.py），笔记去掉标签或实体解绑标签即不再归属；全量返回，不分页。
+查询时实时关联（knowledge_base/entity_notes.py），笔记移除标签或解除标签归属后，只有仍存在其他匹配标签时才保留关联。全量返回，不分页。
 标的详情 / 赛道详情的 notes 字段即此结果，summary.note_count 为条数；Web、Android 详情页均有"笔记"分区，
-  Web 详情页可直接"记一笔"，写入 knowledge_note 并默认带上该实体绑定的标签。
+  Web 详情页可直接"记一笔"，写入 knowledge_note 并默认带上归属该标的或赛道的标签。
 删除候选赛道连带删除其标签时，一并删除这些标签上的 knowledge_note_tag_relation，笔记本身保留。
 ```
 
@@ -954,13 +980,13 @@ Android 笔记、待办和标的与赛道详情共用正文优先的笔记卡片
 
 外部执行器经 MCP `knowledge_base.upload_research_feedback` 上传 Markdown：先写报告库文件和 `report` 索引，再建回流记录。回流只存通用字段，不存正文和领域解析字段。
 
-上传 `title` 使用 `研究对象-YYYY-MM-DD-报告类型`，导入时匹配完整日期段并拆出对象、日期和类型，研究对象只作可读标签。
+上传 `title` 沿用 `研究对象-YYYY-MM-DD-报告类型` 格式。导入时匹配完整日期段并拆出对象、日期和类型。标题首段仅是可读的报告对象名称，也可以是标的池或组合名称，不用于判断标签归属。
 
 标的趋势报告使用 `公司名称-YYYY-MM-DD-标的趋势研究`，批量使用 `标的池`，兼容旧类型名 `趋势研究`。
 
 微操报告使用 `实盘组合（研究员展示名）-YYYY-MM-DD-微操报告`，研究员分别为 `组合微操大师`、`组合趋势进攻师`，日期取所用最后一根完整日K日期，兼容旧名称 `实盘组合-YYYY-MM-DD-微操报告`。
 
-研究员身份绑定由 `researcher_code` 确定。
+研究员身份由 `researcher_code` 确定。
 
 | 报告类型 | 末尾 JSON | 写入 |
 |---|---|---|
@@ -994,13 +1020,13 @@ company_code 必须匹配已有 stock.stock_code，系统不自动创建标的�
 | 系统状态 | 各模块汇总 |
 | 任务中心 | `basic/job_center`：列表、启停、立即执行、改 Cron、执行日志、同步定义 |
 | 数据源 | 第 6 节各数据源的条数、最近更新时间和对应任务 |
-| 股票基础库 | `basic/stock_master`；标的标签绑定的辅入口 |
+| 股票基础库 | `basic/stock_master`，标的标签归属管理的辅入口 |
 | 标签索引 | `market_radar` 的 tag：统一查看、异常修正、重复合并、停用；不作为 stock / track 标签创建入口 |
 | 公告财报库 | `basic/disclosure_library`：列表、手动拉取、下载、解析、转信息流、加入赛道/标的材料 |
 | 系统配置 | `basic/system_config` |
 | AI 审计日志 | `basic/ai_audit` |
 
-标签创建入口：研究标的 → 标的池；赛道 → 赛道库；市场热词 → 市场雷达"市场热词"。`/console/tags` 不是业务实体与标签绑定的主流程。
+在标的池、赛道库和市场雷达的「市场热词」中分别创建标签并维护归属。`/console/tags` 负责维护标签定义。
 
 ---
 
@@ -1140,7 +1166,7 @@ Prompt 文件放 knowledge_base/prompts/{module}/{task}/，由各模块 ai.py �
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/stocks` | 列表 |
-| GET | `/api/stocks/search` | 按代码、名称、拼音、简称、绑定标签搜索 |
+| GET | `/api/stocks/search` | 按代码、名称、拼音、简称或标的标签搜索 |
 | POST | `/api/stocks/import` | 导入基础数据 |
 | GET | `/api/stocks/{stock_id}` | 详情 |
 | PUT | `/api/stocks/{stock_id}` | 修正基础信息 |
@@ -1191,11 +1217,11 @@ Prompt 文件放 knowledge_base/prompts/{module}/{task}/，由各模块 ai.py �
 | GET / POST | `/tags` | 标签列表 / 新增 |
 | GET / PUT / DELETE | `/tags/{tag_id}` | 详情 / 更新 / 归档 |
 | GET | `/tags/{tag_id}/trend` | 标签热度趋势（`window`=24h/7d/30d，默认 7d；限跨度并降采样） |
-| GET | `/tags/{tag_id}/sources` | 标签命中的信息流 |
+| GET | `/tags/{tag_id}/sources` | 命中该标签的信息条目 |
 | GET / POST | `/hotwords` | 市场热词列表 / 新增 |
 | GET | `/hotwords/stats` | 热词统计 |
-| GET / POST | `/hotwords/{hotword_id}/tags` | 热词绑定标签 / 新增绑定 |
-| DELETE | `/hotwords/tag-relations/{relation_id}` | 删除热词标签绑定 |
+| GET / POST | `/hotwords/{hotword_id}/tags` | 查询 / 建立热词的标签归属 |
+| DELETE | `/hotwords/tag-relations/{relation_id}` | 解除热词的标签归属 |
 | GET | `/rankings` | 热度榜（窗口、分类、排名变化） |
 | GET | `/graphs/stock-track` · `/graphs/stock-hotword` · `/graphs/track-hotword` | 关系图谱 |
 | GET / POST | `/ai-tag-suggestions` | AI 推荐词列表 / 新增 |
@@ -1211,9 +1237,9 @@ Prompt 文件放 knowledge_base/prompts/{module}/{task}/，由各模块 ai.py �
 | GET / PUT / DELETE | `/tracks/{track_id}` | 赛道 / 更新 / 删除 |
 | GET | `/tracks/{track_id}/detail` | 详情聚合：`trend_snapshots` 只回简表，`latest_snapshot` 回全文；`include_heat_trends=false` 跳过 90 天热度序列 |
 | POST | `/tracks/{track_id}/status` | 更新状态 / 阶段 |
-| GET / POST | `/tracks/{track_id}/tags` | 赛道绑定标签 |
-| DELETE | `/tracks/tag-relations/{relation_id}` | 删除赛道标签绑定 |
-| GET / POST | `/tracks/{track_id}/stocks` | 赛道绑定标的（`stock_track_relation`） |
+| GET / POST | `/tracks/{track_id}/tags` | 查询 / 建立赛道的标签归属 |
+| DELETE | `/tracks/tag-relations/{relation_id}` | 解除赛道的标签归属 |
+| GET / POST | `/tracks/{track_id}/stocks` | 查询 / 建立标的与赛道的绑定（`stock_track_relation`） |
 | GET / POST | `/tracks/{track_id}/materials` | 某赛道材料 / 主动引用 |
 | PUT | `/tracks/materials/{material_id}` | 更新材料判断 |
 | GET | `/materials` | 赛道材料全局列表 |
@@ -1238,10 +1264,10 @@ Prompt 文件放 knowledge_base/prompts/{module}/{task}/，由各模块 ai.py �
 | GET | `/score-comparison` · `/valuation-comparison` · `/trend-comparison` | 评分 / 估值 / 趋势对比（标的池每只标的取最新一份快照，没有快照时字段为 null） |
 | GET / POST | `/compare-groups` | 对比组 |
 | GET | `/reports` | 标的相关报告 |
-| GET / POST | `/stocks/{stock_id}/tracks` | 所属赛道 / 绑定 |
-| PUT / DELETE | `/track-relations/{relation_id}` | 更新 / 停用标的赛道关系 |
-| GET / POST | `/stocks/{stock_id}/tags` | 标的绑定标签 |
-| DELETE | `/stocks/tag-relations/{relation_id}` | 删除标的标签绑定 |
+| GET / POST | `/stocks/{stock_id}/tracks` | 查询 / 建立标的与赛道的绑定 |
+| PUT / DELETE | `/track-relations/{relation_id}` | 更新 / 停用标的与赛道的绑定 |
+| GET / POST | `/stocks/{stock_id}/tags` | 查询 / 建立标的的标签归属 |
+| DELETE | `/stocks/tag-relations/{relation_id}` | 解除标的的标签归属 |
 | GET | `/materials` | 标的事件材料全局列表 |
 | GET / PUT | `/materials/{material_id}` | 材料详情（含未截断正文）/ 更新判断 |
 | GET / POST | `/stocks/{stock_id}/materials` | 某标的材料 / 主动引用 |
@@ -1472,7 +1498,7 @@ id, stock_id, source, disclosure_type, title, publish_time, report_period, sourc
 
 ### 22.8 market_radar
 
-#### `tag`：标签词（语言入口），name 唯一
+#### `tag`：标签（语言入口），name 唯一
 
 ```text
 id, name, type, source, status, created_at, updated_at
@@ -1480,7 +1506,7 @@ id, name, type, source, status, created_at, updated_at
 
 唯一：(name)
 
-#### `stock_tag_relation`：标的-标签绑定
+#### `stock_tag_relation`：标签归属标的
 
 ```text
 id, stock_id, tag_id, source, status, created_at, updated_at
@@ -1488,7 +1514,7 @@ id, stock_id, tag_id, source, status, created_at, updated_at
 
 唯一：(stock_id, tag_id)
 
-#### `track_tag_relation`：赛道-标签绑定
+#### `track_tag_relation`：标签归属赛道
 
 ```text
 id, track_id, tag_id, source, status, created_at, updated_at
@@ -1496,7 +1522,7 @@ id, track_id, tag_id, source, status, created_at, updated_at
 
 唯一：(track_id, tag_id)
 
-#### `hotword`：市场热词实体
+#### `hotword`：热词
 
 ```text
 id, name, description, status, created_at, updated_at
@@ -1504,7 +1530,7 @@ id, name, description, status, created_at, updated_at
 
 唯一：(name)
 
-#### `hotword_tag_relation`：热词-标签绑定
+#### `hotword_tag_relation`：标签归属热词
 
 ```text
 id, hotword_id, tag_id, source, status, created_at, updated_at
@@ -1512,13 +1538,13 @@ id, hotword_id, tag_id, source, status, created_at, updated_at
 
 唯一：(hotword_id, tag_id)
 
-#### `source_item`：统一信息流条目（news / announcement / policy / sentiment / research）
+#### `source_item`：信息条目（news / announcement / policy / sentiment / research）
 
 ```text
 id, source_type, source_name, title, content, source_url, publish_time, related_type, related_id, author, is_important, created_at
 ```
 
-#### `source_tag`：信息流命中标签
+#### `source_tag`：信息条目命中标签
 
 ```text
 id, source_item_id, tag_id, trigger_text, confidence, extractor, created_at
@@ -1760,7 +1786,7 @@ id, name, sort_order, status, created_at, updated_at
 id, title, content, note_type, group_id, related_module, related_id, tags, status, created_at, updated_at
 ```
 
-#### `knowledge_note_tag_relation`：笔记-标签绑定
+#### `knowledge_note_tag_relation`：笔记与标签的关联
 
 ```text
 id, note_id, tag_id, created_at
