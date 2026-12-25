@@ -614,7 +614,7 @@ latest_snapshot_id 是看板排序的快捷指针。
 材料仅来自信息条目 source_item。笔记与材料并列，通过标签归属关联到赛道（见 15.2）。
 UNIQUE(track_id, material_type, material_id)；
 direction：support / weaken / neutral / noise；importance_level：high / medium / low；
-信息流命中赛道 → 自动生成 pending；用户主动引用 → 直接 confirmed；
+信息条目命中赛道标签 → 自动生成 pending；用户主动引用 → 直接 confirmed；
 pending → confirmed / ignored；可由 track_discovery.review_track_events_deepseek 辅助审核。
 ```
 
@@ -719,8 +719,8 @@ stock_track_relation 记录标的与赛道的绑定（UNIQUE(stock_id, track_id)
   主入口标的详情，辅入口赛道详情。
 stock_material：与 track_material 平行，来源为 source_item（信息条目）和 company_disclosure（公告财报）；
   impact_direction = positive / negative / neutral / noise；
-  信息流命中 → pending，主动引用 → confirmed；可由 review_stock_events_deepseek 辅助审核。
-标的笔记：不建表、不进 stock_material，经标签归属（见 15.2）。
+  信息条目命中 → pending，主动引用 → confirmed；可由 review_stock_events_deepseek 辅助审核。
+标的笔记：不建表、不进 stock_material，通过标签归属关联到标的（见 15.2）。
 ```
 
 ### 12.4 研究快照（均由研究回流导入，纯追加）
@@ -954,7 +954,7 @@ Android 笔记、待办和标的与赛道详情共用正文优先的笔记卡片
 
 | | 笔记 knowledge_note | 材料 track_material / stock_material |
 |---|---|---|
-| 来源 | 用户本人的重大想法，数量很少 | 自动化流程产出（信息流命中、公告拉取） |
+| 来源 | 用户本人的重大想法，数量很少 | 自动化流程产出（信息条目命中、公告拉取） |
 | 确认 | 不需要确认，没有方向、重要性等研判字段 | pending → confirmed / ignored，带方向和重要性 |
 | 关联方式 | 依据标签归属实时关联，不落中间记录 | 引用表一行一条 |
 | 分量 | 高于材料，分析时优先参考 | 证据与线索 |
