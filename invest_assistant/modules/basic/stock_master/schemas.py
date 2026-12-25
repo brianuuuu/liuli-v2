@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 
 class StockBase(BaseModel):
@@ -33,6 +33,13 @@ class StockUpdate(BaseModel):
     market: str | None = None
     exchange: str | None = None
     status: str | None = None
+
+    @field_validator("stock_code", "status")
+    @classmethod
+    def require_value(cls, value: str | None) -> str:
+        if value is None:
+            raise ValueError("不能为 null")
+        return value
 
 
 class StockRead(StockBase):

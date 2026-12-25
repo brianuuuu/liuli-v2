@@ -1,6 +1,9 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from invest_assistant.modules.market_radar.tag_identities import TagError
 
 from invest_assistant.bootstrap.database import create_all_tables
 from invest_assistant.modules.basic.mcp.server import create_mcp_asgi_app
@@ -33,6 +36,10 @@ def create_app() -> FastAPI:
             yield
 
     app = FastAPI(title="liuli", version="0.1.0", lifespan=lifespan)
+
+    @app.exception_handler(TagError)
+    async def tag_error(_request: Request, exc: TagError) -> JSONResponse:
+        return JSONResponse(status_code=exc.status, content={"detail": exc.detail})
 
     @app.get("/api/health")
     def health() -> dict[str, str]:

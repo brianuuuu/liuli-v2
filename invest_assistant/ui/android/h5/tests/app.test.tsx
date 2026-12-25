@@ -1730,6 +1730,27 @@ describe("mobile H5 app", () => {
     });
   });
 
+  it("keeps the review open and shows the latest structured error for each action", async () => {
+    window.localStorage.setItem(tokenStorageKey, "token");
+    window.sessionStorage.setItem("liuli.mobile.ai-suggestion.33", JSON.stringify({
+      id: 33, suggested_text: "机器人", status: "pending", rejected_count: 0
+    }));
+    window.location.hash = "#/tasks/suggestions/33";
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== "POST") return Response.json({ items: [] });
+      const message = String(input).endsWith("/approve") ? "标签已归属其他热词" : "推荐词已处理";
+      return Response.json({ detail: { message, tag_id: 42 } }, { status: 409 });
+    }));
+    renderApp();
+    fireEvent.change(await screen.findByLabelText("最终标签词"), { target: { value: "机器人关节" } });
+    fireEvent.click(screen.getByRole("button", { name: "通过" }));
+    expect(await screen.findByText("标签已归属其他热词")).toBeInTheDocument();
+    expect(screen.getByLabelText("最终标签词")).toHaveValue("机器人关节");
+    fireEvent.click(screen.getByRole("button", { name: "拒绝" }));
+    expect(await screen.findByText("推荐词已处理")).toBeInTheDocument();
+    expect(screen.queryByText("标签已归属其他热词")).not.toBeInTheDocument();
+  });
+
   it("restores the AI recommendation list around the next card after approval", async () => {
     window.localStorage.setItem(tokenStorageKey, "token");
     window.location.hash = "#/tasks";
@@ -1939,7 +1960,7 @@ describe("mobile H5 app", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (init?.method === "POST" && url.includes("/41/reject")) {
-        return new Response("failed", { status: 500 });
+        return Response.json({ detail: { message: "推荐词已处理" } }, { status: 409 });
       }
       if (init?.method === "POST" && url.includes("/reject")) {
         return new Response(JSON.stringify({ id: 42, status: "rejected" }), {
@@ -1964,7 +1985,7 @@ describe("mobile H5 app", () => {
     await screen.findByText("成功项");
     fireEvent.click(screen.getByRole("button", { name: "一键拒绝已加载推荐词" }));
 
-    expect(await screen.findByText("已拒绝 1 条，1 条失败")).toBeInTheDocument();
+    expect(await screen.findByText("已拒绝 1 条，1 条失败。「失败项」推荐词已处理")).toBeInTheDocument();
     expect(screen.getByText("失败项")).toBeInTheDocument();
     expect(screen.queryByText("成功项")).not.toBeInTheDocument();
   });

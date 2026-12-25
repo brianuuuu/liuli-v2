@@ -1,3 +1,5 @@
+import { showTagError } from "../../../components/common/TagIdentities";
+import { apiErrorDetail } from "../../../api/client";
 import { EllipsisOutlined, SearchOutlined } from "@ant-design/icons";
 import { Button, Dropdown, Form, Input, Modal, Select, Space, Switch, Table, Tooltip, message } from "antd";
 import type { MenuProps } from "antd";
@@ -108,18 +110,24 @@ export function TracksSection() {
     const payload = {
       name: values.name,
       description: values.description || null,
-      status: values.status,
-      current_view: null,
-      industry_phase: null,
-      market_phase: null,
-      confidence_level: null
+      status: values.status
     };
-    if (editing) {
-      await updateTrack(editing.id, payload);
-      message.success("赛道已更新");
-    } else {
-      await createTrack(payload);
-      message.success("赛道已创建");
+    try {
+      if (editing) {
+        await updateTrack(editing.id, payload);
+        message.success("赛道已更新");
+      } else {
+        const saved = await createTrack(payload);
+        if (saved.reused) {
+          openEdit(saved);
+          message.info("同名赛道已存在，已打开编辑");
+          return;
+        }
+        message.success("赛道已保存");
+      }
+    } catch (error) {
+      showTagError(error);
+      return;
     }
     setOpen(false);
     await tracks.refresh();
@@ -153,8 +161,7 @@ export function TracksSection() {
       message.success("候选赛道已删除");
       await refreshTracks();
     } catch (error) {
-      const detail = (error as { response?: { data?: { detail?: string } } }).response?.data?.detail;
-      message.error(detail || "候选赛道删除失败");
+      message.error(apiErrorDetail(error, "候选赛道删除失败"));
     }
   }, [refreshTracks]);
 

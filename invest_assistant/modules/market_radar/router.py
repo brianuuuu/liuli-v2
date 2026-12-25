@@ -11,7 +11,9 @@ from invest_assistant.modules.market_radar.schemas import (
     AiTagSuggestionCreate,
     AiTagSuggestionRead,
     HotwordCreate,
+    HotwordCreateResult,
     HotwordRead,
+    HotwordUpdate,
     SourceItemCreate,
     SourceItemRead,
     TagBindingCreate,
@@ -94,7 +96,7 @@ def get_tag(tag_id: int, db: Session = Depends(get_db)):
     tag = service.get_tag(db, tag_id)
     if tag is None:
         raise HTTPException(status_code=404, detail="tag not found")
-    return tag
+    return service.tag_payloads(db, [tag], include_owners=True)[tag.id]
 
 
 @router.put("/tags/{tag_id}", response_model=TagRead)
@@ -110,19 +112,24 @@ def delete_tag(tag_id: int, db: Session = Depends(get_db)):
     tag = service.get_tag(db, tag_id)
     if tag is None:
         raise HTTPException(status_code=404, detail="tag not found")
-    return service.disable_tag(db, tag)
+    return service.update_tag(db, tag, TagUpdate(status="archived"))
 
 
 @router.get("/tags/{tag_id}/trend", response_model=list[TagTrendPointRead])
-def tag_trend(tag_id: int, window: str = service.DEFAULT_HEAT_WINDOW, db: Session = Depends(get_db)) -> list:
+def tag_trend(tag_id: int, window: str = service.DEFAULT_HEAT_WINDOW, type: str = "all", db: Session = Depends(get_db)) -> list:
     if window not in service.WINDOWS:
         raise HTTPException(status_code=400, detail=f"unsupported window: {window}")
-    return service.tag_trend_points(db, tag_id, window)
+    return service.tag_trend_points(db, tag_id, window, type)
 
 
-@router.post("/hotwords", response_model=HotwordRead)
+@router.post("/hotwords", response_model=HotwordCreateResult)
 def create_hotword(payload: HotwordCreate, db: Session = Depends(get_db)):
     return service.create_hotword(db, payload)
+
+
+@router.put("/hotwords/{hotword_id}", response_model=HotwordRead)
+def update_hotword(hotword_id: int, payload: HotwordUpdate, db: Session = Depends(get_db)):
+    return service.update_hotword(db, hotword_id, payload)
 
 
 @router.get("/hotwords", response_model=Page[HotwordRead])
@@ -133,7 +140,7 @@ def list_hotwords(
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ) -> Page[dict]:
-    return service.list_hotwords_page(db, status=status, q=q, limit=limit, offset=offset)
+    return service.list_hotwords_page(db, status=status, q=q, limit=limit, offset=offset, include_inactive_tags=True)
 
 
 @router.get("/hotwords/stats")
@@ -148,9 +155,12 @@ def list_hotword_tags(hotword_id: int, db: Session = Depends(get_db)) -> list:
 
 @router.post("/hotwords/{hotword_id}/tags", response_model=TagBindingRead)
 def bind_hotword_tag(hotword_id: int, payload: TagBindingCreate, db: Session = Depends(get_db)):
-    if service.get_hotword(db, hotword_id) is None:
-        raise HTTPException(status_code=404, detail="hotword not found")
     return service.bind_hotword_tag(db, hotword_id, payload)
+
+
+@router.post("/hotwords/{hotword_id}/tag-relations/{relation_id}/restore", response_model=TagBindingRead)
+def restore_hotword_tag(hotword_id: int, relation_id: int, db: Session = Depends(get_db)):
+    return service.restore_tag_binding(db, "hotword", hotword_id, relation_id)
 
 
 @router.delete("/hotwords/tag-relations/{relation_id}", response_model=TagBindingRead)

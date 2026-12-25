@@ -61,7 +61,9 @@ def test_stock_pool_creates_same_name_tag_relation():
     try:
         tag = db.query(Tag).filter(Tag.name == "宁德时代").one()
         relation = db.query(StockTagRelation).filter_by(stock_id=stock_id, tag_id=tag.id).one()
-        assert tag.type == "stock"
+        data = client.get(f"/api/market-radar/tags/{tag.id}", headers=headers).json()
+        assert data["types"] == ["stock"]
+        assert "type" not in data
         assert relation.status == "active"
     finally:
         db.close()
@@ -158,3 +160,24 @@ def test_ai_tag_suggestion_has_no_suggested_type_and_can_bind_hotword():
         assert row.status == "approved"
     finally:
         db.close()
+
+
+def test_shared_tag_api_returns_all_owners_and_conflict_details():
+    reset_db()
+    with TestClient(create_app()) as client:
+        headers = login_headers(client)
+        first, second = [
+            client.post("/api/track-discovery/tracks", json={"name": name}, headers=headers).json()
+            for name in ["AI", "其他"]
+        ]
+        client.post("/api/market-radar/hotwords", json={"name": " ai "}, headers=headers).raise_for_status()
+        tags = client.get("/api/market-radar/tags?type=hotword", headers=headers).json()
+        tag, = tags
+        assert tag["id"] == first["tag"]["id"] and tag["types"] == ["track", "hotword"]
+        assert "type" not in tag
+        assert client.put(f"/api/market-radar/tags/{tag['id']}", json={"type": "stock"}, headers=headers).status_code == 422
+        response = client.post(f"/api/track-discovery/tracks/{second['id']}/tags", json={"name": "AI"}, headers=headers)
+        assert response.status_code == 409
+        detail = response.json()["detail"]
+        assert detail["tag_id"] == tag["id"]
+        assert detail["owner"] == {"kind": "track", "id": first["id"], "name": "AI"}

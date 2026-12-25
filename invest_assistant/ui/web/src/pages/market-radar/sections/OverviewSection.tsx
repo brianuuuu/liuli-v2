@@ -1,3 +1,4 @@
+import { TagIdentities } from "../../../components/common/TagIdentities";
 import { Button, Col, Row, Space, Statistic, Tooltip } from "antd";
 import { useCallback, useMemo, useState } from "react";
 import { getMarketOverview, listAiTagSuggestions, listRankings } from "../../../api/marketRadar";
@@ -5,7 +6,7 @@ import { EmptyAction } from "../../../components/common/EmptyAction";
 import { WorkbenchCard } from "../../../components/common/WorkbenchCard";
 import { useAsyncData } from "../../../hooks/useAsyncData";
 import type { TagHeat } from "../../../types/api";
-import { formatTime, tagName, TagTypeTag } from "./shared";
+import { formatTime, tagName } from "./shared";
 import { TagTrendDrawer } from "./TagTrendDrawer";
 import {
   coolingTopRows,
@@ -29,6 +30,7 @@ type RawRankingGroup = {
 
 type SelectedTag = {
   item: TagHeat;
+  type: RisingRankingType;
   window: RisingRankingWindow;
 };
 
@@ -81,7 +83,7 @@ function RisingRankingList({
                 : formatCurrentRank(item) || "新上榜";
             return (
               <Tooltip
-                key={item.id}
+                key={item.tag_id}
                 mouseEnterDelay={0.25}
                 title={
                   <>
@@ -180,13 +182,6 @@ export function OverviewSection({ onNavigateTab }: { onNavigateTab?: (tab: strin
       ? overview.data.ai_tag_suggestions
       : pendingSuggestions.data.total;
   const activeWindowMeta = risingWindows.find((item) => item.value === activeWindow) || risingWindows[0];
-
-  const handleSelectTag = useCallback(
-    (item: TagHeat) => {
-      setSelectedTag({ item, window: activeWindow });
-    },
-    [activeWindow]
-  );
 
   function kpiButtonProps(tab: string) {
     if (!onNavigateTab) return undefined;
@@ -298,7 +293,7 @@ export function OverviewSection({ onNavigateTab }: { onNavigateTab?: (tab: strin
               totalPoolSize={poolSizeByType.get(type.value) || 0}
               loading={windowRankings.loading}
               emptyDescription={direction === "up" ? "暂无升温数据" : "暂无降温数据"}
-              onSelect={handleSelectTag}
+              onSelect={(item) => setSelectedTag({ item, type: type.value, window: activeWindow })}
             />
           ))}
         </div>
@@ -308,8 +303,9 @@ export function OverviewSection({ onNavigateTab }: { onNavigateTab?: (tab: strin
         open={Boolean(selectedTag)}
         title={selectedTag ? tagName(selectedTag.item) : ""}
         tagId={selectedTag?.item.tag_id ?? null}
+        rankingType={selectedTag?.type ?? "all"}
         defaultWindow={selectedTag?.window ?? "7d"}
-        typeTag={selectedTag ? <TagTypeTag type={selectedTag.item.tag?.type} /> : undefined}
+        typeTag={selectedTag ? <TagIdentities types={selectedTag.item.tag?.types} /> : undefined}
         onClose={() => setSelectedTag(null)}
       />
     </div>

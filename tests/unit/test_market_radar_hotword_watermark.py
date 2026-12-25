@@ -166,7 +166,7 @@ def test_hotword_job_skips_name_that_already_exists_as_active_tag(monkeypatch):
     monkeypatch.setattr(market_jobs.deepseek_client, "extract_hotwords", extract_hotwords)
     db = SessionLocal()
     try:
-        db.add(Tag(name="已有启动标签", type="stock", source="manual", status="active"))
+        db.add(Tag(name="已有启动标签", source="manual", status="active"))
         db.commit()
         add_news(db, "包含已有启动标签的新闻")
 

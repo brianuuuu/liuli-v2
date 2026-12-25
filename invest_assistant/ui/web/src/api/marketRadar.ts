@@ -1,4 +1,4 @@
-import type { AiTagSuggestion, Hotword, JobRunRequest, MarketGraph, MarketTag, Page, SourceItem, TagBinding, TagHeat, TagTrendPoint } from "../types/api";
+import type { AiTagSuggestion, Hotword, JobRunRequest, MarketGraph, MarketTag, Page, SourceItem, TagBinding, TagBindingPayload, TagHeat, TagTrendPoint } from "../types/api";
 import { apiClient } from "./client";
 
 export type MarketOverview = {
@@ -24,7 +24,6 @@ export type HotwordStats = {
 
 export type MarketTagPayload = {
   name: string;
-  type?: string | null;
   source?: string | null;
   status?: string;
 };
@@ -62,12 +61,6 @@ export type HotwordPayload = {
   status?: string;
 };
 
-export type TagBindingPayload = {
-  name: string;
-  source?: string | null;
-  status?: string;
-};
-
 export type RankingType = "all" | "stock" | "track" | "hotword";
 export type RankingWindow = "24h" | "7d" | "30d";
 export type GraphType = "track" | "hotword" | "track_hotword";
@@ -88,13 +81,13 @@ export async function listMarketTags(type?: string): Promise<MarketTag[]> {
   return response.data;
 }
 
-export async function createMarketTag(payload: MarketTagPayload): Promise<MarketTag> {
-  const response = await apiClient.post<MarketTag>("/api/market-radar/tags", payload);
+export async function createHotword(payload: HotwordPayload) {
+  const response = await apiClient.post<Hotword & { reused: boolean }>("/api/market-radar/hotwords", payload);
   return response.data;
 }
 
-export async function createHotword(payload: HotwordPayload): Promise<Hotword> {
-  const response = await apiClient.post<Hotword>("/api/market-radar/hotwords", payload);
+export async function updateHotword(id: number, payload: Partial<HotwordPayload>): Promise<Hotword> {
+  const response = await apiClient.put<Hotword>(`/api/market-radar/hotwords/${id}`, payload);
   return response.data;
 }
 
@@ -112,6 +105,19 @@ export async function getHotwordStats(targetDate?: string): Promise<HotwordStats
   return response.data;
 }
 
+export async function listHotwordTagBindings(hotwordId: number): Promise<TagBinding[]> {
+  const response = await apiClient.get<TagBinding[]>(`/api/market-radar/hotwords/${hotwordId}/tags`);
+  return response.data;
+}
+
+export async function restoreHotwordTag(ownerId: number, relationId: number): Promise<void> {
+  await apiClient.post(`/api/market-radar/hotwords/${ownerId}/tag-relations/${relationId}/restore`);
+}
+
+export async function unbindHotwordTag(relationId: number): Promise<void> {
+  await apiClient.delete(`/api/market-radar/hotwords/tag-relations/${relationId}`);
+}
+
 export async function bindHotwordTag(hotwordId: number, payload: TagBindingPayload): Promise<TagBinding> {
   const response = await apiClient.post<TagBinding>(`/api/market-radar/hotwords/${hotwordId}/tags`, payload);
   return response.data;
@@ -127,8 +133,8 @@ export async function disableMarketTag(tagId: number): Promise<MarketTag> {
   return response.data;
 }
 
-export async function getTagTrend(tagId: number, window: RankingWindow): Promise<TagTrendPoint[]> {
-  const response = await apiClient.get<TagTrendPoint[]>(`/api/market-radar/tags/${tagId}/trend`, { params: { window } });
+export async function getTagTrend(tagId: number, window: RankingWindow, type: RankingType): Promise<TagTrendPoint[]> {
+  const response = await apiClient.get<TagTrendPoint[]>(`/api/market-radar/tags/${tagId}/trend`, { params: { window, type } });
   return response.data;
 }
 

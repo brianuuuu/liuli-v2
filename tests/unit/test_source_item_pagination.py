@@ -107,7 +107,7 @@ def test_list_source_items_page_filters_in_database_and_counts_filtered_total():
     db = SessionLocal()
     base_time = datetime(2026, 6, 6, 9, 0, 0)
     try:
-        tag = Tag(name="数据库筛选专用标签", type="track", status="active")
+        tag = Tag(name="数据库筛选专用标签", status="active")
         db.add(tag)
         db.flush()
         for index in range(120):

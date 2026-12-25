@@ -1,7 +1,7 @@
-import { Tag } from "antd";
 import type { EChartsOption } from "echarts";
 import { themeColors } from "../../../app/themeColors";
-import type { MarketTag, TagHeat, TagTrendPoint } from "../../../types/api";
+import { tagLabels } from "../../../components/common/tagBindings";
+import type { GraphTag, TagHeat, TagTrendPoint } from "../../../types/api";
 
 export const rankingTypeOptions = [
   { value: "all", label: "全部" },
@@ -24,18 +24,6 @@ export function formatTime(value?: string | null) {
 export function formatDateLabel(value?: string | null) {
   if (!value) return "-";
   return value.replace("T", " ").slice(5, 10);
-}
-
-export function tagTypeLabel(type?: string | null) {
-  if (type === "stock") return "标的";
-  if (type === "track") return "赛道";
-  if (type === "hotword") return "市场热词";
-  return type || "-";
-}
-
-export function TagTypeTag({ type }: { type?: string | null }) {
-  const color = type === "stock" ? "blue" : type === "track" ? "purple" : type === "hotword" ? "orange" : "default";
-  return <Tag color={color}>{tagTypeLabel(type)}</Tag>;
 }
 
 export function tagName(record: TagHeat) {
@@ -109,7 +97,7 @@ export function trendLineOption(rows: TagTrendPoint[], mode: "light" | "dark", w
         return [
           `<div style="margin-bottom:4px;color:${textColor}">${formatTime(row.stat_time).slice(0, 16)}</div>`,
           `窗口热度&nbsp;&nbsp;<b>${Number(row.heat_score || 0).toFixed(1)}</b>`,
-          `标签命中&nbsp;&nbsp;<b>${row.trigger_count ?? 0}</b>&nbsp;&nbsp;·&nbsp;&nbsp;排名&nbsp;<b>#${row.rank_no ?? "-"}</b>`
+          `标签命中&nbsp;&nbsp;<b>${row.trigger_count ?? 0}</b>&nbsp;&nbsp;·&nbsp;&nbsp;排名&nbsp;<b>${row.rank_no == null ? "-" : "#" + row.rank_no}</b>`
         ].join("<br/>");
       }
     },
@@ -163,6 +151,18 @@ export function trendLineOption(rows: TagTrendPoint[], mode: "light" | "dark", w
   };
 }
 
-export function tagKey(tag: MarketTag) {
-  return `${tag.type}:${tag.id}`;
+export function tagKey(tag: GraphTag) {
+  return `${tag.role}:${tag.id}`;
+}
+
+export function graphNodeIdentity(tag: GraphTag) {
+  // ECharts 单选优先按 name 区分节点，边的提示也会使用这个名称。
+  const name = tag.name + " · " + tagLabels[tag.role];
+  const others = tag.types.filter((type) => type !== tag.role).map((type) => tagLabels[type]);
+  return {
+    id: tagKey(tag),
+    name,
+    label: { formatter: () => tag.name },
+    tooltip: { formatter: () => others.length ? name + "\n其他身份  " + others.join(" / ") : name }
+  };
 }

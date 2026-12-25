@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -6,25 +7,36 @@ SENTIMENT_PLATFORMS = ("雪球", "微博", "知乎", "股吧", "X")
 
 
 class TagCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     name: str
-    type: str | None = None
     source: str | None = None
     status: str = "active"
 
 
 class TagUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     name: str | None = None
-    type: str | None = None
     source: str | None = None
     status: str | None = None
 
 
-class TagRead(TagCreate):
+class TagOwner(BaseModel):
+    kind: str
+    id: int
+    name: str
+
+
+class TagSummary(TagCreate):
+    types: list[str]
     id: int
     created_at: datetime
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class TagRead(TagSummary):
+    owners: list[TagOwner] | None = None
 
 
 class SourceItemCreate(BaseModel):
@@ -58,7 +70,7 @@ class SourceTagRead(BaseModel):
     confidence: float
     extractor: str
     created_at: datetime
-    tag: TagRead | None = None
+    tag: TagSummary | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -75,13 +87,13 @@ class TagTrendPointRead(BaseModel):
     stat_time: datetime
     heat_score: float
     trigger_count: int
-    rank_no: int
+    rank_no: int | None
 
 
 class TagBindingCreate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=128)
     source: str | None = "manual"
-    status: str = "active"
+    status: Literal["active"] = "active"
 
 
 class TagBindingRead(BaseModel):
@@ -125,6 +137,13 @@ class HotwordCreate(BaseModel):
     status: str = "active"
 
 
+class HotwordUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = None
+    description: str | None = None
+    status: Literal["active", "candidate", "archived", "disabled"] | None = None
+
+
 class HotwordRead(HotwordCreate):
     id: int
     tags: list[TagBindingRead] = []
@@ -132,3 +151,7 @@ class HotwordRead(HotwordCreate):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class HotwordCreateResult(HotwordRead):
+    reused: bool

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from invest_assistant.bootstrap.database import Base
 from invest_assistant.modules.basic.stock_master.models import Stock
-from invest_assistant.modules.market_radar.models import SourceItem, SourceTag, Tag, TagHeatSnapshot, TrackTagRelation
+from invest_assistant.modules.market_radar.models import Hotword, HotwordTagRelation, SourceItem, SourceTag, Tag, TagHeatSnapshot, TrackTagRelation
 from invest_assistant.modules.market_radar import service as market_radar_service
 from invest_assistant.modules.market_radar.service import WINDOWS, aggregate_heat, cached_latest_rankings, tag_trend_points
 from invest_assistant.modules.stock_analysis.models import StockTrackRelation
@@ -57,9 +57,9 @@ def test_track_dashboard_aggregates_heat_materials_relations_and_analysis():
     ai = Track(name="AI算力", status="active", current_view="需求侧持续验证", industry_phase="expansion", market_phase="ferment", confidence_level="medium")
     db.add_all([robot, ai])
     db.flush()
-    robot_tag_a = Tag(name="机器人", type="track", status="active")
-    robot_tag_b = Tag(name="执行器", type="track", status="active")
-    ai_tag = Tag(name="AI算力", type="track", status="active")
+    robot_tag_a = Tag(name="机器人", status="active")
+    robot_tag_b = Tag(name="执行器", status="active")
+    ai_tag = Tag(name="AI算力", status="active")
     db.add_all([robot_tag_a, robot_tag_b, ai_tag])
     db.flush()
     db.add_all(
@@ -147,9 +147,9 @@ def test_track_dashboard_excludes_heat_trends_payload():
     noisy = Track(name="噪声赛道", status="active")
     db.add_all([target, noisy])
     db.flush()
-    target_tag_a = Tag(name="具身智能", type="track", status="active")
-    target_tag_b = Tag(name="机器人本体", type="track", status="active")
-    noisy_tag = Tag(name="噪声标签", type="track", status="active")
+    target_tag_a = Tag(name="具身智能", status="active")
+    target_tag_b = Tag(name="机器人本体", status="active")
+    noisy_tag = Tag(name="噪声标签", status="active")
     db.add_all([target_tag_a, target_tag_b, noisy_tag])
     db.flush()
     db.add_all(
@@ -181,7 +181,7 @@ def test_track_dashboard_ranking_includes_today_material_status_counts():
     today = beijing_now()
     yesterday = today - timedelta(days=1)
     track = Track(name="机器人", status="active")
-    tag = Tag(name="机器人", type="track", status="active")
+    tag = Tag(name="机器人", status="active")
     db.add_all([track, tag])
     db.flush()
     db.add(TrackTagRelation(track_id=track.id, tag_id=tag.id, status="active"))
@@ -210,8 +210,8 @@ def test_track_dashboard_warming_summary_uses_7d_rank_change_by_default():
     now = datetime(2026, 6, 7, 12, 0, tzinfo=timezone.utc)
     track = Track(name="机器人", status="active")
     other_track = Track(name="AI算力", status="active")
-    tag = Tag(name="机器人", type="track", status="active")
-    other_tag = Tag(name="AI算力", type="track", status="active")
+    tag = Tag(name="机器人", status="active")
+    other_tag = Tag(name="AI算力", status="active")
     db.add_all([track, other_track, tag, other_tag])
     db.flush()
     db.add_all(
@@ -241,8 +241,8 @@ def test_aggregate_heat_uses_time_decay_content_weight_and_supported_windows():
     db = make_session()
     old_time = datetime(2026, 5, 30, 9, 0, tzinfo=timezone.utc)
     new_time = datetime(2026, 5, 31, 9, 0, tzinfo=timezone.utc)
-    tag = Tag(name="机器人", type="track", status="active")
-    imp_tag = Tag(name="AI算力", type="track", status="active")
+    tag = Tag(name="机器人", status="active")
+    imp_tag = Tag(name="AI算力", status="active")
     db.add_all([tag, imp_tag])
     db.flush()
     db.add(TagHeatSnapshot(tag_id=tag.id, window_type="24h", stat_time=old_time, trigger_count=1, source_count=1, heat_score=1, avg_count=1, rank_no=1))
@@ -291,15 +291,27 @@ def test_aggregate_heat_uses_time_decay_content_weight_and_supported_windows():
     assert result.inserted_count >= 6
 
 
+def add_ranked_tag(db, name, kind):
+    tag = Tag(name=name, status="active")
+    owner = Track(name=name) if kind == "track" else Hotword(name=name)
+    db.add_all([tag, owner])
+    db.flush()
+    if kind == "track":
+        db.add(TrackTagRelation(track_id=owner.id, tag_id=tag.id))
+    else:
+        db.add(HotwordTagRelation(hotword_id=owner.id, tag_id=tag.id))
+    return tag
+
+
 def test_latest_rankings_returns_rank_movement_and_filters_low_24h_hits():
     db = make_session()
     now = datetime(2026, 6, 7, 12, 0, tzinfo=timezone.utc)
     from invest_assistant.modules.market_radar.service import latest_rankings
 
-    tag_up = Tag(name="升温", type="hotword", status="active")
-    tag_down = Tag(name="降温", type="hotword", status="active")
-    tag_new = Tag(name="新进", type="hotword", status="active")
-    tag_one = Tag(name="低基数", type="hotword", status="active")
+    tag_up = add_ranked_tag(db, "升温", "hotword")
+    tag_down = add_ranked_tag(db, "降温", "hotword")
+    tag_new = add_ranked_tag(db, "新进", "hotword")
+    tag_one = add_ranked_tag(db, "低基数", "hotword")
     db.add_all([tag_up, tag_down, tag_new, tag_one])
     db.flush()
     ignored_previous = now - timedelta(hours=2)
@@ -337,10 +349,10 @@ def test_latest_rankings_uses_rank_within_selected_tag_type():
     previous = now - timedelta(days=1)
     from invest_assistant.modules.market_radar.service import latest_rankings
 
-    track = Tag(name="赛道词", type="track", status="active")
-    stock = Tag(name="标的词", type="stock", status="active")
-    hotword_up = Tag(name="热词上升", type="hotword", status="active")
-    hotword_down = Tag(name="热词下降", type="hotword", status="active")
+    track = Tag(name="赛道词", status="active")
+    stock = Tag(name="标的词", status="active")
+    hotword_up = add_ranked_tag(db, "热词上升", "hotword")
+    hotword_down = add_ranked_tag(db, "热词下降", "hotword")
     db.add_all([track, stock, hotword_up, hotword_down])
     db.flush()
 
@@ -369,9 +381,9 @@ def test_latest_rankings_uses_window_specific_rank_change_baselines():
     now = datetime(2026, 6, 7, 12, 0, tzinfo=timezone.utc)
     from invest_assistant.modules.market_radar.service import latest_rankings
 
-    tag = Tag(name="机器人", type="track", status="active")
-    competitor_a = Tag(name="AI算力", type="track", status="active")
-    competitor_b = Tag(name="商业航天", type="track", status="active")
+    tag = add_ranked_tag(db, "机器人", "track")
+    competitor_a = add_ranked_tag(db, "AI算力", "track")
+    competitor_b = add_ranked_tag(db, "商业航天", "track")
     db.add_all([tag, competitor_a, competitor_b])
     db.flush()
 
@@ -403,7 +415,7 @@ def test_latest_rankings_uses_window_specific_rank_change_baselines():
 def test_aggregate_heat_uses_created_at_when_publish_time_missing_or_in_future():
     db = make_session()
     now = datetime(2026, 6, 1, 12, 0)
-    tag = Tag(name="机器人", type="track", status="active")
+    tag = Tag(name="机器人", status="active")
     db.add(tag)
     db.flush()
     items = [
@@ -431,7 +443,7 @@ def test_aggregate_heat_uses_created_at_when_publish_time_missing_or_in_future()
 def test_aggregate_heat_handles_beijing_tz_with_sqlite_naive_timestamps():
     db = make_session()
     now_bj = beijing_now().replace(microsecond=0)
-    tag = Tag(name="算力中心", type="hotword", status="active")
+    tag = Tag(name="算力中心", status="active")
     db.add(tag)
     db.flush()
     recent_item = SourceItem(
@@ -457,7 +469,7 @@ def test_aggregate_heat_handles_beijing_tz_with_sqlite_naive_timestamps():
 
 def test_tag_trend_points_limits_range_and_downsamples():
     db = make_session()
-    tag = Tag(name="机器人", type="track", status="active")
+    tag = Tag(name="机器人", status="active")
     db.add(tag)
     db.flush()
     end = datetime(2026, 6, 30, 12, 0)
@@ -481,7 +493,7 @@ def test_tag_trend_points_limits_range_and_downsamples():
 def test_cached_latest_rankings_reuses_result_until_new_snapshot():
     market_radar_service._RANKINGS_CACHE.clear()
     db = make_session()
-    tag = Tag(name="机器人", type="track", status="active")
+    tag = add_ranked_tag(db, "机器人", "track")
     db.add(tag)
     db.flush()
     first = datetime(2026, 6, 1, 12, 0)

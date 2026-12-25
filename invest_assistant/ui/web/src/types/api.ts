@@ -154,10 +154,14 @@ export type SystemConfig = {
   updated_at?: string | null;
 };
 
+export type TagKind = "stock" | "track" | "hotword";
+export type TagOwner = { kind: TagKind; id: number; name: string };
+
 export type MarketTag = {
   id: number;
   name: string;
-  type?: "stock" | "track" | "hotword" | "general" | string | null;
+  types: TagKind[];
+  owners?: TagOwner[];
   source?: string | null;
   status: string;
   created_at?: string | null;
@@ -212,7 +216,13 @@ export type TagTrendPoint = {
   stat_time: string;
   heat_score: number;
   trigger_count: number;
-  rank_no: number;
+  rank_no: number | null;
+};
+
+export type TagBindingPayload = {
+  name: string;
+  source?: string | null;
+  status?: "active";
 };
 
 export type TagBinding = {
@@ -295,16 +305,18 @@ export type Track = TrackCurrentResearch & {
   updated_at?: string | null;
 };
 
+export type GraphTag = MarketTag & { role: TagKind };
+
 export type MarketGraphEdge = {
-  stock_tag?: MarketTag | null;
-  related_tag?: MarketTag | null;
+  stock_tag?: GraphTag | null;
+  related_tag?: GraphTag | null;
   weight: number;
   source_count: number;
   latest_source_item_id?: number | null;
 };
 
 export type MarketGraph = {
-  nodes: MarketTag[];
+  nodes: GraphTag[];
   edges: MarketGraphEdge[];
 };
 

@@ -53,7 +53,7 @@ def test_workbench_today_returns_compact_aggregates():
         [
             SourceItem(source_type="news", source_name="manual", title="新闻", content="content", publish_time=today),
             SourceItem(source_type="announcement", source_name="manual", title="公告", content="content", publish_time=today),
-            Tag(name="机器人", type="track", status="active"),
+            Tag(name="机器人", status="active"),
             Hotword(name="热词", status="active", created_at=today),
             AiTagSuggestion(suggested_text="候选词", status="pending"),
             AiRequestLog(

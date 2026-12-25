@@ -4,33 +4,36 @@ from datetime import date, datetime, time, timedelta
 from json import dumps
 
 from sqlalchemy import and_, delete, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
+from invest_assistant.modules.basic.system_config.models import RuntimeState
 from invest_assistant.modules.basic.system_config.service import get_runtime_state, set_runtime_state
 from invest_assistant.modules.basic.job_center.types import JobResult
 from invest_assistant.modules.market_radar.backfill_requests import enqueue_tag_backfill
 from invest_assistant.modules.market_radar.models import (
     AiTagSuggestion,
     Hotword,
-    HotwordTagRelation,
     SourceItem,
     SourceTag,
-    StockTagRelation,
     Tag,
     TagEdgeSnapshot,
     TagHeatSnapshot,
-    TrackTagRelation,
 )
 from invest_assistant.modules.market_radar.schemas import (
     SENTIMENT_PLATFORMS,
     AiTagSuggestionApprove,
     AiTagSuggestionCreate,
     HotwordCreate,
+    HotwordUpdate,
     SentimentImportItem,
     SourceItemCreate,
     TagBindingCreate,
-    TagCreate,
     TagUpdate,
+)
+from invest_assistant.modules.market_radar.tag_identities import (
+    OWNERS, TagError, binding_payload, bindings_by_owner, ensure_tag, has_identity, invalidate_rankings,
+    id_batches, identities_by_tag, named, normalized_name, participation_changed, tag_payload, tag_payloads,
+    tag_revision, tag_write,
 )
 from invest_assistant.modules.track_discovery.material_generation import (
     create_pending_track_materials_for_source_item,
@@ -98,181 +101,204 @@ SOURCE_ITEM_DAILY_TYPE_GROUPS = {
 }
 
 
-def ensure_tag(
-    db: Session,
-    name: str,
-    tag_type: str | None = None,
-    source: str | None = None,
-    status: str = "active",
-    commit: bool = False,
-) -> Tag:
-    normalized = str(name or "").strip()
-    if not normalized:
-        raise ValueError("tag name is required")
-    tag = db.scalar(select(Tag).where(func.lower(Tag.name) == normalized.lower()))
-    if tag is None:
-        tag = Tag(name=normalized, type=tag_type, source=source, status=status)
-        db.add(tag)
-        db.flush()
-    else:
-        tag.name = normalized
-        tag.type = tag_type or tag.type
-        tag.source = source or tag.source
-        tag.status = status or tag.status
-    if commit:
-        db.commit()
-        db.refresh(tag)
-        enqueue_tag_backfill(db, tag)
-        db.commit()
-    return tag
-
-
-def list_tags(db: Session, tag_type: str | None = None) -> list[Tag]:
-    stmt = select(Tag).order_by(Tag.type.asc().nulls_last(), Tag.name.asc())
-    if tag_type:
-        stmt = stmt.where(Tag.type == tag_type)
-    return list(db.scalars(stmt))
+def list_tags(db: Session, tag_type: str | None = None) -> list[dict]:
+    stmt = select(Tag).order_by(Tag.name, Tag.id)
+    all_tags = not tag_type or tag_type == "all"
+    if not all_tags:
+        stmt = stmt.where(has_identity(tag_type, Tag.id))
+    return list(tag_payloads(db, db.scalars(stmt), include_owners=True, all_tags=all_tags).values())
 
 
 def count_tags(db: Session, tag_type: str | None = None, status: str | None = None) -> int:
     stmt = select(func.count(Tag.id))
-    if tag_type:
-        stmt = stmt.where(Tag.type == tag_type)
+    if tag_type and tag_type != "all":
+        stmt = stmt.where(has_identity(tag_type, Tag.id))
     if status:
         stmt = stmt.where(Tag.status == status)
     return int(db.scalar(stmt) or 0)
-
-
-def create_tag(db: Session, payload: TagCreate) -> Tag:
-    tag = ensure_tag(db, payload.name, payload.type, payload.source, payload.status, commit=True)
-    return tag
-
-
-def create_projected_tag(db: Session, payload: TagCreate) -> Tag:
-    return create_tag(db, payload)
 
 
 def get_tag(db: Session, tag_id: int) -> Tag | None:
     return db.get(Tag, tag_id)
 
 
-def update_tag(db: Session, tag: Tag, payload: TagUpdate) -> Tag:
-    for key, value in payload.model_dump(exclude_unset=True).items():
-        setattr(tag, key, value)
-    db.commit()
-    db.refresh(tag)
-    enqueue_tag_backfill(db, tag)
-    db.commit()
-    return tag
+def update_tag(db: Session, tag: Tag, payload: TagUpdate) -> dict:
+    with tag_write(db):
+        db.refresh(tag)
+        name = normalized_name(payload.name) if payload.name is not None else tag.name
+        status = payload.status if payload.status is not None else tag.status
+        if status not in ("active", "disabled", "archived"):
+            raise TagError("未知标签状态")
+        if name != tag.name or (status != tag.status and status != "active"):
+            if db.scalar(select(has_identity("stock", tag.id))):
+                raise TagError("含标的归属的标签不能更名或停用", 409, tag_id=tag.id)
+        if name != tag.name:
+            conflict = db.scalar(select(Tag.id).where(named(Tag.name, name), Tag.id != tag.id))
+            if conflict is not None:
+                raise TagError("已有同名标签", 409, tag_id=conflict)
+        changed = (tag.name, tag.status) != (name, status)
+        tag.name, tag.status = name, status
+        if "source" in payload.model_fields_set:
+            tag.source = payload.source
+        dirty = db.is_modified(tag)
+        db.flush()
+        if changed and tag.status == "active":
+            enqueue_tag_backfill(db, tag)
+        if dirty:
+            invalidate_rankings(db)
+        return tag_payloads(db, [tag], include_owners=True)[tag.id]
 
 
-def disable_tag(db: Session, tag: Tag) -> Tag:
-    tag.status = "archived"
-    db.commit()
-    db.refresh(tag)
-    return tag
+def attach_tag(db: Session, kind: str, object_id: int, name: str, source: str | None = "system",
+               *, enqueue_backfill: bool = True) -> tuple:
+    """调用者持有 tag_write 事务，恢复时也检查当前占用。"""
+    relation, owner_id, entity, _ = OWNERS[kind]
+    if db.get(entity, object_id, populate_existing=True) is None:
+        raise TagError("归属对象不存在", 404)
+    tag = ensure_tag(db, name, source)
+    row = db.scalar(select(relation).where(owner_id == object_id, relation.tag_id == tag.id)
+                    .execution_options(populate_existing=True))
+    return _activate_binding(db, kind, object_id, tag, row, source, enqueue_backfill), tag
+
+
+def _activate_binding(db: Session, kind: str, object_id: int, tag: Tag, row, source: str | None,
+                      enqueue_backfill: bool):
+    if row is not None and row.status == "active":
+        return row
+    relation, owner_id, entity, owner_name = OWNERS[kind]
+    occupied = db.execute(
+        select(owner_id, owner_name).select_from(relation).join(entity, entity.id == owner_id)
+        .where(relation.tag_id == tag.id, relation.status == "active", owner_id != object_id)
+    ).first()
+    if occupied:
+        raise TagError(f"标签「{tag.name}」已归属「{occupied[1]}」", 409, tag_id=tag.id,
+                       owner={"kind": kind, "id": occupied[0], "name": occupied[1]})
+    if row is None:
+        row = relation(**{owner_id.key: object_id}, tag_id=tag.id, source=source)
+        db.add(row)
+    row.status = "active"
+    db.flush()
+    invalidate_rankings(db)
+    if enqueue_backfill and tag.status == "active":
+        enqueue_tag_backfill(db, tag)
+    return row
+
+
+def restore_tag_binding(db: Session, kind: str, object_id: int, relation_id: int) -> dict:
+    with tag_write(db):
+        relation, owner_id, entity, _ = OWNERS[kind]
+        result = db.execute(
+            select(relation, Tag).join(Tag, Tag.id == relation.tag_id).join(entity, entity.id == owner_id)
+            .where(relation.id == relation_id, owner_id == object_id).execution_options(populate_existing=True)
+        ).first()
+        if result is None:
+            raise TagError("当前对象没有该标签关系", 404)
+        row, tag = result
+        _activate_binding(db, kind, object_id, tag, row, row.source, True)
+        return binding_payload(row, tag_payloads(db, [tag], include_owners=True)[tag.id])
+
+
+def _bind_tag(db: Session, kind: str, object_id: int, payload: TagBindingCreate, enqueue_backfill: bool) -> dict:
+    with tag_write(db):
+        row, tag = attach_tag(db, kind, object_id, payload.name, payload.source, enqueue_backfill=enqueue_backfill)
+        return binding_payload(row, tag_payloads(db, [tag], include_owners=True)[tag.id])
+
+
+def _disable_binding(db: Session, kind: str, relation_id: int) -> dict | None:
+    with tag_write(db):
+        row = db.get(OWNERS[kind][0], relation_id, populate_existing=True)
+        if row is None:
+            return None
+        if row.status == "active":
+            row.status = "archived"
+            db.flush()
+            invalidate_rankings(db)
+        tag = db.get(Tag, row.tag_id)
+        return binding_payload(row, tag_payloads(db, [tag], include_owners=True)[tag.id])
 
 
 def bind_stock_tag(db: Session, stock_id: int, payload: TagBindingCreate, enqueue_backfill: bool = True) -> dict:
-    tag = ensure_tag(db, payload.name, "stock", payload.source, payload.status)
-    relation = db.scalar(select(StockTagRelation).where(StockTagRelation.stock_id == stock_id, StockTagRelation.tag_id == tag.id))
-    if relation is None:
-        relation = StockTagRelation(stock_id=stock_id, tag_id=tag.id, source=payload.source, status=payload.status)
-        db.add(relation)
-    else:
-        relation.source = payload.source or relation.source
-        relation.status = payload.status
-    db.commit()
-    db.refresh(relation)
-    if enqueue_backfill:
-        enqueue_tag_backfill(db, tag)
-        db.commit()
-    return _tag_binding_dict(relation, tag)
+    return _bind_tag(db, "stock", stock_id, payload, enqueue_backfill)
 
 
-def list_stock_tag_bindings(db: Session, stock_id: int) -> list[dict]:
-    rows = db.execute(
-        select(StockTagRelation, Tag)
-        .join(Tag, Tag.id == StockTagRelation.tag_id)
-        .where(StockTagRelation.stock_id == stock_id)
-        .order_by(Tag.name.asc())
-    ).all()
-    return [_tag_binding_dict(relation, tag) for relation, tag in rows]
+def list_stock_tag_bindings(db: Session, stock_id: int, *, include_inactive: bool = True) -> list[dict]:
+    return bindings_by_owner(db, "stock", [stock_id], include_inactive=include_inactive)[stock_id]
 
 
 def disable_stock_tag_binding(db: Session, relation_id: int) -> dict | None:
-    relation = db.get(StockTagRelation, relation_id)
-    if relation is None:
-        return None
-    relation.status = "archived"
-    db.commit()
-    tag = db.get(Tag, relation.tag_id)
-    return _tag_binding_dict(relation, tag)
+    return _disable_binding(db, "stock", relation_id)
 
 
 def bind_track_tag(db: Session, track_id: int, payload: TagBindingCreate, enqueue_backfill: bool = True) -> dict:
-    tag = ensure_tag(db, payload.name, "track", payload.source, payload.status)
-    relation = db.scalar(select(TrackTagRelation).where(TrackTagRelation.track_id == track_id, TrackTagRelation.tag_id == tag.id))
-    if relation is None:
-        relation = TrackTagRelation(track_id=track_id, tag_id=tag.id, source=payload.source, status=payload.status)
-        db.add(relation)
-    else:
-        relation.source = payload.source or relation.source
-        relation.status = payload.status
-    db.commit()
-    db.refresh(relation)
-    if enqueue_backfill:
-        enqueue_tag_backfill(db, tag)
-        db.commit()
-    return _tag_binding_dict(relation, tag)
+    return _bind_tag(db, "track", track_id, payload, enqueue_backfill)
 
 
 def list_track_tag_bindings(db: Session, track_id: int) -> list[dict]:
-    rows = db.execute(
-        select(TrackTagRelation, Tag)
-        .join(Tag, Tag.id == TrackTagRelation.tag_id)
-        .where(TrackTagRelation.track_id == track_id)
-        .order_by(Tag.name.asc())
-    ).all()
-    return [_tag_binding_dict(relation, tag) for relation, tag in rows]
+    return bindings_by_owner(db, "track", [track_id])[track_id]
 
 
 def disable_track_tag_binding(db: Session, relation_id: int) -> dict | None:
-    relation = db.get(TrackTagRelation, relation_id)
-    if relation is None:
-        return None
-    relation.status = "archived"
-    db.commit()
-    tag = db.get(Tag, relation.tag_id)
-    return _tag_binding_dict(relation, tag)
+    return _disable_binding(db, "track", relation_id)
 
 
-def create_hotword(db: Session, payload: HotwordCreate, enqueue_backfill: bool = True) -> dict:
-    name = payload.name.strip()
-    hotword = db.scalar(select(Hotword).where(func.lower(Hotword.name) == name.lower()))
-    if hotword is None:
+def bind_hotword_tag(db: Session, hotword_id: int, payload: TagBindingCreate, enqueue_backfill: bool = True) -> dict:
+    return _bind_tag(db, "hotword", hotword_id, payload, enqueue_backfill)
+
+
+def list_hotword_tag_bindings(db: Session, hotword_id: int) -> list[dict]:
+    return bindings_by_owner(db, "hotword", [hotword_id])[hotword_id]
+
+
+def disable_hotword_tag_binding(db: Session, relation_id: int) -> dict | None:
+    return _disable_binding(db, "hotword", relation_id)
+
+
+def _ensure_hotword(db: Session, payload: HotwordCreate) -> tuple[Hotword, bool]:
+    name = normalized_name(payload.name)
+    hotword = db.scalar(select(Hotword).where(named(Hotword.name, name)))
+    reused = hotword is not None
+    if not reused:
         hotword = Hotword(name=name, description=payload.description, status=payload.status)
         db.add(hotword)
         db.flush()
-    else:
-        hotword.description = payload.description
-        hotword.status = payload.status
-    db.commit()
-    db.refresh(hotword)
-    bind_hotword_tag(
-        db,
-        hotword.id,
-        TagBindingCreate(name=hotword.name, source="system", status=hotword.status),
-        enqueue_backfill=enqueue_backfill,
-    )
-    return hotword_dict(db, hotword)
+    return hotword, reused
+
+
+def create_hotword(db: Session, payload: HotwordCreate, enqueue_backfill: bool = True) -> dict:
+    with tag_write(db):
+        hotword, reused = _ensure_hotword(db, payload)
+        if not reused:
+            attach_tag(db, "hotword", hotword.id, hotword.name, enqueue_backfill=enqueue_backfill)
+        return {**_hotword_dicts(db, [hotword], include_owners=True)[0], "reused": reused}
+
+
+def update_hotword(db: Session, hotword_id: int, payload: HotwordUpdate) -> dict:
+    with tag_write(db):
+        hotword = db.get(Hotword, hotword_id, populate_existing=True)
+        if hotword is None:
+            raise TagError("市场热词不存在", 404)
+        if payload.name is not None:
+            name = normalized_name(payload.name)
+            if name.lower() != hotword.name.strip().lower():
+                if db.scalar(select(Hotword.id).where(named(Hotword.name, name), Hotword.id != hotword_id)):
+                    raise TagError("已有同名市场热词", 409)
+                attach_tag(db, "hotword", hotword_id, name)
+            hotword.name = name
+        if "description" in payload.model_fields_set:
+            hotword.description = payload.description
+        if payload.status is not None:
+            if participation_changed(hotword.status, payload.status):
+                invalidate_rankings(db)
+            hotword.status = payload.status
+        db.flush()
+        return _hotword_dicts(db, [hotword], include_owners=True)[0]
 
 
 def list_hotwords(db: Session, status: str | None = None) -> list[dict]:
     stmt = select(Hotword).order_by(Hotword.name.asc())
     if status:
         stmt = stmt.where(Hotword.status == status)
-    return [hotword_dict(db, hotword) for hotword in db.scalars(stmt)]
+    return _hotword_dicts(db, list(db.scalars(stmt)))
 
 
 def list_hotwords_page(
@@ -281,6 +307,8 @@ def list_hotwords_page(
     q: str | None = None,
     limit: int | None = 50,
     offset: int = 0,
+    *,
+    include_inactive_tags: bool = False,
 ) -> Page[dict]:
     safe_limit = normalize_limit(limit)
     safe_offset = normalize_offset(offset)
@@ -296,7 +324,8 @@ def list_hotwords_page(
         count_stmt = count_stmt.where(condition)
     total = int(db.scalar(count_stmt) or 0)
     rows = list(db.scalars(stmt.limit(safe_limit).offset(safe_offset)))
-    return make_page([hotword_dict(db, hotword) for hotword in rows], total, safe_limit, safe_offset)
+    items = _hotword_dicts(db, rows, include_inactive_tags=include_inactive_tags)
+    return make_page(items, total, safe_limit, safe_offset)
 
 
 def count_hotwords(db: Session, status: str | None = None) -> int:
@@ -323,50 +352,6 @@ def hotword_stats(db: Session, target_date: date | None = None) -> dict[str, int
             or 0
         ),
     }
-
-
-def get_hotword(db: Session, hotword_id: int) -> dict | None:
-    hotword = db.get(Hotword, hotword_id)
-    return hotword_dict(db, hotword) if hotword is not None else None
-
-
-def bind_hotword_tag(db: Session, hotword_id: int, payload: TagBindingCreate, enqueue_backfill: bool = True) -> dict:
-    tag = ensure_tag(db, payload.name, "hotword", payload.source, payload.status)
-    relation = db.scalar(
-        select(HotwordTagRelation).where(HotwordTagRelation.hotword_id == hotword_id, HotwordTagRelation.tag_id == tag.id)
-    )
-    if relation is None:
-        relation = HotwordTagRelation(hotword_id=hotword_id, tag_id=tag.id, source=payload.source, status=payload.status)
-        db.add(relation)
-    else:
-        relation.source = payload.source or relation.source
-        relation.status = payload.status
-    db.commit()
-    db.refresh(relation)
-    if enqueue_backfill:
-        enqueue_tag_backfill(db, tag)
-        db.commit()
-    return _tag_binding_dict(relation, tag)
-
-
-def list_hotword_tag_bindings(db: Session, hotword_id: int) -> list[dict]:
-    rows = db.execute(
-        select(HotwordTagRelation, Tag)
-        .join(Tag, Tag.id == HotwordTagRelation.tag_id)
-        .where(HotwordTagRelation.hotword_id == hotword_id)
-        .order_by(Tag.name.asc())
-    ).all()
-    return [_tag_binding_dict(relation, tag) for relation, tag in rows]
-
-
-def disable_hotword_tag_binding(db: Session, relation_id: int) -> dict | None:
-    relation = db.get(HotwordTagRelation, relation_id)
-    if relation is None:
-        return None
-    relation.status = "archived"
-    db.commit()
-    tag = db.get(Tag, relation.tag_id)
-    return _tag_binding_dict(relation, tag)
 
 
 def create_source_item(db: Session, payload: SourceItemCreate) -> dict:
@@ -691,7 +676,7 @@ def _load_active_tag_tokens(
 ) -> list[tuple[int, str, str]]:
     stmt = select(Tag.id, Tag.name).where(Tag.status == "active")
     if tag_type and tag_type != "all":
-        stmt = stmt.where(Tag.type == tag_type)
+        stmt = stmt.where(has_identity(tag_type, Tag.id))
     if tag_ids is not None:
         stmt = stmt.where(Tag.id.in_(tag_ids))
     tokens: list[tuple[int, str, str]] = []
@@ -891,11 +876,15 @@ def backfill_source_tags(
             conditions.append(SourceItem.source_type == source_type)
 
         scoped_tag_ids = _normalize_backfill_tag_ids(tag_id, tag_ids)
-        tag_tokens = _load_active_tag_tokens(db, tag_type=tag_type, tag_ids=scoped_tag_ids)
-        track_tag_map = load_active_track_tag_map(db, tag_ids=scoped_tag_ids)
-        stock_tag_map = load_active_stock_tag_map(db, tag_ids=scoped_tag_ids)
 
-        if not tag_tokens and not track_tag_map and not stock_tag_map:
+        def load_matches():
+            tokens = _load_active_tag_tokens(db, tag_type=tag_type, tag_ids=scoped_tag_ids)
+            active_ids = [key for key, _, _ in tokens]
+            return tokens, load_active_track_tag_map(db, active_ids), load_active_stock_tag_map(db, active_ids)
+
+        revision = tag_revision(db)
+        tag_tokens, track_tag_map, stock_tag_map = load_matches()
+        if not tag_tokens:
             processed = int(
                 db.scalar(select(func.count(SourceItem.id)).where(SourceItem.id <= upper_id, *conditions)) or 0
             )
@@ -907,6 +896,12 @@ def backfill_source_tags(
                 upper_id=upper_id,
                 batch_size=effective_batch_size,
             ):
+                # 回填可能跨越多次归属变更，每批提交后仅在版本变化时重载映射。
+                if processed:
+                    current = tag_revision(db)
+                    if current != revision:
+                        revision = current
+                        tag_tokens, track_tag_map, stock_tag_map = load_matches()
                 processed += len(batch)
                 inserted += _persist_source_tag_matches_batch(
                     db,
@@ -1133,6 +1128,8 @@ def aggregate_heat(db: Session, now: datetime | None = None) -> JobResult:
                 )
             )
             inserted += 1
+    # 三个窗口同批提交。即使全为空，也必须让读取方知道本轮已完成。
+    set_runtime_state(db, "market_radar", "heat_stat_time", now.isoformat(), commit=False)
     db.commit()
     _RANKINGS_CACHE.clear()
     return JobResult(success=True, message=f"created {inserted} heat snapshots", inserted_count=inserted)
@@ -1165,10 +1162,17 @@ def _heat_event_rows_between(db: Session, start_at: datetime, end_at: datetime):
     ).all()
 
 
+EDGE_ROLES = {
+    "track": ("stock", "track"),
+    "hotword": ("stock", "hotword"),
+    "track_hotword": ("track", "hotword"),
+}
+
+
 def aggregate_edges(db: Session, now: datetime | None = None) -> JobResult:
     now = now or utc_now()
     inserted = 0
-    tags_by_id = {tag.id: tag for tag in db.scalars(select(Tag))}
+    roles = identities_by_tag(db, check_status=True)
     for window, delta in WINDOWS.items():
         since = now - delta
         db.execute(delete(TagEdgeSnapshot).where(TagEdgeSnapshot.window_type == window))
@@ -1180,29 +1184,21 @@ def aggregate_edges(db: Session, now: datetime | None = None) -> JobResult:
         by_source: dict[int, list[int]] = defaultdict(list)
         for source_id, tag_id in source_tags:
             by_source[int(source_id)].append(int(tag_id))
-        edge_sources: dict[tuple[int, int], set[int]] = defaultdict(set)
+        edge_sources: dict[tuple[str, int, int], set[int]] = defaultdict(set)
         for source_id, tag_ids in by_source.items():
-            stock_tags = [tag_id for tag_id in tag_ids if tags_by_id.get(tag_id) and tags_by_id[tag_id].type == "stock"]
-            related_tags = [tag_id for tag_id in tag_ids if tags_by_id.get(tag_id) and tags_by_id[tag_id].type in {"track", "hotword"}]
-            for stock_tag_id in stock_tags:
-                for related_tag_id in related_tags:
-                    edge_sources[(stock_tag_id, related_tag_id)].add(source_id)
-            
-            # Pair track and hotword tags
-            track_tags = [tag_id for tag_id in tag_ids if tags_by_id.get(tag_id) and tags_by_id[tag_id].type == "track"]
-            hotword_tags = [tag_id for tag_id in tag_ids if tags_by_id.get(tag_id) and tags_by_id[tag_id].type == "hotword"]
-            for track_tag_id in track_tags:
-                for hotword_tag_id in hotword_tags:
-                    edge_sources[(track_tag_id, hotword_tag_id)].add(source_id)
+            by_role = defaultdict(set)
+            for tag_id in tag_ids:
+                for kind, participating in roles.get(tag_id, {}).items():
+                    if participating:
+                        by_role[kind].add(tag_id)
+            for edge_type, (left, right) in EDGE_ROLES.items():
+                for first in by_role[left]:
+                    for second in by_role[right]:
+                        if first != second:
+                            edge_sources[edge_type, first, second].add(source_id)
 
-        for (stock_tag_id, related_tag_id), source_ids in edge_sources.items():
-            related = tags_by_id[related_tag_id]
-            stock_tag = tags_by_id[stock_tag_id]
+        for (rel_type, stock_tag_id, related_tag_id), source_ids in edge_sources.items():
             count = len(source_ids)
-            if stock_tag.type == "track" and related.type == "hotword":
-                rel_type = "track_hotword"
-            else:
-                rel_type = related.type or "general"
             db.add(
                 TagEdgeSnapshot(
                     stock_tag_id=stock_tag_id,
@@ -1221,51 +1217,56 @@ def aggregate_edges(db: Session, now: datetime | None = None) -> JobResult:
     return JobResult(success=True, message=f"created {inserted} edge snapshots", inserted_count=inserted)
 
 
-# (tag_type, window) -> (latest_stat, rows)。快照时刻不变就直接复用；aggregate_heat 写完清空。
-# 多进程部署时各进程各自缓存，靠 latest_stat 比对保证不会返回旧一轮的榜单。
-_RANKINGS_CACHE: dict[tuple[str, str], tuple[datetime, list[dict]]] = {}
+# 同一轮快照内，归属和状态修改也会使各进程缓存失效。
+_RANKINGS_CACHE: dict[tuple[str, str], tuple[tuple, list[dict]]] = {}
 
 
-def _latest_heat_stat_time(db: Session, window: str) -> datetime | None:
-    return db.scalar(select(func.max(TagHeatSnapshot.stat_time)).where(TagHeatSnapshot.window_type == window))
+def latest_heat_stat_time(db: Session) -> datetime | None:
+    value = db.scalar(select(RuntimeState.state_value).where(
+        RuntimeState.namespace == "market_radar", RuntimeState.state_key == "heat_stat_time"
+    ))
+    if not value:
+        # 首次运行新版聚合前，沿用全市场最后一轮快照时间。
+        return db.scalar(select(func.max(TagHeatSnapshot.stat_time)))
+    stat = datetime.fromisoformat(value)
+    return stat.replace(tzinfo=None) if db.get_bind().dialect.name == "sqlite" else stat
 
 
 def cached_latest_rankings(db: Session, tag_type: str, window: str) -> list[dict]:
-    latest_stat = _latest_heat_stat_time(db, window)
+    if window not in WINDOWS:
+        raise TagError("不支持的排名时间窗口")
+    if tag_type != "all" and tag_type not in OWNERS:
+        raise TagError("未知标签类别")
+    latest_stat = latest_heat_stat_time(db)
     if latest_stat is None:
         return []
+    version = (db.get_bind(), latest_stat, tag_revision(db))
     cached = _RANKINGS_CACHE.get((tag_type, window))
-    if cached is not None and cached[0] == latest_stat:
+    if cached is not None and cached[0] == version:
         return cached[1]
     rows = latest_rankings(db, tag_type, window, latest_stat)
-    _RANKINGS_CACHE[(tag_type, window)] = (latest_stat, rows)
+    _RANKINGS_CACHE[(tag_type, window)] = (version, rows)
     return rows
 
 
 def latest_rankings(db: Session, tag_type: str, window: str, latest_stat: datetime | None = None) -> list[dict]:
-    latest_stat = latest_stat or _latest_heat_stat_time(db, window)
+    latest_stat = latest_stat or latest_heat_stat_time(db)
     if latest_stat is None:
+        return []
+    rows = db.execute(_rank_query(window, latest_stat, tag_type)).all()
+    if not rows:
         return []
     previous_stat = rank_change_reference_stat_time(db, window, latest_stat)
     previous_ranks = {}
     if previous_stat is not None:
         previous_ranks = _rank_no_by_tag_for_snapshot(db, window, previous_stat, tag_type)
-    stmt = select(TagHeatSnapshot, Tag).join(Tag, Tag.id == TagHeatSnapshot.tag_id).where(
-        TagHeatSnapshot.window_type == window, TagHeatSnapshot.stat_time == latest_stat
-    )
-    if tag_type != "all":
-        stmt = stmt.where(Tag.type == tag_type)
-    if window == "24h":
-        stmt = stmt.where(TagHeatSnapshot.trigger_count >= 2)
-    stmt = stmt.order_by(TagHeatSnapshot.rank_no.asc())
-    rows = db.execute(stmt).all()
+    tags = tag_payloads(db, (tag for _, tag in rows))
     result = []
-    current_ranks = _rank_no_by_tag_for_rows(rows, tag_type)
-    for snapshot, tag in rows:
-        current_rank_no = current_ranks[int(snapshot.tag_id)]
+    for current_rank_no, (snapshot, tag) in enumerate(rows, start=1):
         snapshot_data = _snapshot_dict(snapshot)
         snapshot_data["rank_no"] = current_rank_no
-        result.append(dict(snapshot_data, **_rank_movement_dict(snapshot, previous_ranks, current_rank_no), tag=_tag_dict(tag)))
+        movement = _rank_movement_dict(previous_ranks.get(snapshot.tag_id), current_rank_no)
+        result.append(dict(snapshot_data, **movement, tag=tags[tag.id]))
     return result
 
 
@@ -1283,7 +1284,7 @@ def tag_trend(db: Session, tag_id: int, window_type: str = DEFAULT_HEAT_WINDOW, 
     return list(reversed(list(db.scalars(stmt))))
 
 
-def tag_trend_points(db: Session, tag_id: int, window_type: str) -> list[dict]:
+def tag_trend_points(db: Session, tag_id: int, window_type: str, tag_type: str = "all") -> list[dict]:
     """Web 趋势图用：只取该标签最近一个快照往前 TREND_RANGES 的跨度，点数超过 TREND_MAX_POINTS 时降采样。"""
     if window_type not in WINDOWS:
         raise ValueError(f"unsupported window_type: {window_type}")
@@ -1304,8 +1305,15 @@ def tag_trend_points(db: Session, tag_id: int, window_type: str) -> list[dict]:
             bucket = min(int((row.stat_time - start_at).total_seconds() // bucket_seconds), TREND_MAX_POINTS - 1)
             last_by_bucket[bucket] = row
         rows = list(last_by_bucket.values())
+    if not rows:
+        return []
+    current = latest_heat_stat_time(db)
+    times = [row.stat_time for row in rows if row.trigger_count >= min_ranking_hits(window_type)
+             and (row.stat_time != end_at or row.stat_time == current)]
+    positions = tag_rank_positions(db, tag_type, window_type, {tag_id}, times)
     return [
-        {"stat_time": row.stat_time, "heat_score": row.heat_score, "trigger_count": row.trigger_count, "rank_no": row.rank_no}
+        {"stat_time": row.stat_time, "heat_score": row.heat_score, "trigger_count": row.trigger_count,
+         "rank_no": positions.get((tag_id, row.stat_time))}
         for row in rows
     ]
 
@@ -1331,25 +1339,76 @@ def rank_change_reference_stat_time(db: Session, window: str, latest_stat: datet
     )
 
 
-def _rank_no_by_tag_for_snapshot(db: Session, window: str, stat_time: datetime, tag_type: str) -> dict[int, int]:
-    stmt = select(TagHeatSnapshot.tag_id, TagHeatSnapshot.rank_no).where(
-        TagHeatSnapshot.window_type == window,
-        TagHeatSnapshot.stat_time == stat_time,
+_RANK_ORDER = (TagHeatSnapshot.rank_no, TagHeatSnapshot.tag_id)
+
+
+def _heat_scope(window: str, tag_type: str, snapshot=TagHeatSnapshot):
+    stmt = select(snapshot, Tag).join(Tag, Tag.id == snapshot.tag_id).where(
+        snapshot.window_type == window, Tag.status == "active"
     )
     if tag_type != "all":
-        stmt = stmt.join(Tag, Tag.id == TagHeatSnapshot.tag_id).where(Tag.type == tag_type)
-    if window == "24h":
-        stmt = stmt.where(TagHeatSnapshot.trigger_count >= 2)
-    rows = list(db.execute(stmt.order_by(TagHeatSnapshot.rank_no.asc())))
-    if tag_type == "all":
-        return {int(tag_id): int(rank_no) for tag_id, rank_no in rows}
-    return {int(tag_id): index for index, (tag_id, _rank_no) in enumerate(rows, start=1)}
+        stmt = stmt.where(has_identity(tag_type, Tag.id, participating=True))
+    return stmt
 
 
-def _rank_no_by_tag_for_rows(rows: list[tuple[TagHeatSnapshot, Tag]], tag_type: str) -> dict[int, int]:
-    if tag_type == "all":
-        return {int(snapshot.tag_id): int(snapshot.rank_no) for snapshot, _tag in rows}
-    return {int(snapshot.tag_id): index for index, (snapshot, _tag) in enumerate(rows, start=1)}
+def latest_tag_heats(db: Session, tag_type: str, window: str, tag_ids: set[int], stat_time: datetime) -> dict:
+    """只读取本轮有效预警目标的快照，不要求达到上榜门槛。"""
+    snap = TagHeatSnapshot
+    stmt = _heat_scope(window, tag_type).where(snap.stat_time == stat_time).with_only_columns(
+        snap.tag_id, Tag.name, snap.heat_score, snap.trigger_count
+    )
+    return {
+        row.tag_id: row for batch in id_batches(tag_ids)
+        for row in db.execute(stmt.where(snap.tag_id.in_(batch)))
+    }
+
+
+def min_ranking_hits(window: str) -> int:
+    return 2 if window == "24h" else 0
+
+
+def _ranked_snapshots(window: str, tag_type: str, snapshot=TagHeatSnapshot):
+    stmt = _heat_scope(window, tag_type, snapshot)
+    if minimum := min_ranking_hits(window):
+        stmt = stmt.where(snapshot.trigger_count >= minimum)
+    return stmt
+
+
+def tag_rank_positions(db: Session, tag_type: str, window: str, tag_ids: set[int],
+                       stat_times: list[datetime]) -> dict[tuple[int, datetime], int]:
+    """趋势与预警只取指定标签的名次，不组装完整榜单。"""
+    if not tag_ids or not stat_times:
+        return {}
+    snap = TagHeatSnapshot
+    scope = _ranked_snapshots(window, tag_type)
+    if len(tag_ids) == 1:
+        # 每个采样时刻只数排在目标之前的有效标签，避免按全时段最差名次扫描。
+        target = aliased(snap)
+        count = scope.with_only_columns(func.count()).where(
+            snap.stat_time == target.stat_time, snap.rank_no <= target.rank_no,
+            or_(snap.rank_no < target.rank_no, snap.tag_id <= target.tag_id),
+        ).correlate(target).scalar_subquery()
+        stmt = _ranked_snapshots(window, tag_type, target).where(
+            target.tag_id == next(iter(tag_ids)), target.stat_time.in_(stat_times)
+        ).with_only_columns(target.tag_id, target.stat_time, count)
+        return {(key, stat): rank for key, stat, rank in db.execute(stmt)}
+
+    # 多个预警目标按时间分区一次排名，再过滤目标，避免逐标签计算。
+    ranks = scope.where(snap.stat_time.in_(stat_times)).with_only_columns(
+        snap.tag_id, snap.stat_time,
+        func.row_number().over(partition_by=snap.stat_time, order_by=_RANK_ORDER).label("position"),
+    ).subquery()
+    return {(key, stat): rank for batch in id_batches(tag_ids)
+            for key, stat, rank in db.execute(select(ranks).where(ranks.c.tag_id.in_(batch)))}
+
+
+def _rank_query(window: str, stat_time: datetime, tag_type: str):
+    return _ranked_snapshots(window, tag_type).where(TagHeatSnapshot.stat_time == stat_time).order_by(*_RANK_ORDER)
+
+
+def _rank_no_by_tag_for_snapshot(db: Session, window: str, stat_time: datetime, tag_type: str) -> dict[int, int]:
+    stmt = _rank_query(window, stat_time, tag_type).with_only_columns(TagHeatSnapshot.tag_id)
+    return {tag_id: index for index, tag_id in enumerate(db.scalars(stmt), start=1)}
 
 
 def graph_edges(db: Session, related_type: str, window: str) -> dict:
@@ -1364,20 +1423,26 @@ def graph_edges(db: Session, related_type: str, window: str) -> dict:
         )
     )
     tag_ids = {edge.stock_tag_id for edge in edges} | {edge.related_tag_id for edge in edges}
-    tags = {tag.id: tag for tag in db.scalars(select(Tag).where(Tag.id.in_(tag_ids)))} if tag_ids else {}
-    return {
-        "nodes": [_tag_dict(tag) for tag in tags.values()],
-        "edges": [
-            {
-                "stock_tag": _tag_dict(tags[edge.stock_tag_id]) if edge.stock_tag_id in tags else None,
-                "related_tag": _tag_dict(tags[edge.related_tag_id]) if edge.related_tag_id in tags else None,
-                "weight": edge.weight,
-                "source_count": edge.source_count,
-                "latest_source_item_id": edge.latest_source_item_id,
-            }
-            for edge in edges
-        ],
+    roles = identities_by_tag(db, tag_ids, check_status=True)
+    tags = {
+        tag.id: tag_payload(tag, roles[tag.id])
+        for ids in id_batches(tag_ids)
+        for tag in db.scalars(select(Tag).where(Tag.id.in_(ids)))
     }
+    left, right = EDGE_ROLES[related_type]
+    nodes = {}
+    result = []
+    for edge in edges:
+        first, second = (edge.stock_tag_id, left), (edge.related_tag_id, right)
+        if first[0] == second[0] or not roles[first[0]].get(left) or not roles[second[0]].get(right):
+            continue
+        for key in (first, second):
+            nodes[key] = dict(tags[key[0]], role=key[1])
+        result.append({
+            "stock_tag": nodes[first], "related_tag": nodes[second], "weight": edge.weight,
+            "source_count": edge.source_count, "latest_source_item_id": edge.latest_source_item_id,
+        })
+    return {"nodes": list(nodes.values()), "edges": result}
 
 
 def _normalize_ai_suggestion_text(value: str | None) -> str:
@@ -1448,58 +1513,54 @@ def get_ai_tag_suggestion(db: Session, suggestion_id: int) -> AiTagSuggestion | 
 
 
 def approve_ai_tag_suggestion(db: Session, suggestion: AiTagSuggestion, payload: AiTagSuggestionApprove) -> AiTagSuggestion:
-    final_name = (payload.final_tag_name or suggestion.final_tag_name or suggestion.suggested_text).strip()
-    tag = ensure_tag(db, final_name, payload.target_type, "ai", "active")
-    if payload.target_type == "stock":
-        if payload.target_id is None:
-            raise ValueError("target_id is required for stock")
-        bind_stock_tag(db, payload.target_id, TagBindingCreate(name=tag.name, source="ai", status="active"))
-    elif payload.target_type == "track":
-        from invest_assistant.modules.track_discovery.models import Track
-        from invest_assistant.modules.track_discovery.schemas import TrackCreate
-        from invest_assistant.modules.track_discovery.service import create_track
+    with tag_write(db):
+        db.refresh(suggestion, with_for_update=True)
+        if suggestion.status != "pending":
+            raise TagError("推荐词已处理", 409)
+        final_name = normalized_name(
+            (payload.final_tag_name or "").strip() or (suggestion.final_tag_name or "").strip() or suggestion.suggested_text
+        )
+        kind, object_id = payload.target_type, payload.target_id
+        if kind not in OWNERS:
+            raise ValueError("target_type must be stock, track, or hotword")
+        if object_id is None:
+            if kind == "stock":
+                raise ValueError("target_id is required for stock")
+            target_name = (payload.target_name or "").strip() or final_name
+            if kind == "track":
+                from invest_assistant.modules.track_discovery.schemas import TrackCreate
+                from invest_assistant.modules.track_discovery.service import ensure_track
 
-        track_id = payload.target_id
-        if track_id is None:
-            if not payload.target_name:
-                raise ValueError("target_name is required for track")
-            track = create_track(db, TrackCreate(name=payload.target_name, status="candidate"), enqueue_backfill=False)
-            track_id = int(track["id"])
-        elif db.get(Track, track_id) is None:
-            raise ValueError("track not found")
-        bind_track_tag(db, track_id, TagBindingCreate(name=tag.name, source="ai", status="active"))
-    elif payload.target_type == "hotword":
-        hotword_id = payload.target_id
-        if hotword_id is None:
-            hotword = create_hotword(db, HotwordCreate(name=payload.target_name or final_name, status="active"), enqueue_backfill=False)
-            hotword_id = int(hotword["id"])
-        elif db.get(Hotword, hotword_id) is None:
-            raise ValueError("hotword not found")
-        bind_hotword_tag(db, hotword_id, TagBindingCreate(name=tag.name, source="ai", status="active"))
-    else:
-        raise ValueError("target_type must be stock, track, or hotword")
-    suggestion.final_tag_name = final_name
-    suggestion.final_tag_id = tag.id
-    suggestion.status = "approved"
-    db.commit()
-    db.refresh(suggestion)
+                owner, reused = ensure_track(db, TrackCreate(name=target_name))
+            else:
+                owner, reused = _ensure_hotword(db, HotwordCreate(name=target_name))
+            object_id = owner.id
+            # 推荐词与对象同名时只建立一次归属，保留审核来源。
+            if not reused and owner.name.lower() != final_name.lower():
+                attach_tag(db, kind, object_id, owner.name)
+        _, tag = attach_tag(db, kind, object_id, final_name, "ai")
+        suggestion.final_tag_name = tag.name
+        suggestion.final_tag_id = tag.id
+        suggestion.status = "approved"
     return suggestion
 
 
 def reject_ai_tag_suggestion(db: Session, suggestion: AiTagSuggestion) -> AiTagSuggestion:
-    suggestion.status = "rejected"
-    suggestion.rejected_count = int(suggestion.rejected_count or 0) + 1
-    db.commit()
-    db.refresh(suggestion)
+    with tag_write(db):
+        db.refresh(suggestion, with_for_update=True)
+        if suggestion.status != "pending":
+            raise TagError("推荐词已处理", 409)
+        suggestion.status = "rejected"
+        suggestion.rejected_count = int(suggestion.rejected_count or 0) + 1
     return suggestion
 
 
 def restore_ai_tag_suggestion(db: Session, suggestion: AiTagSuggestion) -> AiTagSuggestion:
-    if suggestion.status != "rejected":
-        raise ValueError("suggestion is not rejected")
-    suggestion.status = "pending"
-    db.commit()
-    db.refresh(suggestion)
+    with tag_write(db):
+        db.refresh(suggestion, with_for_update=True)
+        if suggestion.status != "rejected":
+            raise ValueError("suggestion is not rejected")
+        suggestion.status = "pending"
     return suggestion
 
 
@@ -1518,6 +1579,7 @@ def _source_tags_by_item(db: Session, source_item_ids: list[int]) -> dict[int, l
         .order_by(SourceTag.source_item_id.asc(), Tag.name.asc())
     ).all()
     tags_by_item: dict[int, list[dict]] = defaultdict(list)
+    tags = tag_payloads(db, (tag for _, tag in rows))
     for source_tag, tag in rows:
         tags_by_item[int(source_tag.source_item_id)].append(
             {
@@ -1528,7 +1590,7 @@ def _source_tags_by_item(db: Session, source_item_ids: list[int]) -> dict[int, l
                 "confidence": source_tag.confidence,
                 "extractor": source_tag.extractor,
                 "created_at": source_tag.created_at,
-                "tag": _tag_dict(tag),
+                "tag": tags[tag.id],
             }
         )
     return tags_by_item
@@ -1556,27 +1618,14 @@ def _source_item_dict_from_tags(item: SourceItem, source_tags: list[dict]) -> di
     }
 
 
-def hotword_dict(db: Session, hotword: Hotword) -> dict:
-    return {
-        "id": hotword.id,
-        "name": hotword.name,
-        "description": hotword.description,
-        "status": hotword.status,
-        "tags": list_hotword_tag_bindings(db, hotword.id),
-        "created_at": hotword.created_at,
-        "updated_at": hotword.updated_at,
-    }
-
-
-def _tag_binding_dict(relation, tag: Tag | None) -> dict:
-    return {
-        "id": relation.id,
-        "tag": _tag_dict(tag) if tag is not None else None,
-        "source": relation.source,
-        "status": relation.status,
-        "created_at": relation.created_at,
-        "updated_at": relation.updated_at,
-    }
+def _hotword_dicts(db: Session, rows: list[Hotword], *, include_owners: bool = False,
+                   include_inactive_tags: bool = True) -> list[dict]:
+    bindings = bindings_by_owner(db, "hotword", (row.id for row in rows), include_owners=include_owners,
+                                 include_inactive=include_inactive_tags)
+    return [{
+        "id": row.id, "name": row.name, "description": row.description, "status": row.status,
+        "tags": bindings[row.id], "created_at": row.created_at, "updated_at": row.updated_at,
+    } for row in rows]
 
 
 def _snapshot_dict(snapshot: TagHeatSnapshot) -> dict:
@@ -1594,11 +1643,10 @@ def _snapshot_dict(snapshot: TagHeatSnapshot) -> dict:
     }
 
 
-def _rank_movement_dict(snapshot: TagHeatSnapshot, previous_ranks: dict[int, int], current_rank_no: int | None = None) -> dict:
-    previous_rank = previous_ranks.get(int(snapshot.tag_id))
+def _rank_movement_dict(previous_rank: int | None, current_rank_no: int) -> dict:
     if previous_rank is None:
         return {"previous_rank_no": None, "rank_change": None, "rank_movement": "new"}
-    rank_change = int(previous_rank) - int(current_rank_no if current_rank_no is not None else snapshot.rank_no)
+    rank_change = previous_rank - current_rank_no
     if rank_change > 0:
         movement = "up"
     elif rank_change < 0:
@@ -1606,18 +1654,6 @@ def _rank_movement_dict(snapshot: TagHeatSnapshot, previous_ranks: dict[int, int
     else:
         movement = "flat"
     return {"previous_rank_no": previous_rank, "rank_change": rank_change, "rank_movement": movement}
-
-
-def _tag_dict(tag: Tag) -> dict:
-    return {
-        "id": tag.id,
-        "name": tag.name,
-        "type": tag.type,
-        "source": tag.source,
-        "status": tag.status,
-        "created_at": tag.created_at,
-        "updated_at": tag.updated_at,
-    }
 
 
 def ai_suggestion_from_hotword_payload(name: str, score: int | float | None, reason: str | None, ext: dict | None = None) -> AiTagSuggestionCreate:

@@ -58,7 +58,7 @@ def test_stock_detail_aggregates_current_stock_research_data():
     db = make_session()
     stock = Stock(stock_code="000333", stock_name="美的集团", symbol="000333.SZ", exchange="SZ")
     track = Track(name="智能家电", status="active")
-    tag = Tag(name="白电龙头", type="stock", source="manual", status="active")
+    tag = Tag(name="白电龙头", source="manual", status="active")
     db.add_all([stock, track, tag])
     db.flush()
     db.add_all(
@@ -90,7 +90,7 @@ def test_stock_detail_aggregates_current_stock_research_data():
             ),
         ]
     )
-    other_tag = Tag(name="光伏", type="track", source="manual", status="active")
+    other_tag = Tag(name="光伏", source="manual", status="active")
     tagged = KnowledgeNote(title="份额提升", content="空调和海外业务份额继续提升。", note_type="", status="active")
     archived = KnowledgeNote(title="旧判断", content="已归档的判断", note_type="", status="archived")
     unrelated = KnowledgeNote(title="光伏", content="与美的无关", note_type="", status="active")

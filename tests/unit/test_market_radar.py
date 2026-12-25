@@ -50,10 +50,10 @@ def test_tag_trend_endpoint_returns_slim_points_for_window(monkeypatch):
     app.dependency_overrides[get_current_user] = lambda: object()
     app.dependency_overrides[get_db] = lambda: object()
     point = {"stat_time": datetime(2026, 6, 5, 21, 18, 48), "heat_score": 63.0, "trigger_count": 6, "rank_no": 1}
-    monkeypatch.setattr(market_radar_service, "tag_trend_points", lambda db, tag_id, window_type: [point] if window_type == "24h" else [])
+    monkeypatch.setattr(market_radar_service, "tag_trend_points", lambda db, tag_id, window_type, tag_type: [point] if (window_type, tag_type) == ("24h", "track") else [])
     client = TestClient(app, raise_server_exceptions=False)
 
-    response = client.get("/api/market-radar/tags/4/trend", params={"window": "24h"})
+    response = client.get("/api/market-radar/tags/4/trend", params={"window": "24h", "type": "track"})
     invalid = client.get("/api/market-radar/tags/4/trend", params={"window": "1y"})
 
     assert response.status_code == 200
@@ -89,6 +89,7 @@ def test_market_radar_source_item_hotword_and_ai_suggestion_flow():
     )
     assert source.status_code == 200
     assert {item["tag"]["name"] for item in source.json()["source_tags"]} == {"平安银行", "降息"}
+    assert all("owners" not in item["tag"] for item in source.json()["source_tags"])
 
     suggestion = client.post(
         "/api/market-radar/ai-tag-suggestions",
@@ -104,6 +105,26 @@ def test_market_radar_source_item_hotword_and_ai_suggestion_flow():
     assert "suggested_type" not in suggestion.json()
     assert approved.status_code == 200
     assert approved.json()["status"] == "approved"
+
+    hotword_id = hotword.json()["id"]
+    for state in ["archived", "active"]:
+        result = client.put(f"/api/market-radar/hotwords/{hotword_id}", json={"status": state}, headers=headers)
+        assert result.status_code == 200 and result.json()["status"] == state
+        assert result.json()["description"] == "货币政策热词"
+    track_id = client.get("/api/market-radar/tags?type=track", headers=headers).json()[0]["owners"][0]["id"]
+    for prefix, owner_id in [
+        ("stock-analysis/stocks", stock_id),
+        ("track-discovery/tracks", track_id),
+        ("market-radar/hotwords", hotword_id),
+    ]:
+        path = f"/api/{prefix}"
+        row = client.get(f"{path}/{owner_id}/tags", headers=headers).json()[0]
+        url = f"tag-relations/{row['id']}"
+        assert client.delete(f"{path}/{url}", headers=headers).json()["status"] == "archived"
+        assert client.post(f"{path}/{owner_id + 1000}/{url}/restore", headers=headers).status_code == 404
+        restored = client.post(f"{path}/{owner_id}/{url}/restore", headers=headers)
+        assert restored.status_code == 200 and restored.json()["status"] == "active"
+        assert restored.json()["id"] == row["id"] and restored.json()["tag"]["id"] == row["tag"]["id"]
 
 
 def test_rule_extraction_heat_and_graph_jobs_use_tag_words():
@@ -206,7 +227,7 @@ def test_track_hotword_graph_endpoint(monkeypatch):
     app.dependency_overrides[get_db] = lambda: object()
 
     mock_data = {
-        "nodes": [{"id": 1, "name": "AI算力", "type": "track", "status": "active"}],
+        "nodes": [{"id": 1, "name": "AI算力", "types": ["track"], "role": "track", "status": "active"}],
         "edges": [],
     }
     monkeypatch.setattr(market_radar_service, "graph_edges", lambda db, related_type, window: mock_data)

@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { createKnowledgeNote } from "../../api/knowledge";
 import type { KnowledgeNote } from "../../api/knowledge";
 import type { TagBinding } from "../../types/api";
+import { isActiveBinding, preferredTag } from "./tagBindings";
 import { EmptyAction } from "./EmptyAction";
 import { WorkbenchCard } from "./WorkbenchCard";
 
@@ -33,15 +34,12 @@ export function EntityNotesPanel({
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form] = Form.useForm<NoteFormValues>();
-  const tagOptions = useMemo(
-    () => tags.filter((item) => item.status === "active").map((item) => ({ value: item.tag.id, label: `#${item.tag.name}` })),
-    [tags]
-  );
+  const active = useMemo(() => tags.filter(isActiveBinding).map((item) => item.tag), [tags]);
+  const tagOptions = active.map((tag) => ({ value: tag.id, label: `#${tag.name}` }));
 
   function openComposer() {
-    const active = tags.filter((item) => item.status === "active");
-    const preferred = active.find((item) => item.tag.name === defaultTagName) ?? active[0];
-    form.setFieldsValue({ content: "", tag_ids: preferred ? [preferred.tag.id] : [] });
+    const preferred = preferredTag(active, defaultTagName);
+    form.setFieldsValue({ content: "", tag_ids: preferred ? [preferred.id] : [] });
     setOpen(true);
   }
 
@@ -66,8 +64,8 @@ export function EntityNotesPanel({
           <Button size="small" type="primary" disabled={!tagOptions.length} onClick={openComposer}>记一笔</Button>
         </div>
         <div className="stock-detail-panel-section first">
-          {!tagOptions.length ? (
-            <EmptyAction description="还没有绑定标签，先在标签关系里绑定标签，笔记打上同一标签即可归属到这里" />
+          {!notes.length && !tagOptions.length ? (
+            <EmptyAction description={tags.some((item) => item.status === "active") ? "暂无笔记" : "还没有绑定标签"} />
           ) : !notes.length ? (
             <EmptyAction description="暂无笔记。给笔记打上这里绑定的标签，就会出现在这里" />
           ) : (

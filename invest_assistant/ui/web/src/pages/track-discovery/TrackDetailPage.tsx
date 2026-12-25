@@ -1,3 +1,6 @@
+import { isActiveBinding } from "../../components/common/tagBindings";
+import { TagBindingsPanel } from "../../components/common/TagBindingsPanel";
+import { showTagError } from "../../components/common/TagIdentities";
 import { Button, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag, Typography, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { EChartsOption } from "echarts";
@@ -23,10 +26,8 @@ import { PageHeader } from "../../components/common/PageHeader";
 import { WorkbenchCard } from "../../components/common/WorkbenchCard";
 import { useAsyncData } from "../../hooks/useAsyncData";
 import type {
-  TagBinding,
   Track,
   TrackSegment,
-  TrackTrendSnapshot,
   TrackDetail,
   TrackDetailHeatTrend,
   TrackTrendSnapshotBrief,
@@ -200,7 +201,12 @@ export function TrackDetailPage() {
 
   async function submitEdit() {
     const values = await editForm.validateFields();
-    await updateTrack(trackId, values);
+    try {
+      await updateTrack(trackId, values);
+    } catch (error) {
+      showTagError(error);
+      return;
+    }
     message.success("赛道已更新");
     setEditOpen(false);
     await detail.refresh();
@@ -316,7 +322,8 @@ export function TrackDetailPage() {
                   )
                 },
                 { key: "stocks", label: "关联标的", children: <StocksTab data={data} onAdd={() => setStockOpen(true)} /> },
-                { key: "tags", label: "标签关系", children: <TagsTab data={data} /> },
+                { key: "tags", label: "标签关系", children: <WorkbenchCard><TagBindingsPanel key={data.track.id} kind="track" ownerId={data.track.id}
+                  bindings={data.tags} loading={detail.loading} error={detail.error} onChange={detail.refresh} /></WorkbenchCard> },
                 { key: "snapshots", label: "趋势快照", children: <SnapshotsTab data={data} onAdd={() => setSnapshotOpen(true)} /> }
               ]}
             />
@@ -443,6 +450,7 @@ function TrackDetailActions({
 }
 
 function TrackIdentityPanel({ data }: { data: TrackDetail }) {
+  const tags = data.tags.filter(isActiveBinding);
   return (
     <WorkbenchCard>
       <div className="track-detail-identity">
@@ -470,7 +478,7 @@ function TrackIdentityPanel({ data }: { data: TrackDetail }) {
           <div className="track-detail-metric tags">
             <span>关联标签</span>
             <div className="track-detail-tags">
-              {data.tags.length ? data.tags.map((item) => <Tag key={item.id}>{item.tag?.name || "-"}</Tag>) : <strong>-</strong>}
+              {tags.length ? tags.map((item) => <Tag key={item.id}>{item.tag?.name || "-"}</Tag>) : <strong>-</strong>}
             </div>
           </div>
           <Metric label="绑定标的" value={String(data.summary.bound_stock_count)} />
@@ -818,26 +826,6 @@ function StocksTab({ data, onAdd }: { data: TrackDetail; onAdd: () => void }) {
           <Button size="small" type="primary" onClick={onAdd}>绑定标的</Button>
         </div>
         <Table rowKey="id" size="small" dataSource={data.stocks} columns={columns} pagination={{ defaultPageSize: 10 }} scroll={{ x: 850 }} />
-      </div>
-    </WorkbenchCard>
-  );
-}
-
-function TagsTab({ data }: { data: TrackDetail }) {
-  const columns: ColumnsType<TagBinding> = [
-    { title: "标签", render: (_, record) => record.tag?.name || "-" },
-    { title: "类型", render: (_, record) => record.tag?.type || "-" },
-    { title: "来源", dataIndex: "source", width: 110, render: (value) => value || "-" },
-    { title: "状态", dataIndex: "status", width: 110 },
-    { title: "更新", dataIndex: "updated_at", width: 150, render: formatTime }
-  ];
-  return (
-    <WorkbenchCard>
-      <div className="track-detail-panel">
-        <div className="track-detail-panel-toolbar">
-          <span>标签关系</span>
-        </div>
-        <Table rowKey="id" size="small" dataSource={data.tags} columns={columns} pagination={false} />
       </div>
     </WorkbenchCard>
   );

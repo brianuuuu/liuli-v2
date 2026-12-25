@@ -881,9 +881,9 @@ def test_mcp_create_note_auto_matches_bound_entity_tags_while_staying_ungrouped(
     db.add_all([stock, track, hotword])
     db.flush()
 
-    stock_tag = Tag(name="联影医疗", type="stock", source="test", status="active")
-    track_tag = Tag(name="医疗器械", type="track", source="test", status="active")
-    hotword_tag = Tag(name="招采", type="hotword", source="test", status="active")
+    stock_tag = Tag(name="联影医疗", source="test", status="active")
+    track_tag = Tag(name="医疗器械", source="test", status="active")
+    hotword_tag = Tag(name="招采", source="test", status="active")
     db.add_all([stock_tag, track_tag, hotword_tag])
     db.flush()
 

@@ -445,6 +445,6 @@ def test_candidate_delete_cleans_new_track_children_and_stock_bindings(db_sessio
     assert db_session.scalar(select(TrackTrendSnapshot).where(TrackTrendSnapshot.track_id == track["id"])) is None
     assert db_session.scalar(select(TrackStatusHistory).where(TrackStatusHistory.track_id == track["id"])) is None
     assert db_session.scalar(select(StockTrackRelation).where(StockTrackRelation.track_id == track["id"])) is None
-    assert db_session.scalar(select(Tag).where(Tag.name == "低空经济")) is None
-    assert db_session.scalar(select(KnowledgeNoteTagRelation).where(KnowledgeNoteTagRelation.note_id == note.id)) is None
+    assert db_session.scalar(select(Tag).where(Tag.name == "低空经济")) is not None
+    assert db_session.scalar(select(KnowledgeNoteTagRelation).where(KnowledgeNoteTagRelation.note_id == note.id)) is not None
     assert db_session.get(KnowledgeNote, note.id) is not None

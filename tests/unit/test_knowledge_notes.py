@@ -36,7 +36,7 @@ def make_session(name: str):
 
 
 def add_tag(db, name: str) -> Tag:
-    tag = Tag(name=name, type="track", source="test", status="active")
+    tag = Tag(name=name, source="test", status="active")
     db.add(tag)
     db.commit()
     db.refresh(tag)
@@ -247,14 +247,14 @@ def test_create_note_auto_matches_bound_stock_and_track_tags_and_merges_manual_t
         db.add_all([stock, track, linked_track, hotword])
         db.flush()
 
-        stock_tag = Tag(name="联影医疗", type="stock", source="test", status="active")
-        track_tag = Tag(name="算力电源", type="track", source="test", status="active")
-        linked_track_tag = Tag(name="医疗器械", type="track", source="test", status="active")
-        hotword_tag = Tag(name="招采", type="hotword", source="test", status="active")
-        unbound_tag = Tag(name="回暖", type=None, source="test", status="active")
-        inactive_tag = Tag(name="停用标的", type="stock", source="test", status="inactive")
-        inactive_rel_tag = Tag(name="解绑标的", type="stock", source="test", status="active")
-        manual_tag = Tag(name="复盘方法", type=None, source="test", status="active")
+        stock_tag = Tag(name="联影医疗", source="test", status="active")
+        track_tag = Tag(name="算力电源", source="test", status="active")
+        linked_track_tag = Tag(name="医疗器械", source="test", status="active")
+        hotword_tag = Tag(name="招采", source="test", status="active")
+        unbound_tag = Tag(name="回暖", source="test", status="active")
+        inactive_tag = Tag(name="停用标的", source="test", status="inactive")
+        inactive_rel_tag = Tag(name="解绑标的", source="test", status="active")
+        manual_tag = Tag(name="复盘方法", source="test", status="active")
         db.add_all([stock_tag, track_tag, linked_track_tag, hotword_tag, unbound_tag, inactive_tag, inactive_rel_tag, manual_tag])
         db.flush()
 
@@ -298,8 +298,8 @@ def test_create_note_ascii_tag_uses_non_alnum_boundaries_and_is_case_insensitive
         db.add(track)
         db.flush()
 
-        ai_tag = Tag(name="AI", type="track", source="test", status="active")
-        aidc_tag = Tag(name="AIDC", type="track", source="test", status="active")
+        ai_tag = Tag(name="AI", source="test", status="active")
+        aidc_tag = Tag(name="AIDC", source="test", status="active")
         db.add_all([ai_tag, aidc_tag])
         db.flush()
 
@@ -325,7 +325,7 @@ def test_update_note_does_not_re_add_removed_auto_matched_tags():
         stock = Stock(stock_code="688271", stock_name="联影医疗", exchange="SH", status="active")
         db.add(stock)
         db.flush()
-        stock_tag = Tag(name="联影医疗", type="stock", source="test", status="active")
+        stock_tag = Tag(name="联影医疗", source="test", status="active")
         db.add(stock_tag)
         db.flush()
         db.add(StockTagRelation(stock_id=stock.id, tag_id=stock_tag.id, status="active"))

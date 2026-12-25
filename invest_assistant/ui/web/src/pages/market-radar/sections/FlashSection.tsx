@@ -1,3 +1,4 @@
+import { tagLabels } from "../../../components/common/tagBindings";
 import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import { Button, Drawer, Input, Select, Space, Tag, Typography, message } from "antd";
 import { UIEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -356,7 +357,7 @@ export function FlashSection() {
                                   toggleTagFilter(tag);
                                 }}
                               >
-                                {tag.name}
+                                {tag.name}{tag.types.length ? " · " + tag.types.map((kind) => tagLabels[kind]).join("/") : ""}
                               </Tag>
                             ))}
                           </div>
@@ -470,7 +471,7 @@ export function FlashSection() {
                         setDetail(null);
                       }}
                     >
-                      {tag.name}
+                      {tag.name}{tag.types.length ? " · " + tag.types.map((kind) => tagLabels[kind]).join("/") : ""}
                     </Tag>
                   ))}
                 </div>

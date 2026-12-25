@@ -131,8 +131,8 @@ def test_track_detail_aggregates_materials_stocks_tags_heat_and_snapshots():
     )
     stock = Stock(stock_code="300001", stock_name="重点科技", symbol="300001.SZ")
     inactive_stock = Stock(stock_code="600001", stock_name="观察制造", symbol="600001.SH")
-    active_tag = Tag(name="机器人", type="track", status="active")
-    archived_tag = Tag(name="执行器", type="track", status="active")
+    active_tag = Tag(name="机器人", status="active")
+    archived_tag = Tag(name="执行器", status="active")
     db.add_all([track, stock, inactive_stock, active_tag, archived_tag])
     db.flush()
 

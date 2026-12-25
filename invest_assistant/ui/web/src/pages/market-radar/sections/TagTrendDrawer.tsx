@@ -1,7 +1,7 @@
 import { Drawer, Segmented, Spin } from "antd";
 import ReactECharts from "echarts-for-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { getTagTrend, type RankingWindow } from "../../../api/marketRadar";
+import { getTagTrend, type RankingType, type RankingWindow } from "../../../api/marketRadar";
 import { useLiuliTheme } from "../../../app/theme";
 import { EmptyAction } from "../../../components/common/EmptyAction";
 import type { TagTrendPoint } from "../../../types/api";
@@ -12,29 +12,29 @@ type TagTrendDrawerProps = {
   title: string;
   tagId: number | null;
   defaultWindow: RankingWindow;
+  rankingType: RankingType;
   typeTag?: ReactNode;
   onClose: () => void;
 };
 
-export function TagTrendDrawer({ open, title, tagId, defaultWindow, typeTag, onClose }: TagTrendDrawerProps) {
+export function TagTrendDrawer({ open, title, tagId, defaultWindow, rankingType, typeTag, onClose }: TagTrendDrawerProps) {
   const { resolvedMode } = useLiuliTheme();
-  const [timeWindow, setTimeWindow] = useState<RankingWindow>(defaultWindow);
+  const [selectedWindow, setSelectedWindow] = useState<RankingWindow>();
+  const timeWindow = selectedWindow ?? defaultWindow;
   const [trend, setTrend] = useState<TagTrendPoint[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (open) setTimeWindow(defaultWindow);
-  }, [open, tagId, defaultWindow]);
-
-  useEffect(() => {
     if (!open || tagId == null) {
+      setSelectedWindow(undefined);
+      setLoading(false);
       setTrend([]);
       return;
     }
     let cancelled = false;
     setTrend([]);
     setLoading(true);
-    getTagTrend(tagId, timeWindow)
+    getTagTrend(tagId, timeWindow, rankingType)
       .then((rows) => {
         if (!cancelled) setTrend(rows);
       })
@@ -47,7 +47,7 @@ export function TagTrendDrawer({ open, title, tagId, defaultWindow, typeTag, onC
     return () => {
       cancelled = true;
     };
-  }, [open, tagId, timeWindow]);
+  }, [open, tagId, timeWindow, rankingType]);
 
   const summary = useMemo(() => trendSummary(trend), [trend]);
   const option = useMemo(() => trendLineOption(trend, resolvedMode, timeWindow), [trend, resolvedMode, timeWindow]);
@@ -72,7 +72,7 @@ export function TagTrendDrawer({ open, title, tagId, defaultWindow, typeTag, onC
           size="small"
           value={timeWindow}
           options={windowOptions}
-          onChange={(value) => setTimeWindow(value as RankingWindow)}
+          onChange={(value) => setSelectedWindow(value as RankingWindow)}
         />
       </div>
 
@@ -101,7 +101,7 @@ export function TagTrendDrawer({ open, title, tagId, defaultWindow, typeTag, onC
             <ReactECharts option={option} style={{ height: 320, width: "100%" }} notMerge />
           ) : (
             <div className="tag-trend-empty">
-              {loading ? null : <EmptyAction description={tagId == null ? "该热词未绑定标签词" : "该窗口暂无趋势数据"} />}
+              {loading ? null : <EmptyAction description={tagId == null ? "暂无有效标签" : "该窗口暂无趋势数据"} />}
             </div>
           )}
         </Spin>

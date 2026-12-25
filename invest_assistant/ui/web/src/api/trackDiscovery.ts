@@ -1,6 +1,7 @@
 import type {
   StockTrackRelation,
   TagBinding,
+  TagBindingPayload,
   Track,
   TrackComparisonItem,
   TrackDashboard,
@@ -53,12 +54,6 @@ export type TrackTagStockBindingPayload = {
   status?: string;
 };
 
-export type TagBindingPayload = {
-  name: string;
-  source?: string | null;
-  status?: string;
-};
-
 export type TrackListParams = {
   status?: string;
   q?: string;
@@ -92,8 +87,8 @@ export async function getTrackDashboard(): Promise<TrackDashboard> {
   return trackDashboardRequest;
 }
 
-export async function createTrack(payload: TrackPayload): Promise<Track> {
-  const response = await apiClient.post<Track>("/api/track-discovery/tracks", payload);
+export async function createTrack(payload: TrackPayload) {
+  const response = await apiClient.post<Track & { reused: boolean }>("/api/track-discovery/tracks", payload);
   return response.data;
 }
 
@@ -103,7 +98,7 @@ export async function getTrack(trackId: number): Promise<Track> {
 }
 
 export async function getTrackDetail(trackId: number): Promise<TrackDetail> {
-  const response = await apiClient.get<TrackDetail>(`/api/track-discovery/tracks/${trackId}/detail`);
+  const response = await apiClient.get<TrackDetail>(`/api/track-discovery/tracks/${trackId}/detail`, { params: { include_inactive_tags: true } });
   return response.data;
 }
 
@@ -190,9 +185,12 @@ export async function bindStockFromTrack(trackId: number, payload: TrackTagStock
   return response.data;
 }
 
-export async function listTrackTagBindings(trackId: number): Promise<TagBinding[]> {
-  const response = await apiClient.get<TagBinding[]>(`/api/track-discovery/tracks/${trackId}/tags`);
-  return response.data;
+export async function restoreTrackTag(ownerId: number, relationId: number): Promise<void> {
+  await apiClient.post(`/api/track-discovery/tracks/${ownerId}/tag-relations/${relationId}/restore`);
+}
+
+export async function unbindTrackTag(relationId: number): Promise<void> {
+  await apiClient.delete(`/api/track-discovery/tracks/tag-relations/${relationId}`);
 }
 
 export async function bindTrackTag(trackId: number, payload: TagBindingPayload): Promise<TagBinding> {

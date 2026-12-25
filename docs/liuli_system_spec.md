@@ -2,7 +2,7 @@
 
 > 项目名称：`liuli`（琉璃）
 > 当前版本：**1.0.51**（2026-11-08；App 报告中心组合筛选与赛道库排序）
-> 待发布：工作日任务调度（2026-11-10）；多研究员微操与复盘筛选（2026-11-12）；App 记调仓页移除研究员选择框、组合趋势进攻师章程及持仓角色分析修订、研究回流 title 命名与旧名称兼容、App 报告中心其他分类与加载更多（2026-11-13）。MCP 舆情导入与 Web 来源筛选支持 X（2026-12-18）。标的日线双口径存储、调仓复盘本地查询和行情更新统计（2026-12-20）。
+> 待发布：工作日任务调度（2026-11-10）；多研究员微操与复盘筛选（2026-11-12）；App 记调仓页移除研究员选择框、组合趋势进攻师章程及持仓角色分析修订、研究回流 title 命名与旧名称兼容、App 报告中心其他分类与加载更多（2026-11-13）。MCP 舆情导入与 Web 来源筛选支持 X（2026-12-18）。标的日线双口径存储、调仓复盘本地查询和行情更新统计（2026-12-20）。标签跨类共享与同类唯一归属（2026-12-25）。
 > 定位：个人投资辅助系统
 > 形态：后端服务 + 桌面 Web + Android（原生薄壳 + 手机 H5）
 > 用户模式：单用户安全登录，按个人投资系统设计
@@ -143,7 +143,7 @@ flowchart TD
 
 同一研究对象的多种叫法由多个标签表达。系统沿用三张标签归属表，不另建 `*_alias` 或 `tag_candidate` 表。信息条目命中标签后，还需结合上下文判断具体指向哪个研究对象。例如，「机器人行业需求增长」提到了行业，不能仅凭「机器人」三个字认定文中提到了同名上市公司。
 
-> 上图展示当前实现。[标签共享与热词关注设计](superpowers/specs/2026-12-25-shared-tag-identities-design.md)说明跨类共享、同类唯一和热词关注的目标规则及实施范围。
+> 上图展示当前实现。[标签共享与热词关注设计](superpowers/specs/2026-12-25-shared-tag-identities-design.md)的一期实现跨类共享和同类唯一，热词关注留待后续。
 
 ### 2.4 候选对象不单独建表
 
@@ -327,8 +327,11 @@ MCP_PUBLIC_BASE_URL          MCP 对外地址，推导 host/origin 校验
 
 ### 7.3 分类、热度与界面
 
-- 当前 `tag.type` 是单值分类字段，取值为 `stock`、`track` 或 `hotword`，空值表示通用词。查询标签具体归属时以对应关系表为准。
-- **资讯热度**按统计窗口内信息条目命中标签的次数计算，见 `tag_heat_snapshot`。
+- 标签身份取自三张归属表的 `active` 关系，按标的、赛道、热词顺序生成 `types`。每类最多归属一个对象，全部解除后返回 `[]`。
+- 更名为新名称建立归属并保留旧词。重复创建、普通编辑和恢复对象均不重建已解除的关系。归档对象保留占用，退出分类统计。入池、创建赛道和热词时用 `reused` 标记复用结果。
+- 添加归属按名称查找标签，恢复归属按对象 ID 和原关系 ID 校验，重新检查同类占用。市场热词可独立编辑、停用和启用。
+- 全局停用暂停新匹配和热度预警，保留历史记录及归属。含标的身份的标签禁止全局更名和停用，已停用时允许重新启用。
+- **资讯热度**按命中的信息条目加权计算，同一标签的多个身份共享一份热度，见第 10.5 节。
 - **资金热度**由研究员对资金与叙事关注度打分，范围为 0–10 分，见 `track_trend_snapshot.market_heat_score` 和档位 `heat_tier`。
 - 各模块首页统一叫「看板」，如今日看板、市场看板、赛道看板、标的看板和组合看板。
 
@@ -542,25 +545,31 @@ publish_time → 导入时间
 
 AI 只输出 `name / score / reason`，由审核人确认标签归属的研究对象。`final_tag_name` 为空时采用 `suggested_text`。审核通过后写入 `final_tag_id`，拒绝时累计 `rejected_count`，可恢复。
 
+新增或恢复归属时，在同一事务内合并待执行的自动回填请求。标的首次入池时，对该标的全部启用且有效关联的标签统一安排全量回填，覆盖池外已绑定的别名。标的回看全部，赛道回看 365 天，热词回看 30 天，共享标签取最宽窗口。执行时复核有效标签与归属，已有命中可补齐待审材料，保留已确认或已忽略的结论。标的或赛道恢复参与时，按各自范围从已有命中补齐材料。
+
 ### 10.5 热度与排名
 
 ```text
 统计层级：source_item → source_tag → tag，不受材料审核状态影响。
 窗口：24h / 7d / 30d，各自独立统计；统计时刻 stat_time = 聚合执行时的当前时间。
 条目有效时间：publish_time；publish_time 为空或晚于统计时刻时用入库时间 created_at。
-heat_score = trigger_count（source_tag 命中次数）；source_count 为去重条数，仅内部诊断。
+trigger_count 为去重的条目与标签命中次数，source_count 为去重条数。
+heat_score = sum(权重 × 0.5 ** (距统计时刻的小时数 / 半衰期))，保留两位小数。
+24h、7d、30d 的半衰期依次为 8、72、240 小时。重要信息或公告、财报、研报类信息权重为 1.5，其余为 1。
 不使用百分比变化率。
 ```
 
-热度榜按 `(分类, 窗口, 最新 stat_time)` 做进程内缓存，最新快照时刻不变时直接复用，`aggregate_heat` 写入后清空。
+每轮聚合将 `market_radar.heat_stat_time` 与快照同时提交，空窗口不沿用旧榜或触发预警。热度榜按分类和窗口缓存，同时核对聚合时刻与数据库中的归属版本。标签、归属或对象参与资格变更后，各进程在下次读取时重算。只改对象说明或拼音时复用缓存。
 
-标签趋势（Web `GET /tags/{tag_id}/trend?window=`）：从该标签在该窗口的最近快照往前取 24h→48 小时、7d→14 天、30d→90 天；超过 200 个点时按时间等分为 200 桶，每桶取最后一个快照。只返回 `stat_time / heat_score / trigger_count / rank_no`，前端不再做平滑，区间变化展示绝对差值。MCP `market_radar.get_tag_trend` 仍按 `limit` 返回完整快照。
+启用的无归属标签可进入全榜。分类榜和赛道候选按有效归属和对象状态筛选，24h 榜至少两次命中。本期和参照期均按当前范围重排。热度预警用 `target_id` 指定标签、`target_type` 指定类别，失去身份时保留规则并暂停触发。热度和命中次数只按配置阈值判定，排名变化条件使用分类榜的入榜门槛、类内排名和参照时间。
+
+Web 标签趋势通过 `GET /tags/{tag_id}/trend` 读取，`type` 指定榜单类别，默认全榜。窗口 24h、7d、30d 分别从最近快照回看 48 小时、14 天、90 天。超过 200 个点时按时间等分为 200 桶，每桶取最后一个快照。各点按榜单口径重排，未上榜或缺失本轮快照时当前排名为空。只返回 `stat_time / heat_score / trigger_count / rank_no`，前端不再做平滑，区间变化展示绝对差值。MCP `market_radar.get_tag_trend` 仍按 `limit` 返回完整快照。
 
 排名变化用参照快照而非上一轮快照：
 
 | 窗口 | 参照 | 最大向前容忍 |
 |---|---|---|
-| 24h | 1 小时前 | 3 小时 |
+| 24h | 24 小时前 | 12 小时 |
 | 7d | 24 小时前 | 36 小时 |
 | 30d | 7 天前 | 10 天 |
 
@@ -570,7 +579,7 @@ rank_change = previous_rank_no - current_rank_no；rank_movement = up / down / f
 默认排名变化取 7d。
 ```
 
-`tag_edge_snapshot` 汇总标的标签与赛道或热词标签的共现。共现不自动建立标的与赛道的绑定。
+`tag_edge_snapshot` 分别汇总标的与赛道、标的与热词、赛道与热词的共现。按边类型、两端标签 ID 和条目 ID 去重，排除自连。图谱节点以 `role` 和标签 ID 定位，`types` 展示全部身份。共现不自动建立业务绑定。
 
 ### 10.6 市场雷达日报
 
@@ -599,8 +608,8 @@ rank_change = previous_rank_no - current_rank_no；rank_movement = up / down / f
 ```text
 status：active 跟踪中 / candidate 候选 / archived 归档（等同软删除，只在 Web 可见）；
         列表与筛选一律跟踪中在前、候选在后。
-新建赛道：ensure tag(name=track.name) → 写 track_tag_relation。
-多个标签可以归属同一赛道，表达赛道的不同叫法（主入口为赛道详情 → 标签）。
+首次创建赛道时，创建或复用同名标签并写入 track_tag_relation。列表编辑只提交名称、说明和状态。删除候选赛道时解除归属，将标的趋势快照中的 `track_id` 置空，保留历史赛道名和研究结论。
+多个标签可以归属同一赛道，表达赛道的不同叫法（赛道详情 → 标签关系）。
 产业阶段 industry_phase：intro / expansion / mature / contraction
 市场阶段 market_phase：latent / start / ferment / accelerate / climax / divergence / recede
 current_view / industry_phase / market_phase 是快照导入回填的缓存，结论真相在 track_trend_snapshot；
@@ -684,7 +693,7 @@ App 赛道库与标的池左右外侧留白均为每侧 16px。赛道库保留�
 ```text
 status：focused / candidate / watching / archived；
 source：manual / ai / market_radar / track_discovery；
-加入标的池：ensure tag(name=stock.stock_name) → 写 stock_tag_relation；
+首次入池时创建或复用同名标签并写入 stock_tag_relation，重复入池保留现有分组和研究信息。
 AI 不直接创建 stock，只能推荐已有 A 股进入标的池；
 日线同步、公告拉取、个股新闻抓取均以标的池为范围。
 ```
@@ -714,7 +723,7 @@ Web 标的池、标的对比的分组筛选及标的池编辑的分组下拉统�
 ### 12.3 关系与材料
 
 ```text
-stock_tag_relation 记录哪些标签归属该标的。主入口为标的详情 → 标签，辅入口为控制台股票基础库。
+stock_tag_relation 记录哪些标签归属该标的，在标的详情 → 标签关系中维护。
 stock_track_relation 记录标的与赛道的绑定（UNIQUE(stock_id, track_id)，relation_type、conviction、reason）。
   主入口标的详情，辅入口赛道详情。
 stock_material：与 track_material 平行，来源为 source_item（信息条目）和 company_disclosure（公告财报）；
@@ -965,7 +974,7 @@ Android 笔记、待办和标的与赛道详情共用正文优先的笔记卡片
 查询时实时关联（knowledge_base/entity_notes.py），笔记移除标签或解除标签归属后，只有仍存在其他匹配标签时才保留关联。全量返回，不分页。
 标的详情 / 赛道详情的 notes 字段即此结果，summary.note_count 为条数；Web、Android 详情页均有"笔记"分区，
   Web 详情页可直接"记一笔"，写入 knowledge_note 并默认带上归属该标的或赛道的标签。
-删除候选赛道连带删除其标签时，一并删除这些标签上的 knowledge_note_tag_relation，笔记本身保留。
+删除候选赛道只清理其自身数据和归属，保留全局标签、其他对象归属、历史命中、快照和笔记标签。
 ```
 
 ### 15.3 研究员
@@ -1020,13 +1029,13 @@ company_code 必须匹配已有 stock.stock_code，系统不自动创建标的�
 | 系统状态 | 各模块汇总 |
 | 任务中心 | `basic/job_center`：列表、启停、立即执行、改 Cron、执行日志、同步定义 |
 | 数据源 | 第 6 节各数据源的条数、最近更新时间和对应任务 |
-| 股票基础库 | `basic/stock_master`，标的标签归属管理的辅入口 |
-| 标签索引 | `market_radar` 的 tag：统一查看、异常修正、重复合并、停用；不作为 stock / track 标签创建入口 |
+| 股票基础库 | `basic/stock_master`，维护标的基础数据 |
+| 标签索引 | `market_radar` 的标签定义，按任一身份筛选、查看归属对象、全局更名与启停 |
 | 公告财报库 | `basic/disclosure_library`：列表、手动拉取、下载、解析、转信息流、加入赛道/标的材料 |
 | 系统配置 | `basic/system_config` |
 | AI 审计日志 | `basic/ai_audit` |
 
-在标的池、赛道库和市场雷达的「市场热词」中分别创建标签并维护归属。`/console/tags` 负责维护标签定义。
+标的详情、赛道详情和市场热词页提供「标签关系」，可添加、解除或恢复当前对象的归属。冲突时展示占用对象链接。
 
 ---
 
@@ -1214,14 +1223,16 @@ Prompt 文件放 knowledge_base/prompts/{module}/{task}/，由各模块 ai.py �
 | GET / POST | `/source-items` | 信息流（`q`、`source_name`、`source_type`、`important_only`、`tag_id`、`author` 精确筛选，分页）/ 新增 |
 | GET | `/source-items/daily-stats` | 信息流日统计 |
 | GET | `/source-items/{id}` | 信息流详情 |
-| GET / POST | `/tags` | 标签列表 / 新增 |
-| GET / PUT / DELETE | `/tags/{tag_id}` | 详情 / 更新 / 归档 |
-| GET | `/tags/{tag_id}/trend` | 标签热度趋势（`window`=24h/7d/30d，默认 7d；限跨度并降采样） |
+| GET | `/tags` | 按 `type` 筛选有效归属，返回全部 `types` 和 `owners`，新增通过对象归属入口完成 |
+| GET / PUT / DELETE | `/tags/{tag_id}` | 详情 / 更新 / 全局停用。禁止写入分类。同类归属冲突返回 409 和 `detail.tag_id`、`detail.owner` |
+| GET | `/tags/{tag_id}/trend` | 标签热度趋势，`window` 默认 7d，`type` 可选 all、stock、track、hotword |
 | GET | `/tags/{tag_id}/sources` | 命中该标签的信息条目 |
 | GET / POST | `/hotwords` | 市场热词列表 / 新增 |
+| PUT | `/hotwords/{hotword_id}` | 更新名称、说明或状态，支持独立停用与启用 |
 | GET | `/hotwords/stats` | 热词统计 |
 | GET / POST | `/hotwords/{hotword_id}/tags` | 查询 / 建立热词的标签归属 |
 | DELETE | `/hotwords/tag-relations/{relation_id}` | 解除热词的标签归属 |
+| POST | `/hotwords/{hotword_id}/tag-relations/{relation_id}/restore` | 恢复热词的原标签归属 |
 | GET | `/rankings` | 热度榜（窗口、分类、排名变化） |
 | GET | `/graphs/stock-track` · `/graphs/stock-hotword` · `/graphs/track-hotword` | 关系图谱 |
 | GET / POST | `/ai-tag-suggestions` | AI 推荐词列表 / 新增 |
@@ -1239,6 +1250,7 @@ Prompt 文件放 knowledge_base/prompts/{module}/{task}/，由各模块 ai.py �
 | POST | `/tracks/{track_id}/status` | 更新状态 / 阶段 |
 | GET / POST | `/tracks/{track_id}/tags` | 查询 / 建立赛道的标签归属 |
 | DELETE | `/tracks/tag-relations/{relation_id}` | 解除赛道的标签归属 |
+| POST | `/tracks/{track_id}/tag-relations/{relation_id}/restore` | 恢复赛道的原标签归属 |
 | GET / POST | `/tracks/{track_id}/stocks` | 查询 / 建立标的与赛道的绑定（`stock_track_relation`） |
 | GET / POST | `/tracks/{track_id}/materials` | 某赛道材料 / 主动引用 |
 | PUT | `/tracks/materials/{material_id}` | 更新材料判断 |
@@ -1268,6 +1280,7 @@ Prompt 文件放 knowledge_base/prompts/{module}/{task}/，由各模块 ai.py �
 | PUT / DELETE | `/track-relations/{relation_id}` | 更新 / 停用标的与赛道的绑定 |
 | GET / POST | `/stocks/{stock_id}/tags` | 查询 / 建立标的的标签归属 |
 | DELETE | `/stocks/tag-relations/{relation_id}` | 解除标的的标签归属 |
+| POST | `/stocks/{stock_id}/tag-relations/{relation_id}/restore` | 恢复标的的原标签归属 |
 | GET | `/materials` | 标的事件材料全局列表 |
 | GET / PUT | `/materials/{material_id}` | 材料详情（含未截断正文）/ 更新判断 |
 | GET / POST | `/stocks/{stock_id}/materials` | 某标的材料 / 主动引用 |
@@ -1501,10 +1514,12 @@ id, stock_id, source, disclosure_type, title, publish_time, report_period, sourc
 #### `tag`：标签（语言入口），name 唯一
 
 ```text
-id, name, type, source, status, created_at, updated_at
+id, name, source, status, created_at, updated_at
 ```
 
 唯一：(name)
+
+三张归属表分别在 `status = 'active'` 时对 `tag_id` 建部分唯一索引。存量库须先执行[一期迁移](superpowers/specs/2026-12-25-shared-tag-identities-design.md#616-存量迁移与切换)，应用启动不自动删列。
 
 #### `stock_tag_relation`：标签归属标的
 

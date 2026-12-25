@@ -4,8 +4,9 @@ from collections.abc import Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from invest_assistant.modules.market_radar.backfill_requests import insert_pending_materials
 from invest_assistant.modules.market_radar.models import SourceTag, Tag, TrackTagRelation
-from invest_assistant.modules.track_discovery.models import Track, TrackMaterial
+from invest_assistant.modules.track_discovery.models import Track
 
 
 def load_active_track_tag_map(
@@ -22,7 +23,7 @@ def load_active_track_tag_map(
         .where(
             Tag.status == "active",
             TrackTagRelation.status == "active",
-            Track.status != "archived",
+            Track.status.not_in(("archived", "disabled")),
         )
     )
     if scoped_tag_ids is not None:
@@ -58,7 +59,7 @@ def create_pending_track_materials_for_source_items(
                 SourceTag.source_item_id.in_(item_ids),
                 Tag.status == "active",
                 TrackTagRelation.status == "active",
-                Track.status != "archived",
+                Track.status.not_in(("archived", "disabled")),
             )
             .distinct()
         )
@@ -88,36 +89,7 @@ def create_pending_track_materials_for_source_items(
             for track_id in track_ids:
                 candidate_pairs.add((track_id, item_id_val))
 
-    if not candidate_pairs:
-        return 0
-
-    candidate_track_ids = sorted({track_id for track_id, _ in candidate_pairs})
-    candidate_item_ids = sorted({item_id for _, item_id in candidate_pairs})
-    existing_stmt = select(TrackMaterial.track_id, TrackMaterial.material_id).where(
-        TrackMaterial.material_type == "source_item",
-        TrackMaterial.material_id.in_(candidate_item_ids),
-    )
-    if len(candidate_track_ids) <= 500:
-        existing_stmt = existing_stmt.where(TrackMaterial.track_id.in_(candidate_track_ids))
-    existing_pairs = {
-        (int(track_id), int(material_id))
-        for track_id, material_id in db.execute(existing_stmt)
-    }
-
-    inserted = 0
-    for track_id, source_item_id in sorted(candidate_pairs - existing_pairs):
-        db.add(
-            TrackMaterial(
-                track_id=track_id,
-                material_type="source_item",
-                material_id=source_item_id,
-                status="pending",
-            )
-        )
-        inserted += 1
-    if inserted:
-        db.flush()
-    return inserted
+    return insert_pending_materials(db, "track", candidate_pairs)
 
 
 def create_pending_track_materials_for_source_item(

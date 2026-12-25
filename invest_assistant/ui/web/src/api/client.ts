@@ -34,5 +34,6 @@ apiClient.interceptors.response.use(
 /** 取后端 HTTPException 的 detail 文本，没有时用 fallback。 */
 export function apiErrorDetail(error: unknown, fallback = "操作失败"): string {
   const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+  if (detail && typeof detail === "object" && "message" in detail && typeof detail.message === "string") return detail.message;
   return typeof detail === "string" && detail.trim() ? detail : fallback;
 }

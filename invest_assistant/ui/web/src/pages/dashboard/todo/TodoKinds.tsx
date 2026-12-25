@@ -1,3 +1,4 @@
+import { showTagError } from "../../../components/common/TagIdentities";
 import { Button, Form, Modal, Popconfirm, Select, Spin, message } from "antd";
 import { useCallback, useMemo, useState } from "react";
 import { deleteAlertEvent, listAlertEvents, markAlertRead } from "../../../api/alerts";
@@ -79,7 +80,7 @@ function SuggestionDetail({ item, resolve }: { item: AiTagSuggestion; resolve: (
       await resolve();
     } catch (error) {
       if ((error as { errorFields?: unknown })?.errorFields) return;
-      message.error(apiErrorDetail(error, "通过失败"));
+      showTagError(error);
     } finally {
       setBusy(null);
     }

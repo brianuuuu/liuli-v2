@@ -12,18 +12,9 @@ from sqlalchemy.orm import Session
 from invest_assistant.modules.basic.ai_audit.service import create_ai_request_log
 from invest_assistant.modules.basic.job_center.types import JobResult
 from invest_assistant.modules.basic.report_library.models import Report
-from invest_assistant.modules.basic.stock_master.models import Stock
 from invest_assistant.modules.knowledge_base.service import get_active_prompt_by_key
-from invest_assistant.modules.market_radar.models import (
-    Hotword,
-    HotwordTagRelation,
-    SourceItem,
-    SourceTag,
-    StockTagRelation,
-    Tag,
-    TrackTagRelation,
-)
-from invest_assistant.modules.track_discovery.models import Track
+from invest_assistant.modules.market_radar.models import SourceItem, SourceTag, Tag
+from invest_assistant.modules.market_radar.tag_identities import OWNERS, business_conditions
 from invest_assistant.services.deepseek import client as deepseek_client
 from invest_assistant.shared.time_utils import BEIJING_TZ, beijing_now
 
@@ -40,12 +31,7 @@ DAILY_REPORT_HEAT_LOOKBACK_DAYS = 7
 DAILY_REPORT_SENTIMENT_LIMIT = 100
 DAILY_REPORT_SENTIMENT_CONTENT_CHARS = 500
 
-# tag_type, 名额, 关系表, 实体表, 关系表实体列, 实体名称列
-HOT_TAG_GROUPS = (
-    ("stock", 5, StockTagRelation, Stock, "stock_id", "stock_name"),
-    ("track", 5, TrackTagRelation, Track, "track_id", "name"),
-    ("hotword", 10, HotwordTagRelation, Hotword, "hotword_id", "name"),
-)
+HOT_TAG_LIMITS = {"stock": 5, "track": 5, "hotword": 10}
 
 
 def default_report_date(now: datetime | None = None) -> date:
@@ -62,27 +48,18 @@ def build_daily_report_payload(
     window_start, window_end_exclusive = _window_bounds(report_date)
     stats_by_tag = _tag_stats(db, report_date)
     ranked = []
-    for tag_type, limit, relation_model, entity_model, relation_entity_field, entity_name_field in HOT_TAG_GROUPS:
-        ranked.extend(
-            _rank_entities(
-                db,
-                stats_by_tag,
-                tag_type=tag_type,
-                limit=limit,
-                relation_model=relation_model,
-                entity_model=entity_model,
-                relation_entity_field=relation_entity_field,
-                entity_name_field=entity_name_field,
-            )
-        )
-    heat_history = _heat_history(db, [item["tag_id"] for item in ranked], report_date)
+    for tag_type, limit in HOT_TAG_LIMITS.items():
+        ranked.extend(_rank_entities(db, stats_by_tag, tag_type=tag_type, limit=limit))
+    ranked_ids = list(dict.fromkeys(item["tag_id"] for item in ranked))
+    heat_history = _heat_history(db, ranked_ids, report_date)
     sentiment_items = _sentiment_items(db, report_date)
     # 已在舆情块里的帖子不再进 source_items，标签直接引用同一个编号。
     sentiment_ids = {item["source_item_id"] for item in sentiment_items}
     source_items: dict[int, dict[str, Any]] = {}
     hot_tags = []
+    by_tag = {tag_id: _related_source_items(db, tag_id, report_date) for tag_id in ranked_ids}
     for item in ranked:
-        rows = _related_source_items(db, item["tag_id"], report_date)
+        rows = by_tag[item["tag_id"]]
         for row in rows:
             if row.id not in sentiment_ids and row.id not in source_items:
                 source_items[row.id] = _source_item_payload(row)
@@ -246,24 +223,18 @@ def _rank_entities(
     *,
     tag_type: str,
     limit: int,
-    relation_model,
-    entity_model,
-    relation_entity_field: str,
-    entity_name_field: str,
 ) -> list[dict[str, Any]]:
     if not stats_by_tag:
         return []
-    relation_entity_column = getattr(relation_model, relation_entity_field)
-    entity_name_column = getattr(entity_model, entity_name_field)
+    relation_model, relation_entity_column, entity_model, entity_name_column = OWNERS[tag_type]
     rows = db.execute(
         select(relation_model.tag_id, relation_entity_column, entity_name_column, Tag.name)
         .join(entity_model, entity_model.id == relation_entity_column)
         .join(Tag, Tag.id == relation_model.tag_id)
         .where(
-            relation_model.status != "disabled",
-            entity_model.status != "disabled",
-            Tag.status != "disabled",
-            Tag.type == tag_type,
+            relation_model.status == "active",
+            Tag.status == "active",
+            *business_conditions(tag_type),
             relation_model.tag_id.in_(stats_by_tag.keys()),
         )
     ).all()

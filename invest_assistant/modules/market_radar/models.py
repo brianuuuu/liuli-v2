@@ -14,7 +14,6 @@ class Tag(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
-    type: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     source: Mapped[str | None] = mapped_column(String(32), nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
@@ -23,9 +22,14 @@ class Tag(Base):
     )
 
 
+def _active_tag_index(kind: str) -> Index:
+    active = text("status = 'active'")
+    return Index(f"uq_{kind}_tag_active", "tag_id", unique=True, sqlite_where=active, postgresql_where=active)
+
+
 class StockTagRelation(Base):
     __tablename__ = "stock_tag_relation"
-    __table_args__ = (UniqueConstraint("stock_id", "tag_id", name="uq_stock_tag_relation"),)
+    __table_args__ = (UniqueConstraint("stock_id", "tag_id", name="uq_stock_tag_relation"), _active_tag_index("stock"))
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     stock_id: Mapped[int] = mapped_column(ForeignKey("stock.id"), nullable=False, index=True)
@@ -42,6 +46,7 @@ class TrackTagRelation(Base):
     __tablename__ = "track_tag_relation"
     __table_args__ = (
         UniqueConstraint("track_id", "tag_id", name="uq_track_tag_relation"),
+        _active_tag_index("track"),
         Index("ix_track_tag_relation_status_tag_track", "status", "tag_id", "track_id"),
     )
 
@@ -68,7 +73,7 @@ class Hotword(Base):
 
 class HotwordTagRelation(Base):
     __tablename__ = "hotword_tag_relation"
-    __table_args__ = (UniqueConstraint("hotword_id", "tag_id", name="uq_hotword_tag_relation"),)
+    __table_args__ = (UniqueConstraint("hotword_id", "tag_id", name="uq_hotword_tag_relation"), _active_tag_index("hotword"))
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     hotword_id: Mapped[int] = mapped_column(ForeignKey("hotword.id"), nullable=False, index=True)
@@ -186,7 +191,8 @@ def ensure_market_radar_schema(engine: Engine) -> None:
                 connection.execute(text("ALTER TABLE source_item ADD COLUMN author VARCHAR(128)"))
     for table in (SourceItem.__table__, TrackTagRelation.__table__, TagHeatSnapshot.__table__, TagEdgeSnapshot.__table__):
         for index in table.indexes:
-            index.create(bind=engine, checkfirst=True)
+            if not index.unique:
+                index.create(bind=engine, checkfirst=True)
     if engine.dialect.name == "postgresql":
         # 资讯流按 publish_time DESC NULLS LAST, id DESC 排序。升序的 ix_source_item_feed_order 倒着扫
         # 得到的是 NULLS FIRST，对不上，PostgreSQL 只能全表过滤后再排序。

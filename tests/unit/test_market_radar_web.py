@@ -225,7 +225,7 @@ def test_track_candidate_ui_exposes_physical_delete():
 
     assert "deleteTrack" in section
     assert 'record.status === "candidate"' in section
-    assert "物理删除这个候选赛道？" in section
+    assert "物理删除候选赛道「${record.name}」？" in section
     assert "候选赛道已删除" in section
     assert "export async function deleteTrack" in api
 
@@ -251,8 +251,10 @@ def test_heat_trend_chart_uses_selected_window_and_date_axis():
     api = Path("invest_assistant/ui/web/src/api/marketRadar.ts").read_text(encoding="utf-8")
 
     assert "selected?.window_type" in rankings
-    assert "params: { window }" in api
-    assert "getTagTrend(tagId, timeWindow)" in drawer
+    assert "params: { window, type }" in api
+    assert "getTagTrend(tagId, timeWindow, rankingType)" in drawer
+    assert "rankingType={type}" in rankings
+    assert "rankingType={selectedTag?.type" in (sections / "OverviewSection.tsx").read_text(encoding="utf-8")
     assert "cancelled" in drawer
     # 窗口热度本身已是滚动累计值，不再叠加前端平滑；区间变化用绝对值（spec 10.5 不使用百分比变化率）
     assert "smoothHeatTrendRows" not in shared
@@ -261,6 +263,22 @@ def test_heat_trend_chart_uses_selected_window_and_date_axis():
     # 窗口由后端过滤，前端不再二次过滤，否则窗口不一致时序列为空
     assert "item.window_type === windowType" not in shared
     assert 'mode === "dark"' in shared
+
+
+def test_tag_maintenance_uses_stable_ids_and_only_edits_visible_fields():
+    web = Path("invest_assistant/ui/web/src")
+    panel = (web / "components/common/TagBindingsPanel.tsx").read_text(encoding="utf-8")
+    assert 'dataIndex: ["tag", "id"]' in panel
+    assert "api.restore(ownerId, row.id)" in panel
+    assert "row?.tag.name" not in panel
+    hotwords = (web / "pages/market-radar/sections/TagsSection.tsx").read_text(encoding="utf-8")
+    assert "updateHotword(editing.id, payload)" in hotwords
+    assert "updateHotword(record.id, { status })" in hotwords
+    track = (web / "pages/track-discovery/sections/ThesesSection.tsx").read_text(encoding="utf-8")
+    submit = track.split("async function submit()", 1)[1].split("await updateTrack(editing.id, payload)", 1)[0]
+    assert "description: values.description" in submit
+    for field in ("current_view", "industry_phase", "market_phase", "confidence_level"):
+        assert field not in submit
 
 
 def test_heat_rankings_table_uses_tag_hits_and_rank_movement():

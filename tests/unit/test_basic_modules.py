@@ -48,7 +48,7 @@ def test_stock_import_and_search():
     assert search.json()[0]["stock_name"] == "平安银行"
     db = SessionLocal()
     try:
-        assert db.query(Tag).filter(Tag.type == "stock").count() == 0
+        assert db.query(Tag).count() == 0
     finally:
         db.close()
 
@@ -79,7 +79,7 @@ def test_stock_list_has_no_alias_workflow_after_tag_model_refactor():
     assert edit.status_code == 200
     db = SessionLocal()
     try:
-        assert db.query(Tag).filter(Tag.type == "stock").count() == 0
+        assert db.query(Tag).count() == 0
     finally:
         db.close()
 
@@ -153,7 +153,7 @@ def test_sync_stock_basic_job_upserts_and_does_not_create_stock_tags(monkeypatch
         stale = db.query(Stock).filter(Stock.stock_code == "600000").one()
         assert stale.status == "disabled"
 
-        assert db.query(Tag).filter(Tag.type == "stock").count() == 0
+        assert db.query(Tag).count() == 0
     finally:
         db.close()
 
@@ -174,7 +174,7 @@ def test_sync_stock_basic_job_upserts_and_does_not_create_stock_tags(monkeypatch
     try:
         ping_an = db.query(Stock).filter(Stock.stock_code == "000001", Stock.exchange == "SZSE").one()
         assert ping_an.stock_name == "平安银行A"
-        assert db.query(Tag).filter(Tag.type == "stock").count() == 0
+        assert db.query(Tag).count() == 0
     finally:
         db.close()
 

@@ -36,10 +36,10 @@ export function suggestionApproveInitialValues(suggestion: AiTagSuggestion | nul
 export async function submitSuggestionApproval(suggestion: AiTagSuggestion, form: FormInstance<SuggestionApproveValues>) {
   const values = await form.validateFields();
   return approveAiTagSuggestion(suggestion.id, {
-    final_tag_name: values.final_tag_name || null,
+    final_tag_name: values.final_tag_name?.trim() || null,
     target_type: values.target_type,
     target_id: values.target_id || null,
-    target_name: values.target_name || values.final_tag_name || suggestion.suggested_text
+    target_name: values.target_name?.trim() || null
   });
 }
 

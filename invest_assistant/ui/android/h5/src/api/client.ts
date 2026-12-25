@@ -4,7 +4,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
-    /** 后端 detail 原文，用于把「未识别可导入的报告类型」这类业务原因直接展示给用户。 */
+    /** 后端返回的业务错误说明。 */
     readonly detail?: string,
   ) {
     super(message);
@@ -16,7 +16,8 @@ async function readErrorDetail(response: Response) {
   try {
     const payload = await response.clone().json();
     const detail = (payload as { detail?: unknown })?.detail;
-    return typeof detail === "string" && detail.trim() ? detail.trim() : undefined;
+    const message = detail && typeof detail === "object" && "message" in detail ? detail.message : detail;
+    return typeof message === "string" ? message.trim() || undefined : undefined;
   } catch {
     return undefined;
   }

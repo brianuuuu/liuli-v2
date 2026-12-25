@@ -101,7 +101,7 @@ def test_list_source_items_loads_tags_in_one_batch_query_for_page():
     query_statements: list[str] = []
     base_time = datetime(2026, 5, 26, 9, 0, 0)
     try:
-        tag = Tag(name="AI", type="hotword", status="active")
+        tag = Tag(name="AI", status="active")
         db.add(tag)
         db.flush()
         for index in range(5):

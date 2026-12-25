@@ -6,6 +6,7 @@ import type { Stock } from "../../../types/api";
 import { DataPanel } from "../../../components/common/DataPanel";
 import { useAsyncData } from "../../../hooks/useAsyncData";
 import { DetailRows } from "../../../components/common/DetailRows";
+import { showTagError } from "../../../components/common/TagIdentities";
 import { formatTime } from "./shared";
 
 type StockFormValues = {
@@ -51,6 +52,7 @@ export function StocksSection() {
 
   useEffect(() => {
     if (!editOpen || !editing) return;
+    form.resetFields();
     form.setFieldsValue({
       stock_code: editing.stock_code || editing.symbol || "",
       stock_name: editing.stock_name || editing.name || "",
@@ -65,8 +67,13 @@ export function StocksSection() {
 
   async function submitEdit() {
     if (!editing) return;
-    const values = await form.validateFields();
-    await updateStock(editing.id, values);
+    try {
+      const values = await form.validateFields();
+      await updateStock(editing.id, values);
+    } catch (error) {
+      showTagError(error);
+      return;
+    }
     message.success("股票基础信息已更新");
     setEditOpen(false);
     setEditing(null);

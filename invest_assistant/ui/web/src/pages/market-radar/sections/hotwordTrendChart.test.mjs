@@ -17,11 +17,12 @@ const rankingsSource = readFileSync(rankingsPath, "utf8");
 const drawerSource = readFileSync(drawerPath, "utf8");
 const apiSource = readFileSync(apiPath, "utf8");
 
-if (!apiSource.includes("params: { window }")) {
+if (!apiSource.includes("params: { window, type }")) {
   throw new Error("Tag trend API must request the heat window from the backend instead of filtering client-side");
 }
 
-if (!drawerSource.includes("getTagTrend(tagId, timeWindow)")) {
+if (!drawerSource.includes("getTagTrend(tagId, timeWindow, rankingType)") ||
+    !rankingsSource.includes("rankingType={type}") || !tagsSource.includes('rankingType="hotword"')) {
   throw new Error("Tag trend drawer should fetch trend data for the active heat window");
 }
 
@@ -35,4 +36,8 @@ if (!tagsSource.includes('const HOTWORD_TREND_WINDOW: RankingWindow = "24h"')) {
 
 if (!tagsSource.includes("defaultWindow={HOTWORD_TREND_WINDOW}")) {
   throw new Error("Market hotword trend drawer should pass the hotword heat window");
+}
+
+if (!tagsSource.includes("tags.filter(isActiveBinding)") || !tagsSource.includes("tagId={trendTag?.id") || !tagsSource.includes("onChange={setTrendId}")) {
+  throw new Error("Hotword trends should select a specific active tag and allow switching aliases");
 }

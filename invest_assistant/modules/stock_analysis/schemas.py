@@ -37,6 +37,10 @@ class StockPoolRead(StockPoolCreate):
     model_config = ConfigDict(from_attributes=True)
 
 
+class StockPoolCreateResult(StockPoolRead):
+    reused: bool
+
+
 class StockScoreValues(BaseModel):
     report_time: date
     researcher_code: str | None = None

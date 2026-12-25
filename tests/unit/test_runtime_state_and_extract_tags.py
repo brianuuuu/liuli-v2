@@ -38,7 +38,7 @@ def add_source_item(db, title: str, content: str) -> SourceItem:
 
 
 def add_active_tag(db, name: str) -> Tag:
-    tag = Tag(name=name, type="hotword", status="active")
+    tag = Tag(name=name, status="active")
     db.add(tag)
     db.commit()
     db.refresh(tag)

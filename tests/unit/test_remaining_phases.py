@@ -71,7 +71,8 @@ def test_stock_analysis_core_flow():
     assert pool.status_code == 200
     tags = client.get("/api/market-radar/tags?type=stock", headers=headers)
     assert tags.status_code == 200
-    assert tags.json()[0]["stock_id"] == stock_id
+    assert tags.json()[0]["owners"] == [{"kind": "stock", "id": stock_id, "name": "平安银行"}]
+    assert tags.json()[0]["types"] == ["stock"]
     assert tags.json()[0]["name"] == "平安银行"
 
     group = client.post(
@@ -136,7 +137,7 @@ def test_alert_center_rule_event_flow():
     headers = login_headers(client)
     rule = client.post(
         "/api/alerts/rules",
-        json={"rule_type": "heat", "target_type": "track", "target_id": 1, "condition_json": "{\"min_heat\": 10}", "enabled": True},
+        json={"name": "热度预警", "rule_type": "heat", "target_type": "track", "target_id": 1, "condition_json": "{\"min_heat\": 10}", "enabled": True},
         headers=headers,
     )
     assert rule.status_code == 200
@@ -204,7 +205,7 @@ def test_alert_center_heat_rule_job_creates_deduplicated_event():
     rule = client.post(
         "/api/alerts/rules",
         json={
-            "rule_type": "heat",
+            "name": "热度预警", "rule_type": "heat",
             "target_type": "track",
             "target_id": tag["id"],
             "condition_json": "{\"window\":\"24h\",\"min_heat\":5,\"event_level\":\"warning\"}",
@@ -269,7 +270,7 @@ def test_portfolio_flow():
     assert position.json()["group_id"] == group.json()["id"]
     db = SessionLocal()
     try:
-        assert db.query(Tag).filter(Tag.type == "stock").count() == 0
+        assert db.query(Tag).count() == 0
     finally:
         db.close()
     review = client.post(

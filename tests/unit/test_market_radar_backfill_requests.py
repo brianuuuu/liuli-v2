@@ -9,6 +9,8 @@ from invest_assistant.modules.basic.stock_master.models import Stock
 from invest_assistant.modules.market_radar.backfill_requests import BACKFILL_JOB_NAME, enqueue_tag_backfill
 from invest_assistant.modules.market_radar.models import (
     AiTagSuggestion,
+    Hotword,
+    HotwordTagRelation,
     SourceItem,
     SourceTag,
     StockTagRelation,
@@ -47,9 +49,24 @@ def make_session():
     return sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
-def add_tag(db, name: str, tag_type: str = "hotword") -> Tag:
-    tag = Tag(name=name, type=tag_type, source="ai", status="active")
+def add_tag(db, name: str, tag_type: str | None = None) -> Tag:
+    tag = Tag(name=name, source="ai", status="active")
     db.add(tag)
+    if tag_type == "hotword":
+        owner = Hotword(name=name)
+        db.add(owner)
+        db.flush()
+        db.add(HotwordTagRelation(hotword_id=owner.id, tag_id=tag.id))
+    elif tag_type == "stock":
+        owner = Stock(stock_name=name, stock_code="300750")
+        db.add(owner)
+        db.flush()
+        db.add(StockTagRelation(stock_id=owner.id, tag_id=tag.id))
+    elif tag_type == "track":
+        owner = Track(name=name)
+        db.add(owner)
+        db.flush()
+        db.add(TrackTagRelation(track_id=owner.id, tag_id=tag.id))
     db.commit()
     db.refresh(tag)
     return tag
@@ -64,7 +81,7 @@ def test_enqueue_tag_backfill_merges_pending_requests_by_backfill_scope():
     SessionLocal = make_session()
     db = SessionLocal()
     try:
-        tags = [add_tag(db, f"hotword-{index}") for index in range(100)]
+        tags = [add_tag(db, f"hotword-{index}", "hotword") for index in range(100)]
 
         for tag in tags:
             enqueue_tag_backfill(db, tag)
@@ -204,8 +221,8 @@ def test_backfill_source_tags_batches_commits_clears_session_and_creates_materia
     SessionLocal = make_session()
     db = SessionLocal()
     try:
-        gpu = add_tag(db, "GPU", "track")
-        nvda = add_tag(db, "宁德时代", "stock")
+        gpu = add_tag(db, "GPU")
+        nvda = add_tag(db, "宁德时代")
         track = Track(name="AI算力", status="active")
         stock = Stock(symbol="300750.SZ", stock_code="300750", stock_name="宁德时代", market="SZ", status="active")
         db.add_all([track, stock])
@@ -240,8 +257,8 @@ def test_backfill_source_tags_batches_commits_clears_session_and_creates_materia
         assert result.inserted_count == 10
         assert result.extra == {"track_material_inserted_count": 5}
         assert len(db.identity_map) == 0
-        # 4 次初始化查询（含 max_id 上界）+ 3 个批次（每批至多 6 条 SELECT），不随条数线性放大
-        assert select_count <= 22
+        # 4 次初始化查询，每批至多 6 次查询和 1 次归属版本检查，不随条数线性放大。
+        assert select_count <= 4 + 3 * 7
 
         source_tags = list(db.scalars(select(SourceTag)))
         track_materials = list(db.scalars(select(TrackMaterial)))
@@ -263,7 +280,7 @@ def test_backfill_source_tags_overwrite_filters_and_existing_tag_material_backfi
     SessionLocal = make_session()
     db = SessionLocal()
     try:
-        gpu = add_tag(db, "GPU", "track")
+        gpu = add_tag(db, "GPU")
         t1 = datetime(2026, 1, 1, tzinfo=timezone.utc)
         t2 = datetime(2026, 2, 1, tzinfo=timezone.utc)
         old_item = SourceItem(

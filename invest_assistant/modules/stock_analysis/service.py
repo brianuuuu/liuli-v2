@@ -26,7 +26,9 @@ from invest_assistant.modules.basic.disclosure_library.periodic_report import (
     periodic_report_period,
 )
 from invest_assistant.modules.basic.job_center.types import JobResult
-from invest_assistant.modules.basic.stock_master.service import ensure_stock_tag
+from invest_assistant.modules.market_radar.backfill_requests import enqueue_stock_backfill, insert_pending_materials, refresh_participation
+from invest_assistant.modules.market_radar.service import attach_tag, list_stock_tag_bindings
+from invest_assistant.modules.market_radar.tag_identities import TagError, tag_write
 from invest_assistant.modules.knowledge_base.entity_notes import list_stock_notes
 from invest_assistant.modules.market_radar.models import SourceItem, SourceTag, Tag, StockTagRelation
 from invest_assistant.modules.stock_analysis.models import (
@@ -402,37 +404,36 @@ def _normalize_market_index_daily_bar_rows(rows: list[dict], *, code: str) -> li
 
 
 def create_pool_item(db: Session, payload: StockPoolCreate) -> dict:
-    existing = db.scalar(select(StockPoolItem).where(StockPoolItem.stock_id == payload.stock_id))
-    if existing:
-        existing.status = payload.status
-        existing.source = payload.source
-        existing.reason = payload.reason
-        _sync_stock_track_relations(db, existing.stock_id, payload.track_ids)
-        db.commit()
-        db.refresh(existing)
-        ensure_stock_tag(db, existing.stock_id)
-        return _pool_item_dict(db, existing)
-    item = StockPoolItem(**payload.model_dump(exclude={"track_ids"}))
-    db.add(item)
-    _sync_stock_track_relations(db, item.stock_id, payload.track_ids)
-    db.commit()
-    db.refresh(item)
-    ensure_stock_tag(db, item.stock_id)
-    return _pool_item_dict(db, item)
+    with tag_write(db):
+        item = db.scalar(select(StockPoolItem).where(StockPoolItem.stock_id == payload.stock_id))
+        reused = item is not None
+        if not reused:
+            stock = db.get(Stock, payload.stock_id)
+            if stock is None:
+                raise TagError("标的不存在", 404)
+            item = StockPoolItem(**payload.model_dump(exclude={"track_ids"}))
+            db.add(item)
+            _sync_stock_track_relations(db, item.stock_id, payload.track_ids)
+            attach_tag(db, "stock", item.stock_id, stock.stock_name, enqueue_backfill=False)
+            refresh_participation(db, "stock", item.stock_id, "active", item.status)
+            db.flush()
+            enqueue_stock_backfill(db, item.stock_id)
+        return {**_pool_item_dict(db, item), "reused": reused}
 
 
 def update_pool_item(db: Session, pool_id: int, payload: StockPoolCreate) -> dict | None:
-    item = db.get(StockPoolItem, pool_id)
-    if item is None:
-        return None
-    item.status = payload.status
-    item.source = payload.source
-    item.reason = payload.reason
-    _sync_stock_track_relations(db, item.stock_id, payload.track_ids)
-    db.commit()
-    db.refresh(item)
-    ensure_stock_tag(db, item.stock_id)
-    return _pool_item_dict(db, item)
+    with tag_write(db):
+        item = db.get(StockPoolItem, pool_id, populate_existing=True)
+        if item is None:
+            return None
+        old_status = item.status
+        item.status = payload.status
+        item.source = payload.source
+        item.reason = payload.reason
+        _sync_stock_track_relations(db, item.stock_id, payload.track_ids)
+        refresh_participation(db, "stock", item.stock_id, old_status, item.status)
+        db.flush()
+        return _pool_item_dict(db, item)
 
 
 def list_pool(db: Session, q: str | None = None, limit: int | None = None, status: str | None = None) -> list[dict]:
@@ -686,6 +687,7 @@ def get_stock_detail(
     *,
     material_limit: int | None = STOCK_DETAIL_MATERIAL_LIMIT,
     disclosure_limit: int | None = STOCK_DETAIL_DISCLOSURE_LIMIT,
+    include_inactive_tags: bool = False,
 ) -> dict | None:
     stock = db.get(Stock, stock_id)
     if stock is None:
@@ -737,7 +739,7 @@ def get_stock_detail(
         key=lambda track: str(track.get("name") or ""),
     )
     notes = list_stock_notes(db, stock_id)
-    tags = _stock_tag_bindings(db, stock_id)
+    tags = list_stock_tag_bindings(db, stock_id, include_inactive=include_inactive_tags)
     last_updated_candidates = [
         stock.updated_at,
         pool_item.updated_at if pool_item else None,
@@ -868,34 +870,6 @@ def _trend_snapshot_dict(item: StockTrendSnapshot) -> dict:
     data["stock_id"] = item.stock_id
     data["created_at"] = item.created_at
     return data
-
-
-def _stock_tag_bindings(db: Session, stock_id: int) -> list[dict]:
-    rows = db.execute(
-        select(StockTagRelation, Tag)
-        .join(Tag, Tag.id == StockTagRelation.tag_id)
-        .where(StockTagRelation.stock_id == stock_id)
-        .order_by(Tag.name.asc())
-    ).all()
-    return [
-        {
-            "id": relation.id,
-            "tag": {
-                "id": tag.id,
-                "name": tag.name,
-                "type": tag.type,
-                "source": tag.source,
-                "status": tag.status,
-                "created_at": tag.created_at,
-                "updated_at": tag.updated_at,
-            },
-            "source": relation.source,
-            "status": relation.status,
-            "created_at": relation.created_at,
-            "updated_at": relation.updated_at,
-        }
-        for relation, tag in rows
-    ]
 
 
 def _stock_disclosures(
@@ -2714,6 +2688,8 @@ def load_active_stock_tag_map(
         select(StockTagRelation.tag_id, StockTagRelation.stock_id)
         .join(Tag, Tag.id == StockTagRelation.tag_id)
         .join(StockPoolItem, StockPoolItem.stock_id == StockTagRelation.stock_id)
+        .join(Stock, Stock.id == StockTagRelation.stock_id)
+        .where(StockPoolItem.status.not_in(("archived", "disabled")), Stock.status.not_in(("disabled", "archived")))
         .where(
             Tag.status == "active",
             StockTagRelation.status == "active",
@@ -2746,6 +2722,8 @@ def create_pending_stock_materials_for_source_items(
         candidate_stmt = (
             select(StockTagRelation.stock_id, SourceTag.source_item_id)
             .join(StockPoolItem, StockPoolItem.stock_id == StockTagRelation.stock_id)
+            .join(Stock, Stock.id == StockTagRelation.stock_id)
+            .where(StockPoolItem.status.not_in(("archived", "disabled")), Stock.status.not_in(("disabled", "archived")))
             .join(Tag, Tag.id == StockTagRelation.tag_id)
             .join(SourceTag, SourceTag.tag_id == StockTagRelation.tag_id)
             .where(
@@ -2781,36 +2759,7 @@ def create_pending_stock_materials_for_source_items(
             for stock_id in stock_ids:
                 candidate_pairs.add((stock_id, item_id_val))
 
-    if not candidate_pairs:
-        return 0
-
-    candidate_stock_ids = sorted({stock_id for stock_id, _ in candidate_pairs})
-    candidate_item_ids = sorted({item_id for _, item_id in candidate_pairs})
-    existing_stmt = select(StockMaterial.stock_id, StockMaterial.material_id).where(
-        StockMaterial.material_type == "source_item",
-        StockMaterial.material_id.in_(candidate_item_ids),
-    )
-    if len(candidate_stock_ids) <= 500:
-        existing_stmt = existing_stmt.where(StockMaterial.stock_id.in_(candidate_stock_ids))
-    existing_pairs = {
-        (int(stock_id), int(material_id))
-        for stock_id, material_id in db.execute(existing_stmt)
-    }
-
-    inserted = 0
-    for stock_id, source_item_id in sorted(candidate_pairs - existing_pairs):
-        db.add(
-            StockMaterial(
-                stock_id=stock_id,
-                material_type="source_item",
-                material_id=source_item_id,
-                status="pending",
-            )
-        )
-        inserted += 1
-    if inserted:
-        db.flush()
-    return inserted
+    return insert_pending_materials(db, "stock", candidate_pairs)
 
 
 def create_pending_stock_materials_for_source_item(

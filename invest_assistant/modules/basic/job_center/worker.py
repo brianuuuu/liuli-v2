@@ -2,7 +2,7 @@ import time
 from datetime import datetime, timedelta
 
 from apscheduler.triggers.cron import CronTrigger
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from invest_assistant.bootstrap.database import SessionLocal, create_all_tables
@@ -172,13 +172,22 @@ def run_once() -> bool:
     db = SessionLocal()
     try:
         recover_stale_running_requests(db)
+        request_id = db.scalar(
+            select(JobRunRequest.id).where(JobRunRequest.status == "pending")
+            .order_by(JobRunRequest.requested_at, JobRunRequest.id).limit(1)
+        )
+        if request_id is None:
+            return False
+        # 排队期间回填请求可能合并或扩窗，只执行领取时仍存在的最新参数。
         request = db.scalar(
-            select(JobRunRequest).where(JobRunRequest.status == "pending").order_by(JobRunRequest.requested_at.asc())
+            update(JobRunRequest)
+            .where(JobRunRequest.id == request_id, JobRunRequest.status == "pending")
+            .values(status="running", started_at=utc_now())
+            .returning(JobRunRequest)
+            .execution_options(populate_existing=True)
         )
         if request is None:
             return False
-        request.status = "running"
-        request.started_at = utc_now()
         db.commit()
         try:
             result = execute_job(db, request.job_name, loads_json(request.params_json) or {}, "manual")

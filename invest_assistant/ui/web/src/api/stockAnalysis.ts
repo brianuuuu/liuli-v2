@@ -1,4 +1,4 @@
-import type { Page, StockCompareGroup, StockDailyBar, StockDashboard, StockDetail, StockPoolItem, StockScoreComparisonItem, StockScoreSnapshot, StockTrackRelation, StockTrendComparisonItem, StockTrendSnapshot, StockValuationComparisonItem, TagBinding, StockMaterial, StockMaterialPayload } from "../types/api";
+import type { Page, StockCompareGroup, StockDailyBar, StockDashboard, StockDetail, StockPoolItem, StockScoreComparisonItem, StockScoreSnapshot, StockTrackRelation, StockTrendComparisonItem, StockTrendSnapshot, StockValuationComparisonItem, TagBinding, TagBindingPayload, StockMaterial, StockMaterialPayload } from "../types/api";
 import { apiClient } from "./client";
 
 export type StockPoolPayload = {
@@ -36,12 +36,6 @@ export type StockTrackRelationPayload = {
   relation_type?: string | null;
   conviction?: number;
   reason?: string | null;
-  status?: string;
-};
-
-export type TagBindingPayload = {
-  name: string;
-  source?: string | null;
   status?: string;
 };
 
@@ -96,8 +90,8 @@ export async function searchStockPool(keyword: string, limit = 8): Promise<Stock
   return listStockPool({ q, limit });
 }
 
-export async function createStockPoolItem(payload: StockPoolPayload): Promise<StockPoolItem> {
-  const response = await apiClient.post<StockPoolItem>("/api/stock-analysis/pool", payload);
+export async function createStockPoolItem(payload: StockPoolPayload) {
+  const response = await apiClient.post<StockPoolItem & { reused: boolean }>("/api/stock-analysis/pool", payload);
   return response.data;
 }
 
@@ -171,9 +165,12 @@ export async function listStockTrackRelations(stockId: number): Promise<StockTra
   return response.data;
 }
 
-export async function listStockTagBindings(stockId: number): Promise<TagBinding[]> {
-  const response = await apiClient.get<TagBinding[]>(`/api/stock-analysis/stocks/${stockId}/tags`);
-  return response.data;
+export async function restoreStockTag(ownerId: number, relationId: number): Promise<void> {
+  await apiClient.post(`/api/stock-analysis/stocks/${ownerId}/tag-relations/${relationId}/restore`);
+}
+
+export async function unbindStockTag(relationId: number): Promise<void> {
+  await apiClient.delete(`/api/stock-analysis/stocks/tag-relations/${relationId}`);
 }
 
 export async function bindStockTag(stockId: number, payload: TagBindingPayload): Promise<TagBinding> {

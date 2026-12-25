@@ -191,7 +191,7 @@ def backfill_source_tags_job(
     try:
         return service.backfill_source_tags(
             db,
-            tag_type=tag_type,
+            tag_type=None if kwargs.get("automatic") and tag_ids else tag_type,
             tag_id=tag_id,
             tag_ids=tag_ids,
             start_time=start_time,

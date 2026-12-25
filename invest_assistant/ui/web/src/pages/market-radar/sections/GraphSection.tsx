@@ -11,7 +11,7 @@ import { DataPanel } from "../../../components/common/DataPanel";
 import { useLiuliTheme } from "../../../app/theme";
 import { themeColors } from "../../../app/themeColors";
 import { useAsyncData } from "../../../hooks/useAsyncData";
-import { tagKey, windowOptions } from "./shared";
+import { graphNodeIdentity, tagKey, windowOptions } from "./shared";
 
 const graphTypeOptions = [
   { value: "track", label: "标的-赛道" },
@@ -123,8 +123,8 @@ export function GraphSection() {
     if (minWeight === Infinity) minWeight = 1;
 
     const data = graph.data.nodes.map((node) => {
-      const key = tagKey(node);
-      const weight = nodeWeights.get(key) || 0;
+      const identity = graphNodeIdentity(node);
+      const weight = nodeWeights.get(identity.id) || 0;
       
       // Calculate normalized scale factor [0, 1]
       const range = maxWeight - minWeight;
@@ -139,19 +139,18 @@ export function GraphSection() {
       let shadowColor = stockShadowColor;
       let category = 0;
 
-      if (node.type === "track") {
+      if (node.role === "track") {
         color = trackColor;
         shadowColor = trackShadowColor;
         category = 1;
-      } else if (node.type === "hotword") {
+      } else if (node.role === "hotword") {
         color = hotwordColor;
         shadowColor = hotwordShadowColor;
         category = 2;
       }
 
       return {
-        id: key,
-        name: node.name,
+        ...identity,
         symbolSize,
         category,
         itemStyle: {
@@ -178,6 +177,7 @@ export function GraphSection() {
 
     return {
       tooltip: {
+        renderMode: "richText",
         backgroundColor: isDark ? colors.panelSubtle : colors.panel,
         borderColor: colors.border,
         textStyle: { color: colors.text }
@@ -204,7 +204,7 @@ export function GraphSection() {
           links,
           center: center,
           force: { repulsion: 350, edgeLength: 120, gravity: 0.15 },
-           label: {
+          label: {
             show: true,
             position: "bottom",
             distance: 6,

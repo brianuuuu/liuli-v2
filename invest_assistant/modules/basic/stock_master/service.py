@@ -5,10 +5,11 @@ from sqlalchemy.orm import Session
 
 from invest_assistant.modules.basic.stock_master.models import Stock
 from invest_assistant.modules.basic.stock_master.schemas import StockImportItem, StockUpdate
-from invest_assistant.modules.market_radar.backfill_requests import enqueue_tag_backfill
-from invest_assistant.modules.market_radar.models import StockTagRelation, Tag
-from invest_assistant.modules.market_radar.schemas import TagBindingCreate
-from invest_assistant.modules.market_radar.service import bind_stock_tag
+from invest_assistant.modules.market_radar.backfill_requests import refresh_participation, restore_materials
+from invest_assistant.modules.market_radar.models import StockTagRelation
+from invest_assistant.modules.market_radar.service import attach_tag
+from invest_assistant.modules.market_radar.tag_identities import invalidate_rankings, normalized_name, participation_changed, tag_write
+from invest_assistant.modules.stock_analysis.models import StockPoolItem
 import invest_assistant.modules.track_discovery.models  # noqa: F401
 
 
@@ -131,34 +132,47 @@ def sync_a_stock_basics(db: Session, items: list[StockImportItem]) -> StockSyncR
     for item in items:
         normalized = normalize_stock_item(item)
         normalized_by_key[(normalized.stock_code, normalized.exchange)] = normalized
-    normalized_items = list(normalized_by_key.values())
-    seen_keys = set(normalized_by_key.keys())
+    normalized_items = normalized_by_key.values()
+    a_exchanges = {"SSE", "SZSE", "BJ"}
+    exchanges = a_exchanges | {item.exchange for item in normalized_items}
+    scope = Stock.exchange.in_(exchanges)
+    if None in exchanges:
+        scope = or_(scope, Stock.exchange.is_(None))
     inserted = 0
-    updated = 0
-
-    for item in normalized_items:
-        stock = db.scalar(select(Stock).where(Stock.stock_code == item.stock_code, Stock.exchange == item.exchange))
-        if stock is None:
-            stock = Stock(stock_code=item.stock_code, stock_name=item.stock_name)
-            db.add(stock)
-            inserted += 1
-        else:
-            updated += 1
-        _apply_stock_item(stock, item, "active")
-
     disabled = 0
-    existing_a_stocks = list(db.scalars(select(Stock).where(Stock.exchange.in_(["SSE", "SZSE", "BJ"]))))
-    for stock in existing_a_stocks:
-        if (stock.stock_code, stock.exchange) in seen_keys or stock.status == "disabled":
-            continue
-        stock.status = "disabled"
-        disabled += 1
+    restored_ids = []
+    participation_changed_in_sync = False
 
-    db.commit()
+    # 与手动更名共用写锁，锁内一次读取现有股票，避免逐只查询。
+    with tag_write(db):
+        stocks = {(row.stock_code, row.exchange): row for row in db.scalars(
+            select(Stock).where(scope).execution_options(populate_existing=True)
+        )}
+        for key, item in normalized_by_key.items():
+            stock = stocks.pop(key, None)
+            if stock is None:
+                stock = Stock()
+                db.add(stock)
+                inserted += 1
+            elif participation_changed(stock.status, "active"):
+                restored_ids.append(stock.id)
+            _apply_stock_item(stock, item, "active")
+
+        for stock in stocks.values():
+            if stock.exchange not in a_exchanges or stock.status == "disabled":
+                continue
+            participation_changed_in_sync |= participation_changed(stock.status, "disabled")
+            stock.status = "disabled"
+            disabled += 1
+
+        if participation_changed_in_sync or restored_ids:
+            invalidate_rankings(db)
+        if restored_ids:
+            restore_materials(db, "stock", restored_ids)
     return StockSyncResult(
         total=len(normalized_items),
         inserted=inserted,
-        updated=updated,
+        updated=len(normalized_items) - inserted,
         disabled=disabled,
         sse=sum(1 for item in normalized_items if item.exchange == "SSE"),
         szse=sum(1 for item in normalized_items if item.exchange == "SZSE"),
@@ -218,22 +232,21 @@ def search_stock_records(db: Session, keyword: str) -> list[dict]:
 
 
 def update_stock(db: Session, stock: Stock, payload: StockUpdate) -> Stock:
-    for key, value in payload.model_dump(exclude_unset=True).items():
-        setattr(stock, key, value)
-    db.commit()
-    db.refresh(stock)
+    with tag_write(db):
+        db.refresh(stock)
+        values = payload.model_dump(exclude_unset=True)
+        if "stock_name" in values:
+            name = normalized_name(values.pop("stock_name"))
+            if name.lower() != stock.stock_name.strip().lower() and (
+                db.scalar(select(StockPoolItem.id).where(StockPoolItem.stock_id == stock.id))
+                or db.scalar(select(StockTagRelation.id).where(
+                    StockTagRelation.stock_id == stock.id, StockTagRelation.status == "active"
+                ))
+            ):
+                attach_tag(db, "stock", stock.id, name)
+            stock.stock_name = name
+        before = stock.status
+        for key, value in values.items():
+            setattr(stock, key, value)
+        refresh_participation(db, "stock", stock.id, before, stock.status)
     return stock
-
-
-def ensure_stock_tag(db: Session, stock_id: int, commit: bool = True) -> Tag:
-    stock = db.get(Stock, stock_id)
-    if stock is None:
-        raise ValueError("stock not found")
-    binding = bind_stock_tag(db, stock.id, TagBindingCreate(name=stock.stock_name, source="system", status=stock.status))
-    tag = db.get(Tag, binding["tag"]["id"])
-    if commit:
-        db.commit()
-        db.refresh(tag)
-        enqueue_tag_backfill(db, tag)
-        db.commit()
-    return tag

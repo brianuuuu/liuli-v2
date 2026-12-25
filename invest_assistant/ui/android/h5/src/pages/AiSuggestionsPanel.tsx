@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { ApiError } from "../api/client";
 import { mobileApi } from "../api/mobileApi";
 import { PullToRefresh } from "../components/PullToRefresh";
 import { EmptyState, ErrorState, LoadingState } from "../components/Ui";
@@ -69,12 +70,15 @@ export function AiSuggestionsPanel() {
     setFeedback("");
     setBatchProgress({ current: 0, total: loadedRows.length });
     const succeeded: number[] = [];
+    let firstError: string | undefined;
     for (let index = 0; index < loadedRows.length; index += 1) {
       try {
         await mobileApi.rejectAiTagSuggestion(loadedRows[index].id);
         succeeded.push(loadedRows[index].id);
-      } catch {
-        // Continue so one failed request does not block the remaining loaded rows.
+      } catch (error) {
+        if (error instanceof ApiError && error.detail) {
+          firstError ??= `「${loadedRows[index].suggested_text}」${error.detail}`;
+        }
       }
       setBatchProgress({ current: index + 1, total: loadedRows.length });
     }
@@ -84,7 +88,7 @@ export function AiSuggestionsPanel() {
     setFeedback(
       succeeded.length === loadedRows.length
         ? `已拒绝 ${succeeded.length} 条推荐词`
-        : `已拒绝 ${succeeded.length} 条，${loadedRows.length - succeeded.length} 条失败`
+        : `已拒绝 ${succeeded.length} 条，${loadedRows.length - succeeded.length} 条失败${firstError ? "。" + firstError : ""}`
     );
     await client.invalidateQueries({ queryKey: ["ai-tag-suggestions"] });
   };

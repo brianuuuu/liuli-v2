@@ -30,7 +30,7 @@ class KnowledgeNoteGroupReorder(BaseModel):
 class KnowledgeNoteTagRead(BaseModel):
     id: int
     name: str
-    type: str | None = None
+    types: list[str]
     source: str | None = None
     status: str = "active"
     created_at: datetime | None = None

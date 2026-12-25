@@ -56,7 +56,7 @@ class ReadSession:
 
 def test_list_and_comparison_show_actual_score_source_not_latest_report_date():
     db = ReadSession(track(), list(snapshots()))
-    with patch.object(service, "list_track_tag_bindings", return_value=[]):
+    with patch.object(service, "bindings_by_owner", return_value={1: []}):
         result = service.list_tracks(db)[0]
     parsed = TrackRead.model_validate(result)
     assert parsed.latest_snapshot_id == 2
@@ -102,7 +102,7 @@ def test_cycle_only_update_does_not_label_cached_core_judgment_as_new_research()
     latest.core_judgment = None
     item = track()
     db = ReadSession(item, [latest, old])
-    with patch.object(service, "list_track_tag_bindings", return_value=[]):
+    with patch.object(service, "bindings_by_owner", return_value={1: []}):
         result = service.list_tracks(db)[0]
     assert result["current_view"] is None
     assert service._latest_snapshot_summary(item, latest)["core_judgment"] is None

@@ -1,3 +1,4 @@
+import { showTagError } from "../../../components/common/TagIdentities";
 import { Button, Form, Input, InputNumber, Modal, Space, Table, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useState } from "react";
@@ -84,22 +85,26 @@ export function CandidatesSection() {
 
   async function submitApprove() {
     if (!approving) return;
-    await submitSuggestionApproval(approving, approveForm);
+    try {
+      await submitSuggestionApproval(approving, approveForm);
+    } catch (error) {
+      showTagError(error);
+      return;
+    }
     message.success("AI 推荐词已通过");
     setApproving(null);
     approveForm.resetFields();
     await suggestions.refresh();
   }
 
-  async function reject(record: AiTagSuggestion) {
-    await rejectAiTagSuggestion(record.id);
-    message.success("AI 推荐词已拒绝");
-    await suggestions.refresh();
-  }
-
-  async function restore(record: AiTagSuggestion) {
-    await restoreAiTagSuggestion(record.id);
-    message.success("AI 推荐词已恢复");
+  async function changeStatus(record: AiTagSuggestion) {
+    const restoring = record.status === "rejected";
+    try {
+      await (restoring ? restoreAiTagSuggestion : rejectAiTagSuggestion)(record.id);
+      message.success(restoring ? "AI 推荐词已恢复" : "AI 推荐词已拒绝");
+    } catch (error) {
+      showTagError(error);
+    }
     await suggestions.refresh();
   }
 
@@ -123,12 +128,12 @@ export function CandidatesSection() {
       title: "操作",
       width: 150,
       render: (_, record) => {
-        if (record.status === "rejected") return <Button size="small" onClick={() => restore(record)}>恢复</Button>;
+        if (record.status === "rejected") return <Button size="small" onClick={() => changeStatus(record)}>恢复</Button>;
         if (record.status !== "pending") return "-";
         return (
           <Space size={4}>
             <Button size="small" onClick={() => openApprove(record)}>通过</Button>
-            <Button size="small" danger onClick={() => reject(record)}>拒绝</Button>
+            <Button size="small" danger onClick={() => changeStatus(record)}>拒绝</Button>
           </Space>
         );
       }

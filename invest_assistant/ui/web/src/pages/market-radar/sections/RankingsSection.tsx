@@ -1,3 +1,4 @@
+import { TagIdentities } from "../../../components/common/TagIdentities";
 import { Button, Input, Space, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useMemo, useState } from "react";
@@ -8,7 +9,7 @@ import { useAsyncData } from "../../../hooks/useAsyncData";
 import type { TagHeat } from "../../../types/api";
 import { formatRankMovement, rankMovementClass } from "./overviewRisingRankings";
 import { filterRankingRows } from "./rankingSearch";
-import { formatTime, rankingTypeOptions, tagName, TagTypeTag, windowOptions } from "./shared";
+import { formatTime, rankingTypeOptions, tagName, windowOptions } from "./shared";
 import { TagTrendDrawer } from "./TagTrendDrawer";
 
 export function RankingsSection() {
@@ -22,7 +23,7 @@ export function RankingsSection() {
   const columns: ColumnsType<TagHeat> = [
     { title: "排名", dataIndex: "rank_no", width: 72 },
     { title: "标签", render: (_, record) => tagName(record) },
-    { title: "类型", width: 100, render: (_, record) => <TagTypeTag type={record.tag?.type} /> },
+    { title: "身份", width: 210, render: (_, record) => <TagIdentities types={record.tag?.types} /> },
     { title: "热度", dataIndex: "heat_score", width: 100, render: (value) => Number(value || 0).toFixed(1) },
     { title: "标签命中", dataIndex: "trigger_count", width: 96 },
     {
@@ -78,7 +79,7 @@ export function RankingsSection() {
         }
       >
         <Table
-          rowKey="id"
+          rowKey="tag_id"
           size="small"
           loading={rankings.loading}
           dataSource={rows}
@@ -92,8 +93,9 @@ export function RankingsSection() {
         open={Boolean(selected)}
         title={selected ? tagName(selected) : "热度趋势"}
         tagId={selected?.tag_id ?? null}
+        rankingType={type}
         defaultWindow={(selected?.window_type as RankingWindow) || timeWindow}
-        typeTag={selected ? <TagTypeTag type={selected.tag?.type} /> : null}
+        typeTag={selected ? <TagIdentities types={selected.tag?.types} /> : null}
         onClose={() => setSelected(null)}
       />
     </>

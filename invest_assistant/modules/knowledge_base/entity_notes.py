@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from invest_assistant.modules.knowledge_base.models import KnowledgeNote, KnowledgeNoteGroup, KnowledgeNoteTagRelation
 from invest_assistant.modules.knowledge_base.schemas import KnowledgeNoteGroupRead, KnowledgeNoteRead, KnowledgeNoteTagRead
+from invest_assistant.modules.market_radar.tag_identities import tag_payloads
 from invest_assistant.modules.market_radar.models import StockTagRelation, Tag, TrackTagRelation
 
 ACTIVE_STATUS = "active"
@@ -87,9 +88,10 @@ def note_reads(db: Session, rows: list[KnowledgeNote]) -> list[KnowledgeNoteRead
         .where(KnowledgeNoteTagRelation.note_id.in_(note_ids))
         .order_by(KnowledgeNoteTagRelation.id.asc())
     ).all()
-    tags_by_note: dict[int, list[Tag]] = {}
+    payloads = tag_payloads(db, (tag for _, tag in relation_rows))
+    tags_by_note: dict[int, list[dict]] = {}
     for note_id, tag in relation_rows:
-        tags_by_note.setdefault(note_id, []).append(tag)
+        tags_by_note.setdefault(note_id, []).append(payloads[tag.id])
     return [
         KnowledgeNoteRead(
             id=row.id,

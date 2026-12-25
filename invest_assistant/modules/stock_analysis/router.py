@@ -10,6 +10,7 @@ from invest_assistant.modules.stock_analysis.schemas import (
     StockCompareGroupCreate,
     StockCompareGroupRead,
     StockPoolCreate,
+    StockPoolCreateResult,
     StockPoolRead,
     StockScoreComparisonRead,
     StockScoreSnapshotCreate,
@@ -61,7 +62,7 @@ def list_pool(
     return service.list_pool(db, q=q, limit=limit, status=status)
 
 
-@router.post("/pool", response_model=StockPoolRead)
+@router.post("/pool", response_model=StockPoolCreateResult)
 def create_pool_item(payload: StockPoolCreate, db: Session = Depends(get_db)):
     try:
         return service.create_pool_item(db, payload)
@@ -92,7 +93,7 @@ def stock_home(stock_id: int) -> dict[str, int]:
 
 @router.get("/stocks/{stock_id}/detail", response_model=StockDetailRead)
 def stock_detail(stock_id: int, db: Session = Depends(get_db)) -> dict:
-    detail = service.get_stock_detail(db, stock_id)
+    detail = service.get_stock_detail(db, stock_id, include_inactive_tags=True)
     if detail is None:
         raise HTTPException(status_code=404, detail="stock not found")
     return detail
@@ -207,6 +208,11 @@ def list_stock_tags(stock_id: int, db: Session = Depends(get_db)) -> list:
 @router.post("/stocks/{stock_id}/tags", response_model=TagBindingRead)
 def bind_stock_tag(stock_id: int, payload: TagBindingCreate, db: Session = Depends(get_db)):
     return market_radar_service.bind_stock_tag(db, stock_id, payload)
+
+
+@router.post("/stocks/{stock_id}/tag-relations/{relation_id}/restore", response_model=TagBindingRead)
+def restore_stock_tag(stock_id: int, relation_id: int, db: Session = Depends(get_db)):
+    return market_radar_service.restore_tag_binding(db, "stock", stock_id, relation_id)
 
 
 @router.delete("/stocks/tag-relations/{relation_id}", response_model=TagBindingRead)

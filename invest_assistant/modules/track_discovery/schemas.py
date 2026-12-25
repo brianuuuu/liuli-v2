@@ -92,6 +92,13 @@ class TrackUpdate(BaseModel):
     market_phase: str | None = None
     confidence_level: str | None = None
 
+    @field_validator("status")
+    @classmethod
+    def require_status(cls, value: str | None) -> str:
+        if value is None:
+            raise ValueError("状态不能为 null")
+        return value
+
     @field_validator("industry_phase")
     @classmethod
     def validate_industry_phase(cls, value: str | None) -> str | None:
@@ -127,6 +134,10 @@ class TrackRead(TrackCreate):
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class TrackCreateResult(TrackRead):
+    reused: bool
 
 
 class TrackMaterialCreate(BaseModel):

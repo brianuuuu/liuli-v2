@@ -145,7 +145,7 @@ def test_stock_dashboard_aggregates_pool_scores_materials_and_summary():
             ),
         ]
     )
-    stock_tag = Tag(name="重点科技", type="stock", source="manual", status="active")
+    stock_tag = Tag(name="重点科技", source="manual", status="active")
     note = KnowledgeNote(title="机器人订单兑现", content="订单和核心部件交付进度持续改善", note_type="", status="active")
     db.add_all([stock_tag, note])
     db.flush()

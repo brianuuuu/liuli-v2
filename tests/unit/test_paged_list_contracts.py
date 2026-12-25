@@ -289,7 +289,7 @@ def test_track_dashboard_limits_trend_points_and_preserves_summary():
     base_time = datetime(2026, 6, 10, 9, 0)
     tracks = [track_service.create_track(db, TrackCreate(name=f"赛道-{index:02d}", status="active")) for index in range(12)]
     for track in tracks:
-        tag = market_service.ensure_tag(db, f"赛道-{track['id']:02d}", "track", "test", "active")
+        tag = market_service.ensure_tag(db, f"别名-{track['id']:02d}", "test")
         db.add(TrackTagRelation(track_id=track["id"], tag_id=tag.id, source="test", status="active"))
         for point_index in range(45):
             for window in ("7d", "30d", "24h"):

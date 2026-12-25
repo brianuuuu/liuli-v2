@@ -1,5 +1,7 @@
+import type { MarketTag } from "../../../types/api";
+import { showTagError, TagOwners } from "../../../components/common/TagIdentities";
 import { Button, Form, Input, Modal, Popconfirm, Select, Space, Table, message } from "antd";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   disableMarketTag,
   listMarketTags,
@@ -10,51 +12,42 @@ import { useAsyncData } from "../../../hooks/useAsyncData";
 
 type TagFormValues = {
   name: string;
-  type: string;
-  status: string;
 };
 
 export function TagsSection() {
   const tags = useAsyncData(useCallback(listMarketTags, []), []);
   const [form] = Form.useForm<TagFormValues>();
-  const [editing, setEditing] = useState<Record<string, unknown> | null>(null);
-  const [open, setOpen] = useState(false);
-  const [typeFilter, setTypeFilter] = useState<string | undefined>();
+  const [editing, setEditing] = useState<MarketTag | null>(null);
+  const [typeFilter, setTypeFilter] = useState<MarketTag["types"][number]>();
+  const filteredTags = typeFilter ? tags.data.filter((tag) => tag.types.includes(typeFilter)) : tags.data;
 
-  const filteredTags = typeFilter ? tags.data.filter((tag) => tag.type === typeFilter) : tags.data;
-
-  useEffect(() => {
-    if (!open || !editing) return;
+  function openEdit(record: MarketTag) {
     form.resetFields();
-    form.setFieldsValue({
-      name: String(editing.name ?? ""),
-      type: String(editing.type ?? "hotword"),
-      status: String(editing.status ?? "active")
-    });
-  }, [editing, form, open]);
-
-  function openEdit(record: Record<string, unknown>) {
+    form.setFieldsValue({ name: record.name });
     setEditing(record);
-    setOpen(true);
   }
 
   async function submit() {
-    if (!editing?.id) return;
-    const values = await form.validateFields();
-    await updateMarketTag(Number(editing.id), {
-      name: values.name,
-      status: values.status
-    });
-    message.success("标签已更新");
-    setOpen(false);
-    setEditing(null);
-    await tags.refresh();
+    if (!editing) return;
+    try {
+      const values = await form.validateFields();
+      await updateMarketTag(editing.id, { name: values.name });
+      setEditing(null);
+      await tags.refresh();
+    } catch (error) {
+      showTagError(error);
+    }
   }
 
-  async function disable(record: Record<string, unknown>) {
-    await disableMarketTag(Number(record.id));
-    message.success("标签已停用");
-    await tags.refresh();
+  async function toggle(record: MarketTag) {
+    try {
+      if (record.status === "active") await disableMarketTag(record.id);
+      else await updateMarketTag(record.id, { status: "active" });
+      message.success(record.status === "active" ? "标签已停用" : "标签已启用");
+      await tags.refresh();
+    } catch (error) {
+      showTagError(error);
+    }
   }
 
   return (
@@ -65,7 +58,7 @@ export function TagsSection() {
             <Select
               allowClear
               size="small"
-              placeholder="标签类型"
+              placeholder="标签身份"
               value={typeFilter}
               style={{ width: 128 }}
               onChange={setTypeFilter}
@@ -87,17 +80,21 @@ export function TagsSection() {
           pagination={{ defaultPageSize: 10, showSizeChanger: true }}
           columns={[
             { title: "名称", dataIndex: "name" },
-            { title: "类型", dataIndex: "type" },
+            { title: "归属对象", render: (_, record) => <TagOwners owners={record.owners} /> },
             { title: "来源", dataIndex: "source", render: (value) => value || "-" },
-            { title: "状态", dataIndex: "status" },
+            { title: "全局状态", render: (_, record) => record.status === "active" ? "启用" : "停用" },
             {
               title: "操作",
               width: 170,
               render: (_, record) => (
                 <Space>
-                  <Button size="small" disabled={record.type === "stock"} onClick={() => openEdit(record)}>编辑</Button>
-                  <Popconfirm title="停用这个标签？" onConfirm={() => disable(record)}>
-                    <Button size="small" danger disabled={record.type === "stock"}>停用</Button>
+                  <Button size="small" disabled={record.types.includes("stock")} onClick={() => openEdit(record)}>更名</Button>
+                  <Popconfirm title={record.status === "active" ? "全局停用这个标签？" : "全局启用这个标签？"}
+                    description={<TagOwners owners={record.owners} />} onConfirm={() => toggle(record)}>
+                    <Button size="small" danger={record.status === "active"}
+                      disabled={record.status === "active" && record.types.includes("stock")}>
+                      {record.status === "active" ? "停用" : "启用"}
+                    </Button>
                   </Popconfirm>
                 </Space>
               )
@@ -106,20 +103,11 @@ export function TagsSection() {
         />
       </DataPanel>
 
-      <Modal title="编辑标签" open={open} onCancel={() => { setOpen(false); setEditing(null); }} onOk={submit} destroyOnHidden forceRender>
-        <Form form={form} layout="vertical" preserve={false}>
-          <Form.Item name="name" label="标签名称" rules={[{ required: true, message: "请输入标签名称" }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="type" label="标签类型" rules={[{ required: true, message: "请选择标签类型" }]}>
-            <Select disabled options={[
-              { value: "stock", label: "标的" },
-              { value: "track", label: "赛道" },
-              { value: "hotword", label: "市场热词" }
-            ]} />
-          </Form.Item>
-          <Form.Item name="status" label="状态" rules={[{ required: true, message: "请选择状态" }]}>
-            <Select options={[{ value: "active", label: "active" }, { value: "disabled", label: "disabled" }]} />
+      <Modal title="全局更名" open={Boolean(editing)} onCancel={() => setEditing(null)} onOk={submit} forceRender>
+        <Form form={form} layout="vertical">
+          <Form.Item label="影响范围"><TagOwners owners={editing?.owners} /></Form.Item>
+          <Form.Item name="name" label="标签名称" rules={[{ required: true, whitespace: true, message: "请输入标签名称" }]}>
+            <Input maxLength={128} />
           </Form.Item>
         </Form>
       </Modal>

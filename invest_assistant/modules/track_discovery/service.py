@@ -6,11 +6,13 @@ from sqlalchemy.orm import Session, load_only
 
 from invest_assistant.modules.basic.stock_master.models import Stock
 from invest_assistant.modules.knowledge_base.entity_notes import list_track_notes
-from invest_assistant.modules.knowledge_base.models import KnowledgeNoteTagRelation
-from invest_assistant.modules.market_radar.models import SourceItem, SourceTag, Tag, TagHeatSnapshot, TrackTagRelation
-from invest_assistant.modules.market_radar.schemas import TagBindingCreate
-from invest_assistant.modules.market_radar.service import bind_track_tag, list_track_tag_bindings, rank_change_reference_stat_time
-from invest_assistant.modules.stock_analysis.models import StockCompareGroup, StockScoreSnapshot, StockTrackRelation
+from invest_assistant.modules.market_radar.models import SourceItem, Tag, TagHeatSnapshot, TrackTagRelation
+from invest_assistant.modules.market_radar.backfill_requests import refresh_participation
+from invest_assistant.modules.market_radar.tag_identities import (
+    TagError, bindings_by_owner, invalidate_rankings, named, normalized_name, tag_write,
+)
+from invest_assistant.modules.market_radar.service import attach_tag, latest_heat_stat_time, list_track_tag_bindings, rank_change_reference_stat_time
+from invest_assistant.modules.stock_analysis.models import StockCompareGroup, StockTrackRelation, StockTrendSnapshot
 from invest_assistant.modules.track_discovery.models import (
     Track,
     TrackMaterial,
@@ -84,25 +86,24 @@ def _research_views_by_track(db: Session, tracks: list[Track]) -> dict[int, Trac
     return collect_track_reviews(db.scalars(stmt))
 
 
-def create_track(db: Session, payload: TrackCreate, enqueue_backfill: bool = True) -> dict:
-    existing = db.scalar(select(Track).where(Track.name == payload.name))
-    if existing is None:
-        track = Track(**payload.model_dump())
+def ensure_track(db: Session, payload: TrackCreate) -> tuple[Track, bool]:
+    """创建或复用赛道，调用方按手动创建或推荐词审核的来源建立归属。"""
+    name = normalized_name(payload.name)
+    track = db.scalar(select(Track).where(named(Track.name, name)))
+    reused = track is not None
+    if not reused:
+        track = Track(**payload.model_dump(exclude={"name"}), name=name)
         db.add(track)
         db.flush()
-    else:
-        track = existing
-        for key, value in payload.model_dump().items():
-            setattr(track, key, value)
-    db.commit()
-    db.refresh(track)
-    bind_track_tag(
-        db,
-        track.id,
-        TagBindingCreate(name=track.name, source="system", status="active"),
-        enqueue_backfill=enqueue_backfill,
-    )
-    return _track_dict(db, track)
+    return track, reused
+
+
+def create_track(db: Session, payload: TrackCreate, enqueue_backfill: bool = True) -> dict:
+    with tag_write(db):
+        track, reused = ensure_track(db, payload)
+        if not reused:
+            attach_tag(db, "track", track.id, track.name, enqueue_backfill=enqueue_backfill)
+        return {**_track_dict(db, track), "reused": reused}
 
 
 def list_tracks(db: Session, status: str | None = None, q: str | None = None, limit: int | None = None, offset: int = 0) -> list[dict]:
@@ -129,7 +130,8 @@ def list_tracks(db: Session, status: str | None = None, q: str | None = None, li
         stmt = stmt.limit(limit)
     tracks = list(db.scalars(stmt))
     reviews = _research_views_by_track(db, tracks)
-    return [_track_dict(db, track, reviews.get(track.id, TrackResearchView())) for track in tracks]
+    bindings = bindings_by_owner(db, "track", (track.id for track in tracks))
+    return [_track_dict(db, track, reviews.get(track.id, TrackResearchView()), bindings[track.id]) for track in tracks]
 
 
 def get_dashboard(db: Session) -> dict:
@@ -156,14 +158,7 @@ def get_dashboard(db: Session) -> dict:
         }
 
     track_by_id = {track.id: track for track in tracks}
-    tag_rows = db.execute(
-        select(TrackTagRelation.track_id, TrackTagRelation.tag_id).where(
-            TrackTagRelation.track_id.in_(track_ids),
-            TrackTagRelation.status == "active",
-        )
-    ).all()
-    tag_ids = list({int(tag_id) for _track_id, tag_id in tag_rows})
-    latest_stat_by_window = _dashboard_latest_stat_by_window(db, tag_ids)
+    latest_stat_by_window = _dashboard_latest_stat_by_window(db)
     latest_heat_by_track_window = _dashboard_latest_heat_by_track_window(db, track_ids, latest_stat_by_window)
 
     def latest_heat(track_id: int, window: str) -> float:
@@ -172,7 +167,7 @@ def get_dashboard(db: Session) -> dict:
     def latest_trigger_count(track_id: int, window: str) -> int:
         return int(latest_heat_by_track_window.get((track_id, window), {}).get("trigger_count") or 0)
 
-    rank_changes_by_track_window = _dashboard_rank_changes_by_track_window(db, track_ids, latest_stat_by_window)
+    rank_changes_by_track_window = _dashboard_rank_changes_by_track_window(db, track_ids, latest_stat_by_window, latest_heat_by_track_window)
 
     def latest_rank_change(track_id: int, window: str) -> int | None:
         value = rank_changes_by_track_window.get((track_id, window))
@@ -302,16 +297,7 @@ def list_track_comparison(db: Session) -> list[dict]:
     if not tracks:
         return []
     track_ids = [track.id for track in tracks]
-    tag_ids = list(
-        set(
-            db.scalars(
-                select(TrackTagRelation.tag_id).where(TrackTagRelation.track_id.in_(track_ids), TrackTagRelation.status == "active")
-            )
-        )
-    )
-    latest_stat = {
-        window: stat_time for window, stat_time in _dashboard_latest_stat_by_window(db, tag_ids).items() if window == TRACK_HEAT_WINDOW
-    }
+    latest_stat = _dashboard_latest_stat_by_window(db, (TRACK_HEAT_WINDOW,))
     heat_by_track = _dashboard_latest_heat_by_track_window(db, track_ids, latest_stat)
     reviews = _research_views_by_track(db, tracks)
     rows = []
@@ -337,18 +323,9 @@ def list_track_comparison(db: Session) -> list[dict]:
     return rows
 
 
-def _dashboard_latest_stat_by_window(db: Session, tag_ids: list[int]) -> dict[str, object]:
-    if not tag_ids:
-        return {}
-    rows = db.execute(
-        select(TagHeatSnapshot.window_type, func.max(TagHeatSnapshot.stat_time))
-        .where(
-            TagHeatSnapshot.tag_id.in_(tag_ids),
-            TagHeatSnapshot.window_type.in_(DASHBOARD_HEAT_WINDOWS),
-        )
-        .group_by(TagHeatSnapshot.window_type)
-    ).all()
-    return {str(window): stat_time for window, stat_time in rows if stat_time is not None}
+def _dashboard_latest_stat_by_window(db: Session, windows=DASHBOARD_HEAT_WINDOWS) -> dict[str, object]:
+    stat = latest_heat_stat_time(db)
+    return dict.fromkeys(windows, stat) if stat else {}
 
 
 def _dashboard_today_material_counts_by_track(db: Session, track_ids: list[int]) -> dict[int, dict[str, int]]:
@@ -399,6 +376,7 @@ def _dashboard_latest_heat_by_track_window(
             func.sum(TagHeatSnapshot.trigger_count).label("trigger_count"),
         )
         .select_from(TrackTagRelation)
+        .join(Tag, Tag.id == TrackTagRelation.tag_id).where(Tag.status == "active")
         .join(TagHeatSnapshot, TagHeatSnapshot.tag_id == TrackTagRelation.tag_id)
         .where(
             TrackTagRelation.status == "active",
@@ -420,10 +398,12 @@ def _dashboard_rank_changes_by_track_window(
     db: Session,
     track_ids: list[int],
     latest_stat_by_window: dict[str, object],
+    current_heat: dict[tuple[int, str], dict[str, float]],
 ) -> dict[tuple[int, str], int | None]:
     if not track_ids or not latest_stat_by_window:
         return {}
-    tag_id_stmt = select(TrackTagRelation.tag_id).where(
+    tag_id_stmt = select(TrackTagRelation.tag_id).join(Tag).where(
+        Tag.status == "active",
         TrackTagRelation.status == "active",
         TrackTagRelation.track_id.in_(track_ids),
     )
@@ -435,7 +415,6 @@ def _dashboard_rank_changes_by_track_window(
     if not previous_stat_by_window:
         return {}
 
-    current_heat = _dashboard_latest_heat_by_track_window(db, track_ids, latest_stat_by_window)
     previous_heat = _dashboard_latest_heat_by_track_window(db, track_ids, previous_stat_by_window)
 
     def ranks_for(rows: dict[tuple[int, str], dict[str, float]], window: str) -> dict[int, int]:
@@ -466,7 +445,8 @@ def get_track(db: Session, track_id: int) -> dict | None:
     return _track_dict(db, track)
 
 
-def get_track_detail(db: Session, track_id: int, include_heat_trends: bool = True) -> dict | None:
+def get_track_detail(db: Session, track_id: int, include_heat_trends: bool = True, *,
+                     include_inactive_tags: bool = False) -> dict | None:
     """赛道详情。
 
     这是移动端最重的一个响应，两处刻意的裁剪：
@@ -481,7 +461,8 @@ def get_track_detail(db: Session, track_id: int, include_heat_trends: bool = Tru
     if track is None:
         return None
 
-    tags = [item for item in list_track_tag_bindings(db, track.id) if item.get("status") == "active"]
+    bindings = list_track_tag_bindings(db, track.id)
+    tags = [item for item in bindings if item["status"] == "active" and item["tag"]["status"] == "active"]
     material_stats = _track_material_stats(db, track.id)
     materials = list_materials(db, track.id, limit=TRACK_DETAIL_MATERIAL_LIMIT)
     snapshot_rows = list_trend_snapshots(db, track.id, limit=TRACK_DETAIL_SNAPSHOT_LIMIT)
@@ -511,7 +492,7 @@ def get_track_detail(db: Session, track_id: int, include_heat_trends: bool = Tru
     ]
 
     return {
-        "track": _track_dict(db, track, review),
+        "track": _track_dict(db, track, review, bindings),
         "summary": {
             "tag_count": len(tags),
             "material_count": material_stats["total"],
@@ -532,45 +513,49 @@ def get_track_detail(db: Session, track_id: int, include_heat_trends: bool = Tru
         "materials": materials,
         "stocks": stocks,
         "notes": notes,
-        "tags": tags,
+        "tags": bindings if include_inactive_tags else tags,
     }
 
 
 def update_track(db: Session, track_id: int, payload: TrackUpdate) -> dict | None:
-    track = db.get(Track, track_id)
-    if track is None:
-        return None
-    for key, value in payload.model_dump(exclude_unset=True).items():
-        setattr(track, key, value)
-    db.commit()
-    db.refresh(track)
-    bind_track_tag(db, track.id, TagBindingCreate(name=track.name, source="system", status="active"))
-    return _track_dict(db, track)
+    with tag_write(db):
+        track = db.get(Track, track_id, populate_existing=True)
+        if track is None:
+            return None
+        values = payload.model_dump(exclude_unset=True)
+        if "name" in values:
+            name = normalized_name(values.pop("name"))
+            if name.lower() != track.name.strip().lower():
+                if db.scalar(select(Track.id).where(named(Track.name, name), Track.id != track_id)):
+                    raise TagError("已有同名赛道", 409)
+                attach_tag(db, "track", track_id, name)
+            track.name = name
+        old_status = track.status
+        for key, value in values.items():
+            setattr(track, key, value)
+        refresh_participation(db, "track", track.id, old_status, track.status)
+        db.flush()
+        return _track_dict(db, track)
 
 
 def delete_candidate_track(db: Session, track_id: int) -> bool:
-    track = db.get(Track, track_id)
-    if track is None:
-        return False
-    if track.status != "candidate":
-        raise ValueError("only candidate tracks can be deleted")
+    with tag_write(db):
+        track = db.get(Track, track_id, populate_existing=True)
+        if track is None:
+            return False
+        if track.status != "candidate":
+            raise ValueError("only candidate tracks can be deleted")
 
-    tag_ids = [tag_id for tag_id in db.scalars(select(TrackTagRelation.tag_id).where(TrackTagRelation.track_id == track_id))]
-    if tag_ids:
-        db.execute(delete(SourceTag).where(SourceTag.tag_id.in_(tag_ids)))
-        db.execute(delete(TagHeatSnapshot).where(TagHeatSnapshot.tag_id.in_(tag_ids)))
-        db.execute(delete(KnowledgeNoteTagRelation).where(KnowledgeNoteTagRelation.tag_id.in_(tag_ids)))
         db.execute(delete(TrackTagRelation).where(TrackTagRelation.track_id == track_id))
-        db.execute(delete(Tag).where(Tag.id.in_(tag_ids)))
-
-    db.execute(delete(StockTrackRelation).where(StockTrackRelation.track_id == track_id))
-    db.execute(update(StockCompareGroup).where(StockCompareGroup.track_id == track_id).values(track_id=None))
-    db.execute(delete(TrackStatusHistory).where(TrackStatusHistory.track_id == track_id))
-    db.execute(delete(TrackMaterial).where(TrackMaterial.track_id == track_id))
-    db.execute(delete(TrackTrendSnapshot).where(TrackTrendSnapshot.track_id == track_id))
-    db.delete(track)
-    db.commit()
-    return True
+        db.execute(delete(StockTrackRelation).where(StockTrackRelation.track_id == track_id))
+        db.execute(update(StockCompareGroup).where(StockCompareGroup.track_id == track_id).values(track_id=None))
+        db.execute(update(StockTrendSnapshot).where(StockTrendSnapshot.track_id == track_id).values(track_id=None))
+        db.execute(delete(TrackStatusHistory).where(TrackStatusHistory.track_id == track_id))
+        db.execute(delete(TrackMaterial).where(TrackMaterial.track_id == track_id))
+        db.execute(delete(TrackTrendSnapshot).where(TrackTrendSnapshot.track_id == track_id))
+        db.delete(track)
+        invalidate_rankings(db)
+        return True
 
 
 def create_material(db: Session, track_id: int, payload: TrackMaterialCreate) -> TrackMaterial:
@@ -960,27 +945,10 @@ def _track_detail_heat_trends(
 
 
 def _track_heat_summary(db: Session, active_tag_ids: list[int]) -> tuple[float | None, float | None]:
-    """赛道资讯热度：最新一个 7d 热度点，以及相对一天前同窗口的变化。
-
-    热度就是窗口内带该赛道标签的资讯条数（market_radar 的 _heat_score 取 trigger_count）。
-    用 7d 而不是 24h：单日计数只有个位数，抓取延迟一轮就能让数字腰斩，波动压过信号；
-    7d 把基数抬到几十条，也和 market_radar 自己的默认窗口一致。
-
-    多个标签的同一时刻要相加，所以先定位最新时刻再按该时刻汇总，
-    不能直接 order by limit 1——那样只拿到其中一个标签的分数。
-
-    环比基线走 market_radar 的 rank_change_reference_stat_time：7d 窗口取一天前那个点，
-    允许 36 小时容差，聚合任务漏跑一轮也还能找到参照点。绝对条数没有参照系，
-    单独一个"42"读不出高低，所以这里必须带上变化量。
-    """
+    """按本轮聚合时间汇总赛道 7d 热度，与一天前的参照快照比较。"""
     if not active_tag_ids:
         return None, None
-    latest_stat_time = db.scalar(
-        select(func.max(TagHeatSnapshot.stat_time)).where(
-            TagHeatSnapshot.tag_id.in_(active_tag_ids),
-            TagHeatSnapshot.window_type == TRACK_HEAT_WINDOW,
-        )
-    )
+    latest_stat_time = latest_heat_stat_time(db)
     if latest_stat_time is None:
         return None, None
     latest = _tag_heat_total(db, active_tag_ids, latest_stat_time)
@@ -1010,64 +978,44 @@ def _tag_heat_total(db: Session, active_tag_ids: list[int], stat_time) -> float 
 
 
 def change_track_status(db: Session, track_id: int, payload: TrackStatusChange) -> dict | None:
-    track = db.get(Track, track_id)
-    if track is None:
-        return None
-    old_status = track.status
-    old_industry_phase = track.industry_phase
-    old_market_phase = track.market_phase
-    track.status = payload.new_status
-    if payload.new_industry_phase is not None:
-        track.industry_phase = payload.new_industry_phase
-    if payload.new_market_phase is not None:
-        track.market_phase = payload.new_market_phase
-    db.add(
-        TrackStatusHistory(
-            track_id=track.id,
-            old_status=old_status,
-            new_status=payload.new_status,
-            old_industry_phase=old_industry_phase,
-            new_industry_phase=track.industry_phase,
-            old_market_phase=old_market_phase,
-            new_market_phase=track.market_phase,
-            reason=payload.reason,
-            changed_by=payload.changed_by,
+    with tag_write(db):
+        track = db.get(Track, track_id, populate_existing=True)
+        if track is None:
+            return None
+        old_status = track.status
+        old_industry_phase = track.industry_phase
+        old_market_phase = track.market_phase
+        track.status = payload.new_status
+        if payload.new_industry_phase is not None:
+            track.industry_phase = payload.new_industry_phase
+        if payload.new_market_phase is not None:
+            track.market_phase = payload.new_market_phase
+        db.add(
+            TrackStatusHistory(
+                track_id=track.id,
+                old_status=old_status,
+                new_status=payload.new_status,
+                old_industry_phase=old_industry_phase,
+                new_industry_phase=track.industry_phase,
+                old_market_phase=old_market_phase,
+                new_market_phase=track.market_phase,
+                reason=payload.reason,
+                changed_by=payload.changed_by,
+            )
         )
-    )
-    db.commit()
-    db.refresh(track)
-    bind_track_tag(db, track.id, TagBindingCreate(name=track.name, source="system", status="active"))
-    return _track_dict(db, track)
+        refresh_participation(db, "track", track.id, old_status, track.status)
+        db.flush()
+        return _track_dict(db, track)
 
 
-def market_radar_candidates(db: Session, window: str = "24h") -> list[dict]:
-    latest_stat = db.scalar(select(func.max(TagHeatSnapshot.stat_time)).where(TagHeatSnapshot.window_type == window))
-    if latest_stat is None:
-        return []
-    rows = db.execute(
-        select(TagHeatSnapshot, Tag)
-        .join(Tag, Tag.id == TagHeatSnapshot.tag_id)
-        .where(TagHeatSnapshot.window_type == window, TagHeatSnapshot.stat_time == latest_stat, Tag.type == "track")
-        .order_by(TagHeatSnapshot.rank_no.asc())
-    ).all()
-    return [{"tag": _tag_dict(tag), "heat": _heat_dict(snapshot)} for snapshot, tag in rows]
-
-
-def _tag_dict(tag: Tag) -> dict:
-    return {
-        "id": tag.id,
-        "name": tag.name,
-        "type": tag.type,
-        "source": tag.source,
-        "status": tag.status,
-    }
-
-
-def _track_dict(db: Session, track: Track, review: TrackResearchView | None = None) -> dict:
+def _track_dict(db: Session, track: Track, review: TrackResearchView | None = None, bindings: list[dict] | None = None) -> dict:
     """当前来源独立聚合；latest_snapshot_id 仍仅表示最新报告。"""
-    bindings = list_track_tag_bindings(db, track.id)
+    if bindings is None:
+        bindings = list_track_tag_bindings(db, track.id)
+    tags = [row["tag"] for row in bindings if row["status"] == "active" and row["tag"]["status"] == "active"]
     if review is None:
         review = _research_views_by_track(db, [track]).get(track.id, TrackResearchView())
+    name = track.name.strip().lower()
     return {
         "id": track.id,
         "name": track.name,
@@ -1081,17 +1029,7 @@ def _track_dict(db: Session, track: Track, review: TrackResearchView | None = No
         **review.fields(),
         "created_at": track.created_at,
         "updated_at": track.updated_at,
-        "tag": bindings[0]["tag"] if bindings else None,
-    }
-
-
-def _heat_dict(snapshot: TagHeatSnapshot) -> dict:
-    return {
-        "window_type": snapshot.window_type,
-        "trigger_count": snapshot.trigger_count,
-        "source_count": snapshot.source_count,
-        "heat_score": snapshot.heat_score,
-        "rank_no": snapshot.rank_no,
+        "tag": next((tag for tag in tags if tag["name"].strip().lower() == name), tags[0] if tags else None),
     }
 
 

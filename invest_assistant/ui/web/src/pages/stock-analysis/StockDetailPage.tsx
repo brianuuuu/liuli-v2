@@ -1,3 +1,5 @@
+import { isActiveBinding } from "../../components/common/tagBindings";
+import { TagBindingsPanel } from "../../components/common/TagBindingsPanel";
 import { SyncOutlined } from "@ant-design/icons";
 import { Button, Drawer, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Tag, Typography, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
@@ -266,6 +268,12 @@ export function StockDetailPage() {
                   key: "disclosures",
                   label: "公告",
                   children: <DisclosuresTab key={data.stock.id} data={data} />
+                },
+                {
+                  key: "tags",
+                  label: "标签关系",
+                  children: <WorkbenchCard><TagBindingsPanel key={data.stock.id} kind="stock" ownerId={data.stock.id}
+                    bindings={data.tags} loading={detail.loading} error={detail.error} onChange={detail.refresh} /></WorkbenchCard>
                 },
                 {
                   key: "relations",
@@ -1242,6 +1250,7 @@ function RelationsTab({
   onAddBinding: () => void;
   onDisableBinding: (record: StockTrackRelation) => void;
 }) {
+  const tags = data.tags.filter(isActiveBinding);
   const relationColumns: ColumnsType<StockTrackRelation> = [
     { title: "赛道", render: (_, record) => record.track?.name || record.track_id },
     { title: "关系", dataIndex: "relation_type", width: 120, render: (value) => value || "-" },
@@ -1265,7 +1274,7 @@ function RelationsTab({
         <div className="stock-detail-panel-section first">
           <div className="stock-detail-inline-tags">
             <span>标签</span>
-            {data.tags.length ? data.tags.map((item) => <Tag key={item.id}>{item.tag?.name || "-"}</Tag>) : <Typography.Text type="secondary">暂无标签</Typography.Text>}
+            {tags.length ? tags.map((item) => <Tag key={item.id}>{item.tag?.name || "-"}</Tag>) : <Typography.Text type="secondary">暂无标签</Typography.Text>}
           </div>
           <Table rowKey="id" size="small" dataSource={data.tracks} columns={relationColumns} pagination={{ defaultPageSize: 8 }} />
         </div>

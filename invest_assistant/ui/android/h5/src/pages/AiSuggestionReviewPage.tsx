@@ -2,6 +2,7 @@ import { type InfiniteData, useMutation, useQuery, useQueryClient } from "@tanst
 import { Check, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { ApiError } from "../api/client";
 import { mobileApi } from "../api/mobileApi";
 import type { AiTagSuggestion, AiTagSuggestionApprove, PageDto } from "../types/api";
 import { DetailFrame } from "./DetailPages";
@@ -64,18 +65,16 @@ export function AiSuggestionReviewPage() {
       state: returnState ? { aiSuggestionReturn: returnState } : null
     });
   };
-  const approve = useMutation({
-    mutationFn: () => mobileApi.approveAiTagSuggestion(id, {
-      final_tag_name: finalName.trim() || null,
-      target_type: targetType,
-      target_id: targetId ? Number(targetId) : null,
-      target_name: targetType === "stock" ? null : targetName.trim() || finalName.trim() || item?.suggested_text
-    }),
-    onSuccess: finishApproval
-  });
-  const reject = useMutation({
-    mutationFn: () => mobileApi.rejectAiTagSuggestion(id),
-    onSuccess: finish
+  const review = useMutation({
+    mutationFn: (action: "approve" | "reject") => action === "reject"
+      ? mobileApi.rejectAiTagSuggestion(id)
+      : mobileApi.approveAiTagSuggestion(id, {
+          final_tag_name: finalName.trim() || null,
+          target_type: targetType,
+          target_id: targetId ? Number(targetId) : null,
+          target_name: targetType === "stock" ? null : targetName.trim() || finalName.trim() || item?.suggested_text
+        }),
+    onSuccess: (_, action) => action === "approve" ? finishApproval() : finish()
   });
 
   if (!item) {
@@ -89,7 +88,7 @@ export function AiSuggestionReviewPage() {
     );
   }
   const valid = targetType !== "stock" || Boolean(targetId);
-  const submitting = approve.isPending || reject.isPending;
+  const submitting = review.isPending;
   return (
     <DetailFrame title="审核推荐词">
       <div className="suggestion-review-detail">
@@ -126,13 +125,15 @@ export function AiSuggestionReviewPage() {
           {targetType !== "stock" ? (
             <label>新对象名称<input value={targetName} onChange={(event) => setTargetName(event.target.value)} placeholder={finalName} /></label>
           ) : null}
-          {approve.isError || reject.isError ? <span className="form-error">审核失败，请重试</span> : null}
+          {review.isError && <span className="form-error" role="alert">
+            {review.error instanceof ApiError && review.error.detail || "审核失败，请重试"}
+          </span>}
           <div className="suggestion-review-submit">
-            <button type="button" className="primary-button" disabled={!valid || submitting} onClick={() => approve.mutate()}>
-              <Check size={17} />{approve.isPending ? "提交中…" : "通过"}
+            <button type="button" className="primary-button" disabled={!valid || submitting} onClick={() => review.mutate("approve")}>
+              <Check size={17} />{submitting && review.variables === "approve" ? "提交中…" : "通过"}
             </button>
-            <button type="button" className="danger-button" disabled={submitting} onClick={() => reject.mutate()}>
-              <X size={17} />{reject.isPending ? "拒绝中…" : "拒绝"}
+            <button type="button" className="danger-button" disabled={submitting} onClick={() => review.mutate("reject")}>
+              <X size={17} />{submitting && review.variables === "reject" ? "拒绝中…" : "拒绝"}
             </button>
           </div>
         </div>

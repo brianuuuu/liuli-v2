@@ -15,6 +15,7 @@ from invest_assistant.modules.track_discovery.schemas import (
     TrackMaterialRead,
     TrackMaterialUpdate,
     TrackStatusChange,
+    TrackCreateResult,
     TrackRead,
     TrackUpdate,
 )
@@ -87,7 +88,7 @@ def get_track_material(material_id: int, db: Session = Depends(get_db)) -> dict:
     return material
 
 
-@router.post("/tracks", response_model=TrackRead)
+@router.post("/tracks", response_model=TrackCreateResult)
 def create_track(payload: TrackCreate, db: Session = Depends(get_db)):
     return service.create_track(db, payload)
 
@@ -108,8 +109,10 @@ def get_track_detail(
     # 90 天序列的查询和传输。Web 要画图，默认仍然返回。
     # db 保持在第二位：这个函数也被直接按位置调用，新参数插到它前面会把 Session 顶掉。
     include_heat_trends: bool = Query(True),
+    include_inactive_tags: bool = False,
 ):
-    detail = service.get_track_detail(db, track_id, include_heat_trends=include_heat_trends)
+    detail = service.get_track_detail(db, track_id, include_heat_trends=include_heat_trends,
+                                      include_inactive_tags=include_inactive_tags)
     if detail is None:
         raise HTTPException(status_code=404, detail="track not found")
     return detail
@@ -141,9 +144,12 @@ def list_track_tags(track_id: int, db: Session = Depends(get_db)) -> list:
 
 @router.post("/tracks/{track_id}/tags", response_model=TagBindingRead)
 def bind_track_tag(track_id: int, payload: TagBindingCreate, db: Session = Depends(get_db)):
-    if service.get_track(db, track_id) is None:
-        raise HTTPException(status_code=404, detail="track not found")
     return market_radar_service.bind_track_tag(db, track_id, payload)
+
+
+@router.post("/tracks/{track_id}/tag-relations/{relation_id}/restore", response_model=TagBindingRead)
+def restore_track_tag(track_id: int, relation_id: int, db: Session = Depends(get_db)):
+    return market_radar_service.restore_tag_binding(db, "track", track_id, relation_id)
 
 
 @router.delete("/tracks/tag-relations/{relation_id}", response_model=TagBindingRead)

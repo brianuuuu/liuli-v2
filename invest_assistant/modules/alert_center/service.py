@@ -1,13 +1,17 @@
+from collections import defaultdict
 from datetime import timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from invest_assistant.modules.alert_center.models import AlertEvent, AlertRule
 from invest_assistant.modules.alert_center.schemas import AlertRuleCreate
 from invest_assistant.modules.basic.job_center.models import JobConfig, JobRunLog
 from invest_assistant.modules.basic.job_center.types import JobResult
-from invest_assistant.modules.market_radar.models import Tag, TagHeatSnapshot
+from invest_assistant.modules.market_radar.service import (
+    latest_heat_stat_time, latest_tag_heats, min_ranking_hits, rank_change_reference_stat_time, tag_rank_positions,
+)
+from invest_assistant.modules.market_radar.tag_identities import OWNERS, id_batches
 from invest_assistant.shared.db_types import loads_json
 from invest_assistant.shared.pagination import Page, page_from_statement
 from invest_assistant.shared.time_utils import utc_now
@@ -109,92 +113,78 @@ def delete_rule(db: Session, rule: AlertRule) -> AlertRule:
 
 def evaluate_rules(db: Session) -> JobResult:
     rules = list(db.scalars(select(AlertRule).where(AlertRule.enabled.is_(True), AlertRule.status == "active")))
-    inserted = 0
-    skipped = 0
+    events = _heat_events(db, rules)
+    skipped = len(rules) - len(events)
     for rule in rules:
-        events = _evaluate_rule(db, rule)
-        if not events:
-            skipped += 1
-            continue
-        for event in events:
-            db.add(event)
-            inserted += 1
+        if rule.rule_type == "job_failure":
+            failures = _evaluate_job_failure_rule(db, rule)
+            if failures:
+                skipped -= 1
+                events.extend(failures)
+    db.add_all(events)
     db.commit()
     return JobResult(
         success=True,
         message=f"evaluated {len(rules)} alert rules",
         processed_count=len(rules),
-        inserted_count=inserted,
+        inserted_count=len(events),
         skipped_count=skipped,
     )
 
 
-def _evaluate_rule(db: Session, rule: AlertRule) -> list[AlertEvent]:
-    if rule.rule_type == "heat":
-        event = _evaluate_heat_rule(db, rule)
-        return [event] if event is not None else []
-    if rule.rule_type == "job_failure":
-        return _evaluate_job_failure_rule(db, rule)
-    return []
+def _heat_events(db: Session, rules: list[AlertRule]) -> list[AlertEvent]:
+    groups = defaultdict(list)
+    for rule in rules:
+        if rule.rule_type == "heat" and rule.target_type in OWNERS and rule.target_id is not None:
+            condition = loads_json(rule.condition_json) or {}
+            groups[rule.target_type, str(condition.get("window") or "24h")].append((rule, condition))
 
+    stat = latest_heat_stat_time(db) if groups else None
+    if stat is None:
+        return []
+    events = []
+    for (kind, window), group in groups.items():
+        rows = latest_tag_heats(db, kind, window, {rule.target_id for rule, _ in group}, stat)
+        candidates = []
+        for rule, condition in group:
+            row = rows.get(rule.target_id)
+            if row is None or row.heat_score < float(condition.get("min_heat") or 0):
+                continue
+            if row.trigger_count < int(condition.get("min_trigger_count") or 0):
+                continue
+            title = f"{row.name} 热度达到 {row.heat_score:.1f}"
+            candidates.append((rule, condition, row, title))
 
-def _evaluate_heat_rule(db: Session, rule: AlertRule) -> AlertEvent | None:
-    if rule.target_id is None:
-        return None
-    condition = loads_json(rule.condition_json) or {}
-    window = str(condition.get("window") or "24h")
-    min_heat = float(condition.get("min_heat") or 0)
-    min_rank_change = condition.get("min_rank_change")
-    min_trigger_count = condition.get("min_trigger_count")
+        open_events = {
+            (rule_id, title)
+            for batch in id_batches((rule.id, title) for rule, _, _, title in candidates)
+            for rule_id, title in db.execute(select(AlertEvent.rule_id, AlertEvent.title).where(
+                tuple_(AlertEvent.rule_id, AlertEvent.title).in_(batch), AlertEvent.status.in_(("unread", "read"))
+            ))
+        }
+        pending = [item for item in candidates if (item[0].id, item[3]) not in open_events]
+        ids = {row.tag_id for _, _, row, _ in pending if row.trigger_count >= min_ranking_hits(window)}
+        previous = rank_change_reference_stat_time(db, window, stat) if ids else None
+        ranks = tag_rank_positions(db, kind, window, ids, [stat, previous] if previous else [stat])
+        for rule, condition, row, title in pending:
+            rank = ranks.get((row.tag_id, stat))
+            before = ranks.get((row.tag_id, previous))
+            change = before - rank if before is not None and rank is not None else None
+            minimum = condition.get("min_rank_change")
+            if minimum is not None and (change is None or change < int(minimum)):
+                continue
 
-    latest_stat = db.scalar(
-        select(func.max(TagHeatSnapshot.stat_time)).where(
-            TagHeatSnapshot.tag_id == rule.target_id,
-            TagHeatSnapshot.window_type == window,
-        )
-    )
-    if latest_stat is None:
-        return None
-
-    row = db.execute(
-        select(TagHeatSnapshot, Tag)
-        .join(Tag, Tag.id == TagHeatSnapshot.tag_id)
-        .where(
-            TagHeatSnapshot.tag_id == rule.target_id,
-            TagHeatSnapshot.window_type == window,
-            TagHeatSnapshot.stat_time == latest_stat,
-        )
-    ).first()
-    if row is None:
-        return None
-    snapshot, tag = row
-    if tag.type != rule.target_type:
-        return None
-    if snapshot.heat_score < min_heat:
-        return None
-    rank_change = _snapshot_rank_change(db, snapshot)
-    if min_rank_change is not None:
-        if rank_change is None or rank_change < int(min_rank_change):
-            return None
-    if min_trigger_count is not None and snapshot.trigger_count < int(min_trigger_count):
-        return None
-
-    title = f"{tag.name} 热度达到 {snapshot.heat_score:.1f}"
-    if _has_open_event(db, rule.id, title):
-        return None
-    message = (
-        f"{tag.name} 在 {window} 窗口热度 {snapshot.heat_score:.1f}，"
-        f"标签命中 {snapshot.trigger_count} 次，排名 {snapshot.rank_no}。"
-    )
-    if rank_change is not None:
-        message = f"{message[:-1]}，排名变化 {rank_change:+d}。"
-    return AlertEvent(
-        rule_id=rule.id,
-        event_level=str(condition.get("event_level") or "warning"),
-        title=title,
-        message=message,
-        status="unread",
-    )
+            message = f"{row.name} 在 {window} 窗口热度 {row.heat_score:.1f}，标签命中 {row.trigger_count} 次"
+            if rank is not None:
+                category = {"stock": "标的", "track": "赛道", "hotword": "热词"}[kind]
+                message += f"，{category}排名 {rank}"
+            if change is not None:
+                message += f"，排名变化 {change:+d}"
+            events.append(AlertEvent(
+                rule_id=rule.id, event_level=str(condition.get("event_level") or "warning"),
+                title=title, message=message + "。", status="unread",
+            ))
+    return events
 
 
 def _initial_job_failure_watermark(db: Session) -> int:
@@ -247,42 +237,6 @@ def _evaluate_job_failure_rule(db: Session, rule: AlertRule) -> list[AlertEvent]
             )
         )
     return events
-
-
-def _snapshot_rank_change(db: Session, snapshot: TagHeatSnapshot) -> int | None:
-    previous_stat = db.scalar(
-        select(TagHeatSnapshot.stat_time)
-        .where(
-            TagHeatSnapshot.window_type == snapshot.window_type,
-            TagHeatSnapshot.stat_time < snapshot.stat_time,
-        )
-        .distinct()
-        .order_by(TagHeatSnapshot.stat_time.desc())
-        .limit(1)
-    )
-    if previous_stat is None:
-        return None
-    previous_rank = db.scalar(
-        select(TagHeatSnapshot.rank_no).where(
-            TagHeatSnapshot.tag_id == snapshot.tag_id,
-            TagHeatSnapshot.window_type == snapshot.window_type,
-            TagHeatSnapshot.stat_time == previous_stat,
-        )
-    )
-    if previous_rank is None:
-        return None
-    return int(previous_rank) - int(snapshot.rank_no)
-
-
-def _has_open_event(db: Session, rule_id: int, title: str) -> bool:
-    existing = db.scalar(
-        select(AlertEvent.id).where(
-            AlertEvent.rule_id == rule_id,
-            AlertEvent.title == title,
-            AlertEvent.status.in_(("unread", "read")),
-        )
-    )
-    return existing is not None
 
 
 def _has_event(db: Session, rule_id: int, title: str) -> bool:

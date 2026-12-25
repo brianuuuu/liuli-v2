@@ -1,3 +1,4 @@
+import { showTagError } from "../../../components/common/TagIdentities";
 import { DownOutlined, SearchOutlined } from "@ant-design/icons";
 import { Button, Dropdown, Form, Input, Modal, Select, Space, Table, Tooltip, message } from "antd";
 import type { MenuProps } from "antd";
@@ -234,13 +235,18 @@ export function PoolSection() {
       if (editing) {
         await updateStockPoolItem(editing.id, payload);
       } else {
-        await createStockPoolItem(payload);
+        const saved = await createStockPoolItem(payload);
+        if (saved.reused) {
+          openEdit(saved);
+          message.info("标的已在池中，已打开编辑");
+          return;
+        }
       }
       message.success("标的池已更新");
       closeModal();
       await pool.refresh();
     } catch (error) {
-      message.error(apiErrorDetail(error));
+      showTagError(error);
     } finally {
       setSubmitting(false);
     }
