@@ -149,6 +149,8 @@ source_tag / tag_edge_snapshot 是关联（信息流自动发现、统计共现�
 
 不使用"别名"概念：同一实体的多种叫法统一表现为"一个实体绑定多个 tag"。不建 `*_alias`、`tag_candidate` 表。
 
+> 待实施的[标签共享与热词关注设计](superpowers/specs/2026-12-25-shared-tag-identities-design.md)说明了跨类共享、同类唯一和业务关注的边界。
+
 ### 2.4 候选对象不单独建表
 
 ```text
