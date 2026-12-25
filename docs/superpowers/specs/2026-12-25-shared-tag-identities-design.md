@@ -81,19 +81,44 @@ flowchart TD
 
 **以爱柯迪关注铝价为例。** 研究员可以在这条关系上填写「采购铝价变化多久能传导到客户报价？」即使近期新闻没有提到爱柯迪，AI 也应在给出判断前检查铝价，核实采购品种、库存周期和调价机制，说明影响与证据缺口。铝价下跌本身无法证明公司利润上升，也不直接产生买卖信号。
 
-## 6. 与现有代码的差距及实施顺序
+## 6. 三期改造计划
 
-以下以 `60849239` 为核对基线。本文只记录设计，尚未变更数据库、接口或线上行为。
+以 `60849239` 为代码核对基线。三期均待实施，按第 7 节分期验收。每期上线时同步更新系统规格和变更记录，注明数据迁移及兼容策略。
 
-1. **先保护共享数据。** [候选赛道删除](../../../invest_assistant/modules/track_discovery/service.py)中的 `delete_candidate_track` 会尝试删除全局标签及其关联数据。[标签写入](../../../invest_assistant/modules/market_radar/service.py)中的 `ensure_tag` 会覆盖已有标签的单值类型和全局属性。先收窄这两处写入范围，再统一标的入池、赛道创建、热词标签归属和推荐词审核的写入流程。
-2. **再统一归属和分类。** [现有模型](../../../invest_assistant/modules/market_radar/models.py)仅约束对象与标签的组合。先按类检查所有有效归属，人工处理冲突，按三张关系表回填掩码。逐步切换分类榜、历史排名、[日报](../../../invest_assistant/modules/market_radar/daily_report.py)、图谱、[预警](../../../invest_assistant/modules/alert_center/service.py)和[回填任务](../../../invest_assistant/modules/market_radar/backfill_requests.py)，待旧客户端完成切换后停用单值 `tag.type`。共享标签的回填采用所需最宽时间范围。
-3. **接入业务关注。** [标的详情](../../../invest_assistant/modules/stock_analysis/service.py)和[赛道详情](../../../invest_assistant/modules/track_discovery/service.py)分别维护关注热词，市场雷达支持反查关注者。Web 区分「标签」和「关注热词」，[MCP](../../../invest_assistant/modules/basic/mcp/server.py) 支持读取关注与按热词检索，研究员在判断前获取这些信息。
-4. **按实施结果同步规格。** 上线时更新系统规格中的标签模型、热度、材料、笔记、接口及表结构，并记录迁移和兼容策略。
+### 6.1 第一期 · 底层模型重构
 
-## 7. 验收场景
+本期让多类研究对象安全共享标签，确保分类、统计和预警口径一致。
 
-- 为多个赛道共同关注的热词创建同名赛道后，原热词 ID、原关注关系和历史热度均不变。重复创建不产生副本。
-- 两个赛道并发争用同一标签，只有一个成功。对一个尚无归属的标签，同时建立赛道归属和热词归属，两者均成功且掩码为 6。
-- 删除共享标签的候选赛道后，热词仍能匹配新资讯，历史热度和笔记标签可查。
-- 一篇新闻命中共享标签，两个分类榜都能入选，全榜只计一次，图谱没有自连。
-- 标的和所属赛道都关注铝价，AI 只检索一次，保留两条关注理由。取消其中一条，另一条依然生效。
+1. **保护共享数据。** [候选赛道删除](../../../invest_assistant/modules/track_discovery/service.py)中的 `delete_candidate_track` 目前会尝试删除全局标签及其关联数据，改为只清理该赛道一侧的关系。[标签写入](../../../invest_assistant/modules/market_radar/service.py)中的 `ensure_tag` 复用标签时保留全局属性，统一标的入池、赛道创建、热词标签归属和推荐词审核的写入流程。
+2. **迁移存量归属。** [现有模型](../../../invest_assistant/modules/market_radar/models.py)仅约束对象与标签的组合。先按类别列出有效归属冲突，解决冲突后建立第 4 节的三个部分唯一索引。新增 `tag.type_mask`，依据三张归属表回填，逐项核对掩码与有效归属。
+3. **切换分类与统计。** 调整市场雷达分类榜、历史排名、[日报](../../../invest_assistant/modules/market_radar/daily_report.py)、共现图谱和[预警](../../../invest_assistant/modules/alert_center/service.py)。[回填任务](../../../invest_assistant/modules/market_radar/backfill_requests.py)按共享标签所需的最宽时间范围执行。Web 展示全部身份，旧客户端完成切换后再停用单值 `tag.type`。
+
+### 6.2 第二期 · 研究对象关系完善
+
+**依赖第一期的共享与冲突处理。** 本期让研究员能维护关注关系，并通过 MCP 读取每条关系的来源和研究提示。
+
+1. **建立关注关系。** [标的分析](../../../invest_assistant/modules/stock_analysis/service.py)和[赛道发现](../../../invest_assistant/modules/track_discovery/service.py)分别新增并维护 `stock_hotword_relation` 和 `track_hotword_relation`。支持新增、编辑提示、取消及恢复关注，市场雷达支持按热词反查关注者。
+2. **接入 Web。** 在[标的详情](../../../invest_assistant/ui/web/src/pages/stock-analysis/StockDetailPage.tsx)和[赛道详情](../../../invest_assistant/ui/web/src/pages/track-discovery/TrackDetailPage.tsx)分开展示「标签」与「关注热词」。热词页提供「创建同名赛道」和「关联标的」，按第 3 节复用标签，保留原热词和关注关系。
+3. **补齐 [MCP](../../../invest_assistant/modules/basic/mcp/server.py) 查询。** [标的详情](../../../invest_assistant/modules/basic/mcp/tools/stock_analysis.py)与[赛道详情](../../../invest_assistant/modules/basic/mcp/tools/track_discovery.py)提供各自的关注列表。[信息条目检索](../../../invest_assistant/modules/basic/mcp/tools/market_radar.py)支持按 `hotword_id` 展开有效标签，按信息条目去重后分页。没有有效标签时返回空列表。同步更新 [MCP 工具说明](../../liuli_mcp_tools.md)。
+
+### 6.3 第三期 · AI 研究能力升级
+
+**依赖第二期的 MCP 查询。** 本期验证研究员是否在形成判断前主动核查关注因素。
+
+1. **读取关注因素。** 在[微操](../../../invest_assistant/modules/knowledge_base/external/skills/codex/liuli-portfolio-micro-manager/SKILL.md)、[趋势进攻](../../../invest_assistant/modules/knowledge_base/external/skills/codex/liuli-portfolio-trend-attacker/SKILL.md)及标的评级、估值、趋势研究、赛道分析、组合周复盘流程中，按研究范围获取直接关注和来自赛道的关注。
+2. **按研究提示核查。** 按第 5 节合并重复检索，保留每条关注的研究提示。即使热度为零或没有共现新闻，也要围绕提示核查相关行情、公告或行业数据。
+3. **说明证据边界。** 报告区分公司直接事实、可能的间接影响和证据缺口。仅由关注引出的线索不自动写入公司材料或笔记，数据不足时说明哪些影响仍无法判断。
+
+## 7. 分期验收场景
+
+以下为拟验证的场景。第二、三期沿用同一组「爱柯迪与铝价」样例，分别检查数据传递和研究行为。
+
+| 阶段 | 验收场景 | 通过条件 |
+| --- | --- | --- |
+| 第一期 | 两个赛道并发争用同一标签 | 仅一个成功，另一方收到冲突提示和现有归属 |
+| 第一期 | 为一个无归属标签并发建立候选赛道和热词两类归属，再删除候选赛道 | 两类归属均成功，掩码从 0 变为 6，删除后为 4。新信息条目仍能命中该标签并出现在热词视图中，历史命中、热度和笔记标签保留 |
+| 第一期 | 一篇新闻命中共享标签，对照迁移前后的同一统计窗口 | 全榜只计一次，两类榜单均可入选，图谱无自连，对应身份的预警仍可触发 |
+| 第二期 | 多个赛道已关注「创新药」热词，重复执行「创建同名赛道」 | 只创建一个赛道，原热词 ID、关注关系和历史热度不变 |
+| 第二期 | 在 Web 上让爱柯迪及其绑定的赛道分别关注铝价，填写不同提示，再取消其中一条关注 | 通过 MCP 可读到两种关注来源和各自的提示。取消后另一条仍有效，标签归属不变 |
+| 第三期 | 恢复已取消的关注，提供铝价数据，但没有新闻同时提及爱柯迪和铝价 | AI 在判断前主动核查铝价，同一热词只检索一次，保留两条提示，并核查采购成本与客户调价的传导时差 |
+| 第三期 | 只提供铝价变化，缺少企业采购与调价证据 | 报告列出待核实事项，不把铝价变化直接认定为公司利润变化或买卖信号 |
