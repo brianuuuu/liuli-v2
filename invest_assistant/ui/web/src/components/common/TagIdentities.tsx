@@ -1,4 +1,4 @@
-import { Space, Tag, message } from "antd";
+import { Space, Tag, Tooltip, message } from "antd";
 import { apiErrorDetail } from "../../api/client";
 import type { TagKind, TagOwner } from "../../types/api";
 import { tagLabels } from "./tagBindings";
@@ -26,22 +26,27 @@ function ownerUrl(owner: TagOwner) {
   return "/market-radar?hotword=" + owner.id + "&name=" + encodeURIComponent(owner.name);
 }
 
-export function TagOwners({ owners }: { owners?: TagOwner[] }) {
-  if (!owners?.length) return <span>无归属</span>;
-  return <Space wrap>
-    {owners.map((owner) => (
-      <a key={owner.kind} target="_blank" rel="noreferrer" href={ownerUrl(owner)}>
-        {tagLabels[owner.kind]} · {owner.name}
-      </a>
-    ))}
-  </Space>;
+export function TagOwners({ owners, showKind = false }: { owners?: TagOwner[]; showKind?: boolean }) {
+  if (!owners?.length) return <span className="tag-owners-empty">无归属</span>;
+  return (
+    <span className="tag-owners">
+      {owners.map((owner) => (
+        <Tooltip key={`${owner.kind}:${owner.id}`} title={showKind ? undefined : `${tagLabels[owner.kind]} · ${owner.name}`} mouseEnterDelay={0.12}>
+          <a className="tag-owner-pill" target="_blank" rel="noreferrer" href={ownerUrl(owner)}>
+            <i className={`tag-identity-dot is-${owner.kind}`} aria-hidden="true" />
+            <span>{showKind ? `${tagLabels[owner.kind]} · ${owner.name}` : owner.name}</span>
+          </a>
+        </Tooltip>
+      ))}
+    </span>
+  );
 }
 
 export function showTagError(error: unknown) {
   if ((error as { errorFields?: unknown })?.errorFields) return;
   const owner = (error as { response?: { data?: { detail?: { owner?: TagOwner } } } })?.response?.data?.detail?.owner;
   message.error({
-    content: <Space>{apiErrorDetail(error)}{owner && <TagOwners owners={[owner]} />}</Space>,
+    content: <Space>{apiErrorDetail(error)}{owner && <TagOwners owners={[owner]} showKind />}</Space>,
     duration: owner ? 8 : 3
   });
 }

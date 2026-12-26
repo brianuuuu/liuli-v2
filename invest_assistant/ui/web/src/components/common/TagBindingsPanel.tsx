@@ -3,11 +3,9 @@ import { useState } from "react";
 import { bindHotwordTag, restoreHotwordTag, unbindHotwordTag } from "../../api/marketRadar";
 import { bindStockTag, restoreStockTag, unbindStockTag } from "../../api/stockAnalysis";
 import { bindTrackTag, restoreTrackTag, unbindTrackTag } from "../../api/trackDiscovery";
-import { isActiveBinding } from "./tagBindings";
+import { isActiveBinding, tagSourceLabel } from "./tagBindings";
 import type { TagBinding, TagKind } from "../../types/api";
 import { showTagError, TagIdentities } from "./TagIdentities";
-
-const sourceLabels: Record<string, string> = { system: "系统", manual: "手动", ai: "AI 推荐" };
 
 const operations = {
   stock: { bind: bindStockTag, restore: restoreStockTag, unbind: unbindStockTag },
@@ -64,7 +62,7 @@ export function TagBindingsPanel({ kind, ownerId, bindings, loading, error, onCh
           { title: "标签 ID", dataIndex: ["tag", "id"], width: 84 },
           { title: "标签", render: (_, row) => row.tag.name },
           { title: "身份", render: (_, row) => <TagIdentities types={row.tag.types} /> },
-          { title: "来源", dataIndex: "source", render: (value) => sourceLabels[value] || value || "-" },
+          { title: "来源", dataIndex: "source", render: (value) => tagSourceLabel(value) },
           { title: "状态", render: (_, row) => row.status !== "active" ? "已解除" : isActiveBinding(row) ? "已关联" : "全局停用" },
           { title: "更新", render: (_, row) => row.updated_at?.replace("T", " ").slice(0, 16) || "-" },
           { title: "操作", render: (_, row) => row.status === "active" ? (
