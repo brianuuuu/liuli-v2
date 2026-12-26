@@ -1,10 +1,10 @@
 import { TagIdentities } from "../../../components/common/TagIdentities";
 import { Button, Input, Space, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listRankings, type RankingType, type RankingWindow } from "../../../api/marketRadar";
 import { EmptyAction } from "../../../components/common/EmptyAction";
-import { DataPanel } from "../../../components/common/DataPanel";
+import { WorkbenchCard } from "../../../components/common/WorkbenchCard";
 import { useAsyncData } from "../../../hooks/useAsyncData";
 import type { TagHeat } from "../../../types/api";
 import { formatRankMovement, rankMovementClass } from "./overviewRisingRankings";
@@ -12,11 +12,27 @@ import { filterRankingRows } from "./rankingSearch";
 import { formatTime, rankingTypeOptions, tagName, windowOptions } from "./shared";
 import { TagTrendDrawer } from "./TagTrendDrawer";
 
-export function RankingsSection() {
+export type RankingFocusRequest = {
+  type: RankingType;
+  window: RankingWindow;
+  seq: number;
+};
+
+export function RankingsSection({ focusRequest }: { focusRequest?: RankingFocusRequest | null }) {
   const [type, setType] = useState<RankingType>("all");
   const [timeWindow, setTimeWindow] = useState<RankingWindow>("24h");
   const [selected, setSelected] = useState<TagHeat | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const anchorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!focusRequest) return;
+    setType(focusRequest.type);
+    setTimeWindow(focusRequest.window);
+    setSearchQuery("");
+    anchorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [focusRequest]);
+
   const rankings = useAsyncData(useCallback(() => listRankings(type, timeWindow), [type, timeWindow]), []);
   const rows = useMemo(() => filterRankingRows(rankings.data, searchQuery), [rankings.data, searchQuery]);
 
@@ -36,10 +52,12 @@ export function RankingsSection() {
   ];
 
   return (
-    <>
-      <DataPanel
-        toolbar={
-          <>
+    <div ref={anchorRef}>
+      <WorkbenchCard
+        className="market-rankings-card"
+        title="热度榜"
+        extra={
+          <div className="track-card-controls market-rankings-controls">
             <Space size={4} className="toolbar-status-buttons">
               {rankingTypeOptions.map((item) => (
                 <Button
@@ -52,7 +70,7 @@ export function RankingsSection() {
                 </Button>
               ))}
             </Space>
-            <div className="data-panel-toolbar-divider" />
+            <span className="track-card-divider" aria-hidden="true" />
             <Space size={4} className="toolbar-status-buttons">
               {windowOptions.map((item) => (
                 <Button
@@ -65,7 +83,6 @@ export function RankingsSection() {
                 </Button>
               ))}
             </Space>
-            <div className="data-panel-toolbar-spacer" />
             <Input.Search
               placeholder="搜索标签 / ID / 类型..."
               allowClear
@@ -73,9 +90,8 @@ export function RankingsSection() {
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
               onSearch={setSearchQuery}
-              style={{ width: 190 }}
             />
-          </>
+          </div>
         }
       >
         <Table
@@ -87,7 +103,7 @@ export function RankingsSection() {
           pagination={{ defaultPageSize: 10, showSizeChanger: true }}
           locale={{ emptyText: <EmptyAction description="暂无热度榜数据" /> }}
         />
-      </DataPanel>
+      </WorkbenchCard>
 
       <TagTrendDrawer
         open={Boolean(selected)}
@@ -98,6 +114,6 @@ export function RankingsSection() {
         typeTag={selected ? <TagIdentities types={selected.tag?.types} /> : null}
         onClose={() => setSelected(null)}
       />
-    </>
+    </div>
   );
 }

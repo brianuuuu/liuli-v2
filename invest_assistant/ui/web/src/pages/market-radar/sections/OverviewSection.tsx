@@ -7,6 +7,7 @@ import { WorkbenchCard } from "../../../components/common/WorkbenchCard";
 import { useAsyncData } from "../../../hooks/useAsyncData";
 import type { TagHeat } from "../../../types/api";
 import { formatTime, tagName } from "./shared";
+import { RankingsSection, type RankingFocusRequest } from "./RankingsSection";
 import { TagTrendDrawer } from "./TagTrendDrawer";
 import {
   coolingTopRows,
@@ -14,7 +15,6 @@ import {
   formatRankJourney,
   formatRankMovement,
   rankMovementClass,
-  rankVelocityScore,
   risingTopRows,
   risingTypes,
   risingWindows,
@@ -47,85 +47,103 @@ function RisingRankingList({
   title,
   direction,
   rows,
-  totalPoolSize,
   loading,
   emptyDescription,
-  onSelect
+  onSelect,
+  onViewAll
 }: {
   title: string;
   direction: HeatDirection;
   rows: TagHeat[];
-  totalPoolSize: number;
   loading: boolean;
   emptyDescription: string;
   onSelect: (item: TagHeat) => void;
+  onViewAll: () => void;
 }) {
-  const maxVelocity = useMemo(
-    () => Math.max(...rows.map((item) => rankVelocityScore(item, totalPoolSize)), 0.1),
-    [rows, totalPoolSize]
+  const maxHeat = useMemo(
+    () => Math.max(...rows.map((item) => Number(item.heat_score || 0)), 1),
+    [rows]
   );
 
   return (
     <div className="market-rising-list">
       <div className="market-rising-list-title">
-        <span>{title}</span>
-        {!loading && rows.length > 0 ? <span className="market-rising-list-count">{rows.length}</span> : null}
+        <span className="market-rising-list-title-left">
+          <span>{title}</span>
+          {!loading && rows.length > 0 ? <span className="market-rising-list-count">{rows.length}</span> : null}
+        </span>
+        <button type="button" className="market-rising-more-btn" onClick={onViewAll}>
+          完整榜单 ›
+        </button>
       </div>
       {rows.length ? (
-        <div className="market-rising-list-rows">
-          {rows.map((item, index) => {
-            const isNew = item.rank_movement === "new";
-            const velocity = rankVelocityScore(item, totalPoolSize);
-            const barPct = velocity > 0 ? Math.max(16, Math.round((velocity / maxVelocity) * 100)) : 0;
-            const rankPath =
-              item.previous_rank_no && item.rank_no
-                ? `第 ${item.previous_rank_no} 名 → 第 ${item.rank_no} 名`
-                : formatCurrentRank(item) || "新上榜";
-            return (
-              <Tooltip
-                key={item.tag_id}
-                mouseEnterDelay={0.25}
-                title={
-                  <>
-                    <div>{tagName(item)} · {rankPath}</div>
-                    <div>加权热度 {Number(item.heat_score || 0).toFixed(1)} · 命中 {Number(item.trigger_count || 0)} 条</div>
-                  </>
-                }
-              >
-                <button
-                  type="button"
-                  className="compact-list-row"
-                  onClick={() => onSelect(item)}
+        <>
+          <div className="market-rising-grid-row market-rising-col-head" aria-hidden="true">
+            <span className="market-rising-col-num">#</span>
+            <span>名称</span>
+            <span className="market-rising-col-num">名次</span>
+            <span className="market-rising-col-num">热度</span>
+            <span className="market-rising-col-num">变动</span>
+          </div>
+          <div className="market-rising-list-rows">
+            {rows.map((item, index) => {
+              const isNew = item.rank_movement === "new";
+              const heat = Number(item.heat_score || 0);
+              const prev = Number(item.previous_rank_no || 0);
+              const curr = Number(item.rank_no || 0);
+              const absChange = Math.abs(Number(item.rank_change || 0));
+              const isHighHeat = heat >= 10 || (heat >= maxHeat * 0.85 && heat >= 6);
+              const isStrong = !isNew && (absChange >= 15 || index === 0);
+              const moveTone = rankMovementClass(item);
+              const pillClass = ["market-rising-pill", moveTone && `is-${moveTone}`, isStrong && "is-strong"]
+                .filter(Boolean)
+                .join(" ");
+              const rankPath =
+                prev > 0 && curr > 0
+                  ? `第 ${prev} 名 → 第 ${curr} 名`
+                  : formatCurrentRank(item) || "新上榜";
+              return (
+                <Tooltip
+                  key={item.tag_id}
+                  mouseEnterDelay={0.25}
+                  title={
+                    <>
+                      <div>{tagName(item)} · {rankPath}</div>
+                      <div>加权热度 {heat.toFixed(1)} · 命中 {Number(item.trigger_count || 0)} 条</div>
+                    </>
+                  }
                 >
-                  <span className="market-rising-row-label">
+                  <button
+                    type="button"
+                    className="compact-list-row market-rising-grid-row"
+                    onClick={() => onSelect(item)}
+                  >
                     <span className={index < 3 ? `market-rising-rank-no is-top is-${direction}` : "market-rising-rank-no"}>
                       {index + 1}
                     </span>
                     <span className="market-rising-name">{tagName(item)}</span>
-                    <span className="market-rising-name-rank">{formatRankJourney(item)}</span>
-                  </span>
-                  <span className="market-rising-right">
-                    <span className="market-rising-heat">热度 {Number(item.heat_score || 0).toFixed(1)}</span>
-                    {isNew ? (
-                      <span className="market-rising-new-tag">{formatRankMovement(item)}</span>
-                    ) : (
-                      <strong className={`track-change ${rankMovementClass(item)}`}>
-                        {barPct > 0 ? (
-                          <span
-                            className={`market-rising-move-bar is-${direction}`}
-                            style={{ width: `${barPct}%` }}
-                            aria-hidden="true"
-                          />
-                        ) : null}
-                        <span className="market-rising-move-text">{formatRankMovement(item)}</span>
-                      </strong>
-                    )}
-                  </span>
-                </button>
-              </Tooltip>
-            );
-          })}
-        </div>
+                    <span className="market-rising-name-rank">
+                      {prev > 0 && curr > 0 ? (
+                        <>
+                          <span className="market-rising-rank-prev">#{prev}→</span>
+                          <span className="market-rising-rank-curr">#{curr}</span>
+                        </>
+                      ) : (
+                        <span className="market-rising-rank-curr">{formatRankJourney(item)}</span>
+                      )}
+                    </span>
+                    <span className={isHighHeat ? "market-rising-heat is-high" : "market-rising-heat"}>
+                      {heat.toFixed(1)}
+                    </span>
+                    <span className="market-rising-move-cell">
+                      <span className={pillClass}>{formatRankMovement(item)}</span>
+                    </span>
+                  </button>
+                </Tooltip>
+              );
+            })}
+          </div>
+        </>
       ) : (
         <EmptyAction description={loading ? "加载中" : emptyDescription} />
       )}
@@ -137,6 +155,7 @@ export function OverviewSection({ onNavigateTab }: { onNavigateTab?: (tab: strin
   const [direction, setDirection] = useState<HeatDirection>("up");
   const [activeWindow, setActiveWindow] = useState<RisingRankingWindow>("7d");
   const [selectedTag, setSelectedTag] = useState<SelectedTag | null>(null);
+  const [rankingFocus, setRankingFocus] = useState<RankingFocusRequest | null>(null);
 
   const overview = useAsyncData(useCallback(getMarketOverview, []), {
     source_items: 0,
@@ -161,11 +180,6 @@ export function OverviewSection({ onNavigateTab }: { onNavigateTab?: (tab: strin
     return new Map(windowRankings.data.map((group) => [group.type, picker(group.rows)]));
   }, [windowRankings.data, direction]);
 
-  const poolSizeByType = useMemo(
-    () => new Map(windowRankings.data.map((group) => [group.type, group.rows.length])),
-    [windowRankings.data]
-  );
-
   const latestStat = useMemo(
     () =>
       windowRankings.data
@@ -182,6 +196,10 @@ export function OverviewSection({ onNavigateTab }: { onNavigateTab?: (tab: strin
       ? overview.data.ai_tag_suggestions
       : pendingSuggestions.data.total;
   const activeWindowMeta = risingWindows.find((item) => item.value === activeWindow) || risingWindows[0];
+
+  function handleViewAllRankings(type: RisingRankingType) {
+    setRankingFocus((prev) => ({ type, window: activeWindow, seq: (prev?.seq ?? 0) + 1 }));
+  }
 
   function kpiButtonProps(tab: string) {
     if (!onNavigateTab) return undefined;
@@ -252,7 +270,7 @@ export function OverviewSection({ onNavigateTab }: { onNavigateTab?: (tab: strin
                 aria-pressed={direction === "up"}
                 onClick={() => setDirection("up")}
               >
-                <i className="heat-board-dot is-up" aria-hidden="true" />
+                <i className="heat-board-dot" aria-hidden="true" />
                 <span>升温</span>
               </button>
               <button
@@ -261,26 +279,28 @@ export function OverviewSection({ onNavigateTab }: { onNavigateTab?: (tab: strin
                 aria-pressed={direction === "down"}
                 onClick={() => setDirection("down")}
               >
-                <i className="heat-board-dot is-down" aria-hidden="true" />
+                <i className="heat-board-dot" aria-hidden="true" />
                 <span>降温</span>
               </button>
             </div>
-            <span className="heat-board-subtitle">{activeWindowMeta.baselineLabel}</span>
           </div>
         }
         extra={
-          <Space size={4} className="toolbar-status-buttons heat-board-segmented">
-            {risingWindows.map((item) => (
-              <Button
-                key={item.value}
-                size="small"
-                className={activeWindow === item.value ? "toolbar-filter-button active" : "toolbar-filter-button"}
-                onClick={() => setActiveWindow(item.value)}
-              >
-                {item.label}
-              </Button>
-            ))}
-          </Space>
+          <div className="heat-board-controls">
+            <span className="heat-board-subtitle">{activeWindowMeta.baselineLabel}</span>
+            <Space size={2} className="toolbar-status-buttons heat-board-segmented">
+              {risingWindows.map((item) => (
+                <Button
+                  key={item.value}
+                  size="small"
+                  className={activeWindow === item.value ? "toolbar-filter-button active" : "toolbar-filter-button"}
+                  onClick={() => setActiveWindow(item.value)}
+                >
+                  {item.label}
+                </Button>
+              ))}
+            </Space>
+          </div>
         }
       >
         <div className="market-rising-card-body">
@@ -290,14 +310,16 @@ export function OverviewSection({ onNavigateTab }: { onNavigateTab?: (tab: strin
               title={type.label}
               direction={direction}
               rows={rowsByType.get(type.value) || []}
-              totalPoolSize={poolSizeByType.get(type.value) || 0}
               loading={windowRankings.loading}
               emptyDescription={direction === "up" ? "暂无升温数据" : "暂无降温数据"}
               onSelect={(item) => setSelectedTag({ item, type: type.value, window: activeWindow })}
+              onViewAll={() => handleViewAllRankings(type.value)}
             />
           ))}
         </div>
       </WorkbenchCard>
+
+      <RankingsSection focusRequest={rankingFocus} />
 
       <TagTrendDrawer
         open={Boolean(selectedTag)}
