@@ -5,7 +5,21 @@ import { tagLabels } from "./tagBindings";
 
 const colors = { stock: "blue", track: "purple", hotword: "orange" };
 
-export function TagIdentities({ types }: { types?: TagKind[] }) {
+export function TagIdentities({ types, compact = false }: { types?: TagKind[]; compact?: boolean }) {
+  if (compact) {
+    return types?.length ? (
+      <span className="tag-identities-plain">
+        {types.map((kind) => (
+          <span key={kind} className="tag-identity-plain-item">
+            <i className={`tag-identity-dot is-${kind}`} aria-hidden="true" />
+            <span>{tagLabels[kind]}</span>
+          </span>
+        ))}
+      </span>
+    ) : (
+      <span className="track-cell-empty">—</span>
+    );
+  }
   return types?.length ? <Space size={0} wrap>
     {types.map((kind) => <Tag key={kind} color={colors[kind]}>{tagLabels[kind]}</Tag>)}
   </Space> : <span>无归属</span>;

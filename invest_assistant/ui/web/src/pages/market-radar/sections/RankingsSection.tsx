@@ -1,5 +1,5 @@
 import { TagIdentities } from "../../../components/common/TagIdentities";
-import { Button, Input, Space, Table } from "antd";
+import { Button, Input, Space, Table, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listRankings, type RankingType, type RankingWindow } from "../../../api/marketRadar";
@@ -18,6 +18,11 @@ export type RankingFocusRequest = {
   seq: number;
 };
 
+function rankChangeSortValue(item: TagHeat): number {
+  if (item.rank_movement === "new") return 1e6 - Number(item.rank_no || 0);
+  return Number(item.rank_change || 0);
+}
+
 export function RankingsSection({ focusRequest }: { focusRequest?: RankingFocusRequest | null }) {
   const [type, setType] = useState<RankingType>("all");
   const [timeWindow, setTimeWindow] = useState<RankingWindow>("24h");
@@ -35,27 +40,133 @@ export function RankingsSection({ focusRequest }: { focusRequest?: RankingFocusR
 
   const rankings = useAsyncData(useCallback(() => listRankings(type, timeWindow), [type, timeWindow]), []);
   const rows = useMemo(() => filterRankingRows(rankings.data, searchQuery), [rankings.data, searchQuery]);
+  const maxHeat = useMemo(
+    () => Math.max(...rankings.data.map((item) => Number(item.heat_score || 0)), 1),
+    [rankings.data]
+  );
+  const latestStatText = useMemo(() => {
+    const latest = rankings.data
+      .map((item) => item.stat_time)
+      .filter(Boolean)
+      .sort()
+      .at(-1);
+    return latest ? formatTime(latest).slice(5, 16) : "";
+  }, [rankings.data]);
 
   const columns: ColumnsType<TagHeat> = [
-    { title: "排名", dataIndex: "rank_no", width: 72 },
-    { title: "标签", render: (_, record) => tagName(record) },
-    { title: "身份", width: 210, render: (_, record) => <TagIdentities types={record.tag?.types} /> },
-    { title: "热度", dataIndex: "heat_score", width: 100, render: (value) => Number(value || 0).toFixed(1) },
-    { title: "标签命中", dataIndex: "trigger_count", width: 96 },
+    {
+      title: "#",
+      dataIndex: "rank_no",
+      width: 56,
+      align: "right",
+      sorter: (a, b) => Number(a.rank_no || 0) - Number(b.rank_no || 0),
+      render: (value: number) => (
+        <span className={value <= 3 ? "market-ranking-rank is-top" : "market-ranking-rank"}>{value}</span>
+      )
+    },
+    {
+      title: "标签",
+      key: "tag",
+      width: "20%",
+      ellipsis: true,
+      render: (_, record) => <span className="market-ranking-name">{tagName(record)}</span>
+    },
+    {
+      title: "身份",
+      key: "identity",
+      width: "22%",
+      render: (_, record) => <TagIdentities types={record.tag?.types} compact />
+    },
+    {
+      title: "热度",
+      dataIndex: "heat_score",
+      width: "24%",
+      align: "right",
+      sorter: (a, b) => Number(a.heat_score || 0) - Number(b.heat_score || 0),
+      render: (value, record) => {
+        const num = Number(value || 0);
+        const pct = num > 0 ? Math.max(6, Math.round((num / maxHeat) * 100)) : 0;
+        const isTop = Number(record.rank_no || 0) <= 3;
+        return (
+          <span className="market-ranking-heat-cell">
+            <span className="market-ranking-heat-track" aria-hidden="true">
+              {pct > 0 ? (
+                <span
+                  className={isTop ? "market-ranking-heat-fill is-top" : "market-ranking-heat-fill"}
+                  style={{ width: `${pct}%` }}
+                />
+              ) : null}
+            </span>
+            <span className={isTop ? "market-ranking-heat-val is-top" : "market-ranking-heat-val"}>
+              {num.toFixed(1)}
+            </span>
+          </span>
+        );
+      }
+    },
+    {
+      title: "命中",
+      dataIndex: "trigger_count",
+      width: 82,
+      align: "right",
+      sorter: (a, b) => Number(a.trigger_count || 0) - Number(b.trigger_count || 0),
+      render: (value) => <span className="market-ranking-num">{Number(value || 0)}</span>
+    },
+    {
+      title: "来源",
+      dataIndex: "source_count",
+      width: 76,
+      align: "right",
+      sorter: (a, b) => Number(a.source_count || 0) - Number(b.source_count || 0),
+      render: (value) => <span className="market-ranking-num is-muted">{Number(value || 0)}</span>
+    },
     {
       title: "排名变化",
+      key: "rank_change",
       width: 96,
-      render: (_, record) => <span className={`track-change ${rankMovementClass(record)}`}>{formatRankMovement(record)}</span>
+      align: "right",
+      sorter: (a, b) => rankChangeSortValue(a) - rankChangeSortValue(b),
+      render: (_, record) => {
+        const isFlat = record.rank_movement !== "new" && !Number(record.rank_change || 0);
+        if (isFlat) return <span className="track-change is-flat">—</span>;
+        const prev = Number(record.previous_rank_no || 0);
+        const curr = Number(record.rank_no || 0);
+        const content = (
+          <span className={`track-change ${rankMovementClass(record)}`}>{formatRankMovement(record)}</span>
+        );
+        return prev > 0 && curr > 0 ? <Tooltip title={`#${prev} → #${curr}`}>{content}</Tooltip> : content;
+      }
     },
-    { title: "统计时间", dataIndex: "stat_time", width: 160, render: formatTime },
-    { title: "趋势", width: 80, render: (_, record) => <Button size="small" onClick={() => setSelected(record)}>查看</Button> }
+    {
+      title: "趋势",
+      key: "trend",
+      width: 72,
+      align: "right",
+      render: (_, record) => (
+        <button
+          type="button"
+          className="market-ranking-trend-btn"
+          onClick={(event) => {
+            event.stopPropagation();
+            setSelected(record);
+          }}
+        >
+          趋势 ›
+        </button>
+      )
+    }
   ];
 
   return (
     <div ref={anchorRef}>
       <WorkbenchCard
         className="market-rankings-card"
-        title="热度榜"
+        title={
+          <div className="heat-board-head">
+            <span>热度榜</span>
+            {latestStatText ? <span className="heat-board-subtitle">统计 {latestStatText}</span> : null}
+          </div>
+        }
         extra={
           <div className="track-card-controls market-rankings-controls">
             <Space size={4} className="toolbar-status-buttons">
@@ -84,7 +195,7 @@ export function RankingsSection({ focusRequest }: { focusRequest?: RankingFocusR
               ))}
             </Space>
             <Input.Search
-              placeholder="搜索标签 / ID / 类型..."
+              placeholder="搜索标签"
               allowClear
               size="small"
               value={searchQuery}
@@ -97,9 +208,11 @@ export function RankingsSection({ focusRequest }: { focusRequest?: RankingFocusR
         <Table
           rowKey="tag_id"
           size="small"
+          className="market-rankings-table"
           loading={rankings.loading}
           dataSource={rows}
           columns={columns}
+          onRow={(record) => ({ onClick: () => setSelected(record) })}
           pagination={{ defaultPageSize: 10, showSizeChanger: true }}
           locale={{ emptyText: <EmptyAction description="暂无热度榜数据" /> }}
         />

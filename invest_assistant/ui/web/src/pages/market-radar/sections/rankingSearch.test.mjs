@@ -39,3 +39,11 @@ if (helper.filterRankingRows([...rows, unowned], "无归属")[0] !== unowned) {
 if (!rankingsSource.includes("Input.Search") || !rankingsSource.includes("filterRankingRows")) {
   throw new Error("Market heat toolbar should render a search box and filter ranking rows");
 }
+
+if (rankingsSource.includes('title: "统计时间"') || rankingsSource.includes(">查看<")) {
+  throw new Error("Market heat rankings table should avoid repeated stat_time column and boxed 查看 buttons");
+}
+
+if (!rankingsSource.includes("market-ranking-heat-cell") || !rankingsSource.includes("source_count") || !rankingsSource.includes("compact")) {
+  throw new Error("Market heat rankings table should render proportional heat bars, source count, and compact dot identities");
+}

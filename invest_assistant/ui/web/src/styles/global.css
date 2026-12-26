@@ -2193,6 +2193,19 @@ body {
   outline: none;
 }
 
+.heat-movement-card.ant-card > .ant-card-head,
+.market-rankings-card.ant-card > .ant-card-head {
+  min-height: 44px;
+  padding: 0 14px;
+}
+
+.heat-movement-card.ant-card > .ant-card-head .ant-card-head-title,
+.market-rankings-card.ant-card > .ant-card-head .ant-card-head-title {
+  padding: 8px 0;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+}
+
 .heat-movement-card .ant-card-head-wrapper,
 .market-rankings-card .ant-card-head-wrapper {
   flex-wrap: wrap;
@@ -2300,7 +2313,7 @@ body {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 12px 12px 10px;
+  padding: 12px 8px 10px;
   border-right: 1px solid var(--ll-border-soft);
 }
 
@@ -2369,7 +2382,7 @@ body {
   border-bottom: 1px solid var(--ll-border-soft);
   color: var(--ll-muted);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .market-rising-col-num {
@@ -2564,7 +2577,126 @@ body {
 }
 
 .market-rankings-controls .ant-input-search {
-  width: 190px;
+  width: 168px;
+}
+
+.market-rankings-table .ant-table-thead > tr > th {
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--ll-muted);
+  white-space: nowrap;
+}
+
+.market-rankings-table .ant-table-tbody > tr.ant-table-row {
+  cursor: pointer;
+}
+
+.market-rankings-table .ant-table-tbody > tr.ant-table-row:hover .market-ranking-name,
+.market-rankings-table .ant-table-tbody > tr.ant-table-row:hover .market-ranking-trend-btn {
+  color: var(--ll-accent);
+}
+
+.market-ranking-rank {
+  color: var(--ll-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-ranking-rank.is-top {
+  color: var(--ll-text);
+  font-weight: 700;
+}
+
+.market-ranking-name {
+  font-weight: 500;
+  color: var(--ll-text);
+  transition: color 0.12s ease;
+}
+
+.tag-identities-plain {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.tag-identity-plain-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: color-mix(in srgb, var(--ll-text) 82%, var(--ll-muted));
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.market-ranking-heat-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  width: 100%;
+}
+
+.market-ranking-heat-track {
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: flex-end;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ll-border) 50%, transparent);
+  overflow: hidden;
+}
+
+.market-ranking-heat-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ll-accent) 26%, transparent);
+}
+
+.market-ranking-heat-fill.is-top {
+  background: color-mix(in srgb, var(--ll-accent) 42%, transparent);
+}
+
+.market-ranking-heat-val {
+  flex: 0 0 42px;
+  text-align: right;
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ll-text);
+}
+
+.market-ranking-heat-val.is-top {
+  font-weight: 700;
+}
+
+.market-ranking-num {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--ll-text) 84%, var(--ll-muted));
+}
+
+.market-ranking-num.is-muted {
+  color: var(--ll-muted);
+}
+
+.market-ranking-trend-btn {
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ll-muted);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.12s ease;
+}
+
+.market-ranking-trend-btn:focus-visible {
+  outline: 1px solid var(--ll-accent);
+  color: var(--ll-accent);
 }
 
 /* ── Global Drawer surface & header (aligned with cool-slate panel system) ── */
