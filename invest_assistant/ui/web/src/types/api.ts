@@ -1469,4 +1469,111 @@ export type AdjustAdviceReviews = {
   market_review: { rows: MarketReviewRow[]; stats: MarketReviewStat[] };
 };
 
+export type TrendEvaluationResearcherOption = {
+  researcher_code: string;
+  display_name: string;
+  snapshot_count: number;
+  updated_at?: string | null;
+};
+
+export type TrendEvaluationGroup = {
+  level: string;
+  count: number;
+  mean_return?: number | null;
+  median_return?: number | null;
+  excess_mean?: number | null;
+  excess_median?: number | null;
+  up_count: number;
+  beat_benchmark_count: number;
+};
+
+export type TrendEvaluationItem = {
+  stock_id: number;
+  stock_code: string;
+  stock_name: string;
+  main_track?: string | null;
+  trend_level: string;
+  next_trend_level?: string | null;
+  research_date: string;
+  stock_stage?: string | null;
+  company_position?: string | null;
+  weekly_return: number;
+  excess_return?: number | null;
+  core_logic?: string | null;
+  primary_risk?: string | null;
+  report_id?: number | null;
+};
+
+export type TrendEvaluationWeek = {
+  week_key: string;
+  week_start: string;
+  week_end: string;
+  base_date: string;
+  snapshot_cutoff: string;
+  trading_days: number;
+  benchmark_return?: number | null;
+  total_stocks: number;
+  excluded_missing_bar_count: number;
+  high_mean_return?: number | null;
+  low_mean_return?: number | null;
+  spread_mean?: number | null;
+  high_median_return?: number | null;
+  low_median_return?: number | null;
+  spread_median?: number | null;
+  groups: TrendEvaluationGroup[];
+  items: TrendEvaluationItem[];
+};
+
+export type TrendEvaluationLevelSummary = {
+  level: string;
+  weeks_with_data: number;
+  total_samples: number;
+  avg_samples: number;
+  cumulative_mean?: number | null;
+  cumulative_median?: number | null;
+  excess_cumulative_mean?: number | null;
+  excess_cumulative_median?: number | null;
+  up_rate?: number | null;
+  beat_benchmark_rate?: number | null;
+};
+
+export type TrendEvaluationCumulativeSeries = {
+  week_keys: string[];
+  benchmark: (number | null)[];
+  mean_by_level: Record<string, (number | null)[]>;
+  median_by_level: Record<string, (number | null)[]>;
+};
+
+export type TrendEvaluationSummary = {
+  weeks_count: number;
+  avg_weekly_stocks: number;
+  total_samples: number;
+  benchmark_cumulative_return?: number | null;
+  high_cumulative_mean?: number | null;
+  low_cumulative_mean?: number | null;
+  spread_cumulative_mean?: number | null;
+  excess_high_cumulative_mean?: number | null;
+  high_cumulative_median?: number | null;
+  low_cumulative_median?: number | null;
+  spread_cumulative_median?: number | null;
+  excess_high_cumulative_median?: number | null;
+  positive_spread_weeks_mean: number;
+  positive_spread_weeks_median: number;
+  valid_spread_weeks: number;
+  levels: TrendEvaluationLevelSummary[];
+  cumulative_series: TrendEvaluationCumulativeSeries;
+};
+
+export type TrendEvaluationRead = {
+  researcher_code?: string | null;
+  researcher_name: string;
+  researcher_updated_at?: string | null;
+  benchmark_code: string;
+  validity_days: number;
+  requested_weeks: number;
+  researcher_options: TrendEvaluationResearcherOption[];
+  summary: TrendEvaluationSummary;
+  weeks: TrendEvaluationWeek[];
+};
+
 export type AnyRecord = Record<string, unknown>;

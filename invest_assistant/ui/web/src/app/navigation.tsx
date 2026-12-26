@@ -69,7 +69,8 @@ export const moduleTabs: Record<string, { key: string; label: string }[]> = {
     { key: "prompts", label: "内部 Prompt" },
     { key: "external-skills", label: "外部 Skills" },
     { key: "researchers", label: "研究员" },
-    { key: "research-feedback", label: "研究回流" }
+    { key: "research-feedback", label: "研究回流" },
+    { key: "evaluation", label: "效果评测" }
   ],
   console: [
     { key: "status", label: "系统状态" },

@@ -1,4 +1,4 @@
-import type { Page, StockCompareGroup, StockDailyBar, StockDashboard, StockDetail, StockPoolItem, StockScoreComparisonItem, StockScoreSnapshot, StockTrackRelation, StockTrendComparisonItem, StockTrendSnapshot, StockValuationComparisonItem, TagBinding, TagBindingPayload, StockMaterial, StockMaterialPayload } from "../types/api";
+import type { Page, StockCompareGroup, StockDailyBar, StockDashboard, StockDetail, StockPoolItem, StockScoreComparisonItem, StockScoreSnapshot, StockTrackRelation, StockTrendComparisonItem, StockTrendSnapshot, StockValuationComparisonItem, TagBinding, TagBindingPayload, StockMaterial, StockMaterialPayload, TrendEvaluationRead } from "../types/api";
 import { apiClient } from "./client";
 
 export type StockPoolPayload = {
@@ -137,6 +137,17 @@ export async function listStockScoreComparison(): Promise<StockScoreComparisonIt
 
 export async function listStockTrendComparison(): Promise<StockTrendComparisonItem[]> {
   const response = await apiClient.get<StockTrendComparisonItem[]>("/api/stock-analysis/trend-comparison");
+  return response.data;
+}
+
+export type TrendEvaluationParams = {
+  researcher_code?: string;
+  weeks?: number;
+  validity_days?: number;
+};
+
+export async function getTrendEvaluation(params: TrendEvaluationParams = {}): Promise<TrendEvaluationRead> {
+  const response = await apiClient.get<TrendEvaluationRead>("/api/stock-analysis/trend-evaluation", { params });
   return response.data;
 }
 

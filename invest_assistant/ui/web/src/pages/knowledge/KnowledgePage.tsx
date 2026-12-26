@@ -13,7 +13,7 @@ import {
   TagOutlined,
   UnorderedListOutlined
 } from "@ant-design/icons";
-import { AutoComplete, Button, Drawer, Form, Input, Modal, Popconfirm, Row, Col, Segmented, Select, Space, Table, Tabs, Tag, Tooltip, Tree, Typography, message, notification } from "antd";
+import { AutoComplete, Button, Drawer, Form, Input, Modal, Popconfirm, Row, Col, Segmented, Select, Space, Table, Tag, Tooltip, Tree, Typography, message, notification } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { UIEvent, useCallback, useEffect, useMemo, useState } from "react";
 import type { MouseEvent } from "react";
@@ -27,7 +27,6 @@ import {
   createKnowledgeNote,
   createKnowledgeNoteGroup,
   createKnowledgePrompt,
-  createKnowledgeResearcher,
   deleteKnowledgeNote,
   deleteKnowledgePrompt,
   deleteKnowledgeResearcher,
@@ -45,8 +44,7 @@ import {
   restoreKnowledgeNote,
   updateKnowledgeNote,
   updateKnowledgeNoteGroup,
-  updateKnowledgePrompt,
-  updateKnowledgeResearcher
+  updateKnowledgePrompt
 } from "../../api/knowledge";
 import type {
   KnowledgeExternalSkill,
@@ -58,9 +56,10 @@ import type {
   KnowledgePrompt,
   KnowledgePromptPayload,
   KnowledgeResearchFeedback,
-  KnowledgeResearcher,
-  KnowledgeResearcherPayload
+  KnowledgeResearcher
 } from "../../api/knowledge";
+import { ResearcherEditModal } from "./ResearcherEditModal";
+import { TrendEvaluationSection } from "./TrendEvaluationSection";
 import { listMarketTags } from "../../api/marketRadar";
 import { DataPanel } from "../../components/common/DataPanel";
 import { EmptyAction } from "../../components/common/EmptyAction";
@@ -110,15 +109,6 @@ const noteDefaults: KnowledgeNotePayload = {
   tags: null,
   tag_ids: [],
   status: "active"
-};
-
-const researcherDefaults: KnowledgeResearcherPayload = {
-  researcher_code: "",
-  display_name: "",
-  status: "active",
-  intro: "",
-  soul: "",
-  method: ""
 };
 
 const compactPromptFormStyle = { marginBottom: 10 };
@@ -1185,36 +1175,6 @@ function ResearcherSection() {
   const [editingResearcher, setEditingResearcher] = useState<KnowledgeResearcher | null>(null);
   const [viewingResearcher, setViewingResearcher] = useState<KnowledgeResearcher | null>(null);
   const [researcherOpen, setResearcherOpen] = useState(false);
-  const [researcherForm] = Form.useForm<KnowledgeResearcherPayload>();
-
-  useEffect(() => {
-    if (!researcherOpen) return;
-    researcherForm.setFieldsValue(
-      editingResearcher
-        ? {
-            researcher_code: editingResearcher.researcher_code,
-            display_name: editingResearcher.display_name,
-            status: editingResearcher.status,
-            intro: editingResearcher.intro || "",
-            soul: editingResearcher.soul || "",
-            method: editingResearcher.method || ""
-          }
-        : researcherDefaults
-    );
-  }, [editingResearcher, researcherForm, researcherOpen]);
-
-  async function submitResearcher() {
-    const values = await researcherForm.validateFields();
-    if (editingResearcher) {
-      await updateKnowledgeResearcher(editingResearcher.id, values);
-      message.success("研究员已更新");
-    } else {
-      await createKnowledgeResearcher(values);
-      message.success("研究员已新增");
-    }
-    setResearcherOpen(false);
-    await researchers.refresh();
-  }
 
   async function removeResearcher(record: KnowledgeResearcher) {
     try {
@@ -1269,61 +1229,12 @@ function ResearcherSection() {
         emptyText="暂无内容"
         onClose={() => setViewingResearcher(null)}
       />
-      <Modal title={editingResearcher ? "编辑研究员" : "新增研究员"} width={860} style={{ top: 36 }} open={researcherOpen} onCancel={() => setResearcherOpen(false)} onOk={submitResearcher} destroyOnHidden>
-        <Form form={researcherForm} layout="vertical">
-          <Row gutter={12}>
-            <Col span={8}>
-              <Form.Item name="researcher_code" label="编号" rules={[{ required: true, message: "请输入编号" }]}>
-                <Input disabled={!!editingResearcher} placeholder="analyst_001" />
-              </Form.Item>
-            </Col>
-            <Col span={10}>
-              <Form.Item name="display_name" label="展示名称" rules={[{ required: true, message: "请输入展示名称" }]}>
-                <Input placeholder="A股标的研究员" />
-              </Form.Item>
-            </Col>
-            <Col span={6}>
-              <Form.Item name="status" label="状态" rules={[{ required: true, message: "请选择状态" }]}>
-                <Select options={[{ value: "active", label: "启用" }, { value: "archived", label: "归档" }]} />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Tabs
-            items={[
-              {
-                key: "intro",
-                label: "简介",
-                forceRender: true,
-                children: (
-                  <Form.Item name="intro" label="简介">
-                    <Input.TextArea rows={12} placeholder="研究员定位、适用边界和使用说明" />
-                  </Form.Item>
-                )
-              },
-              {
-                key: "soul",
-                label: "价值观",
-                forceRender: true,
-                children: (
-                  <Form.Item name="soul" label="价值观">
-                    <Input.TextArea rows={12} placeholder="世界观、长期偏好、禁区和研究人格" />
-                  </Form.Item>
-                )
-              },
-              {
-                key: "method",
-                label: "方法论",
-                forceRender: true,
-                children: (
-                  <Form.Item name="method" label="方法论">
-                    <Input.TextArea rows={12} placeholder="分析框架、评分习惯、估值习惯和输出要求" />
-                  </Form.Item>
-                )
-              }
-            ]}
-          />
-        </Form>
-      </Modal>
+      <ResearcherEditModal
+        open={researcherOpen}
+        researcher={editingResearcher}
+        onClose={() => setResearcherOpen(false)}
+        onSaved={() => researchers.refresh()}
+      />
     </>
   );
 }
@@ -1500,6 +1411,7 @@ export function KnowledgePage() {
     if (activeTab === "external-skills") return <ExternalSkillsSection />;
     if (activeTab === "researchers") return <ResearcherSection />;
     if (activeTab === "research-feedback") return <ResearchFeedbackSection />;
+    if (activeTab === "evaluation") return <TrendEvaluationSection />;
     return <NotesSection />;
   }
 

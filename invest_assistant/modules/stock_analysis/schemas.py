@@ -605,3 +605,110 @@ class StockDashboardRead(BaseModel):
     pending_materials: list[StockDashboardMaterial] = Field(default_factory=list)
     default_stock_id: int | None = None
     selected_stock_summary: StockDashboardSelectedStockSummary | None = None
+
+
+class TrendEvaluationResearcherOption(BaseModel):
+    researcher_code: str
+    display_name: str
+    snapshot_count: int = 0
+    updated_at: datetime | None = None
+
+
+class TrendEvaluationGroupRead(BaseModel):
+    level: str
+    count: int
+    mean_return: float | None = None
+    median_return: float | None = None
+    excess_mean: float | None = None
+    excess_median: float | None = None
+    up_count: int = 0
+    beat_benchmark_count: int = 0
+
+
+class TrendEvaluationItemRead(BaseModel):
+    stock_id: int
+    stock_code: str
+    stock_name: str
+    main_track: str | None = None
+    trend_level: str
+    next_trend_level: str | None = None
+    research_date: date
+    stock_stage: str | None = None
+    company_position: str | None = None
+    weekly_return: float
+    excess_return: float | None = None
+    core_logic: str | None = None
+    primary_risk: str | None = None
+    report_id: int | None = None
+
+
+class TrendEvaluationWeekRead(BaseModel):
+    week_key: str
+    week_start: date
+    week_end: date
+    base_date: date
+    snapshot_cutoff: date
+    trading_days: int
+    benchmark_return: float | None = None
+    total_stocks: int
+    excluded_missing_bar_count: int = 0
+    high_mean_return: float | None = None
+    low_mean_return: float | None = None
+    spread_mean: float | None = None
+    high_median_return: float | None = None
+    low_median_return: float | None = None
+    spread_median: float | None = None
+    groups: list[TrendEvaluationGroupRead] = Field(default_factory=list)
+    items: list[TrendEvaluationItemRead] = Field(default_factory=list)
+
+
+class TrendEvaluationLevelSummaryRead(BaseModel):
+    level: str
+    weeks_with_data: int = 0
+    total_samples: int = 0
+    avg_samples: float = 0.0
+    cumulative_mean: float | None = None
+    cumulative_median: float | None = None
+    excess_cumulative_mean: float | None = None
+    excess_cumulative_median: float | None = None
+    up_rate: float | None = None
+    beat_benchmark_rate: float | None = None
+
+
+class TrendEvaluationCumulativeSeriesRead(BaseModel):
+    week_keys: list[str] = Field(default_factory=list)
+    benchmark: list[float | None] = Field(default_factory=list)
+    mean_by_level: dict[str, list[float | None]] = Field(default_factory=dict)
+    median_by_level: dict[str, list[float | None]] = Field(default_factory=dict)
+
+
+class TrendEvaluationSummaryRead(BaseModel):
+    weeks_count: int = 0
+    avg_weekly_stocks: float = 0.0
+    total_samples: int = 0
+    benchmark_cumulative_return: float | None = None
+    high_cumulative_mean: float | None = None
+    low_cumulative_mean: float | None = None
+    spread_cumulative_mean: float | None = None
+    excess_high_cumulative_mean: float | None = None
+    high_cumulative_median: float | None = None
+    low_cumulative_median: float | None = None
+    spread_cumulative_median: float | None = None
+    excess_high_cumulative_median: float | None = None
+    positive_spread_weeks_mean: int = 0
+    positive_spread_weeks_median: int = 0
+    valid_spread_weeks: int = 0
+    levels: list[TrendEvaluationLevelSummaryRead] = Field(default_factory=list)
+    cumulative_series: TrendEvaluationCumulativeSeriesRead
+
+
+class TrendEvaluationRead(BaseModel):
+    researcher_code: str | None = None
+    researcher_name: str
+    researcher_updated_at: datetime | None = None
+    benchmark_code: str
+    validity_days: int
+    requested_weeks: int
+    researcher_options: list[TrendEvaluationResearcherOption] = Field(default_factory=list)
+    summary: TrendEvaluationSummaryRead
+    weeks: list[TrendEvaluationWeekRead] = Field(default_factory=list)

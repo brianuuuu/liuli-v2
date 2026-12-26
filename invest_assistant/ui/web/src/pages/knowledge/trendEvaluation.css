@@ -1,0 +1,264 @@
+/* 知识库「效果评测」样式：严格沿用全站 --ll-* 主题 token 与紧凑字阶。 */
+.trend-eval {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--ll-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.trend-eval-hint-icon {
+  font-size: 13px;
+  color: var(--ll-muted);
+  cursor: help;
+}
+
+.trend-eval-hint-icon:hover {
+  color: var(--ll-accent);
+}
+
+.trend-eval-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.trend-eval-kpi {
+  background: var(--ll-panel);
+  border: 1px solid var(--ll-border);
+  border-radius: var(--ll-radius-lg);
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+.trend-eval-kpi-label {
+  font-size: var(--ll-fs-caption);
+  color: var(--ll-muted);
+}
+
+.trend-eval-kpi-value {
+  margin-top: 4px;
+  font-family: var(--ll-font-num);
+  font-size: var(--ll-fs-kpi);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.trend-eval-kpi-sub {
+  margin-top: 4px;
+  font-size: var(--ll-fs-caption);
+  color: var(--ll-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trend-eval-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 10px;
+}
+
+.trend-eval-card {
+  background: var(--ll-panel);
+  border: 1px solid var(--ll-border);
+  border-radius: var(--ll-radius-lg);
+  padding: 12px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trend-eval-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.trend-eval-card-title {
+  font-size: var(--ll-fs-section);
+  font-weight: 600;
+  color: var(--ll-text);
+}
+
+.trend-eval-card-sub {
+  font-size: var(--ll-fs-caption);
+  color: var(--ll-muted);
+}
+
+.trend-eval-weeks {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.trend-eval-week-btn {
+  flex: none;
+  border: 1px solid var(--ll-border);
+  background: var(--ll-panel-subtle);
+  color: var(--ll-muted);
+  border-radius: var(--ll-radius-sm);
+  padding: 3px 8px;
+  font-size: var(--ll-fs-caption);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.trend-eval-week-btn:hover {
+  border-color: var(--ll-accent);
+  color: var(--ll-text);
+}
+
+.trend-eval-week-btn.is-active {
+  background: var(--ll-accent-soft);
+  border-color: color-mix(in srgb, var(--ll-accent) 42%, var(--ll-border));
+  color: var(--ll-accent);
+  font-weight: 600;
+}
+
+.trend-eval-week-btn:focus-visible,
+.trend-eval-matrix tbody tr:focus-visible {
+  outline: 2px solid var(--ll-accent);
+  outline-offset: -2px;
+}
+
+.trend-eval-matrix-wrap {
+  overflow-x: auto;
+}
+
+.trend-eval-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ll-fs-caption);
+}
+
+.trend-eval-matrix th,
+.trend-eval-matrix td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ll-border-soft);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.trend-eval-matrix th:first-child,
+.trend-eval-matrix td:first-child {
+  text-align: left;
+}
+
+.trend-eval-matrix th {
+  color: var(--ll-muted);
+  font-weight: 500;
+  background: var(--ll-table-header-bg);
+}
+
+.trend-eval-matrix tbody tr {
+  cursor: pointer;
+}
+
+.trend-eval-matrix tbody tr:hover {
+  background: var(--ll-table-row-hover);
+}
+
+.trend-eval-matrix tbody tr.is-selected {
+  background: var(--ll-table-row-selected);
+}
+
+.trend-eval-drill-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  gap: 10px;
+}
+
+.trend-eval-inspector {
+  background: var(--ll-panel-subtle);
+  border: 1px solid var(--ll-border-soft);
+  border-radius: var(--ll-radius-lg);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--ll-fs-caption);
+}
+
+.trend-eval-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ll-border-soft);
+}
+
+.trend-eval-inspector-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.trend-eval-inspector-box {
+  background: var(--ll-panel);
+  border: 1px solid var(--ll-border-soft);
+  border-radius: var(--ll-radius-sm);
+  padding: 8px;
+}
+
+.trend-eval-inspector-block-label {
+  color: var(--ll-muted);
+  margin-bottom: 2px;
+}
+
+.trend-eval-inspector-text {
+  color: var(--ll-text);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.trend-eval-up {
+  color: var(--ll-up);
+}
+
+.trend-eval-down {
+  color: var(--ll-down);
+}
+
+.trend-eval-flat {
+  color: var(--ll-muted);
+}
+
+.trend-eval-accent {
+  color: var(--ll-accent);
+}
+
+.trend-eval-small-flag {
+  color: var(--ll-warn);
+  font-weight: 600;
+  margin-left: 3px;
+}
+
+.trend-eval-level-row {
+  cursor: pointer;
+}
+
+.trend-eval-level-row.is-selected > td {
+  background: var(--ll-table-row-selected) !important;
+}
+
+.trend-eval-loading {
+  padding: 56px 0;
+  text-align: center;
+}
+
+@media (max-width: 1120px) {
+  .trend-eval-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .trend-eval-grid,
+  .trend-eval-drill-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from invest_assistant.bootstrap.database import get_db
 from invest_assistant.modules.basic.auth.dependencies import get_current_user
 from invest_assistant.modules.stock_analysis import service
+from invest_assistant.modules.stock_analysis import trend_evaluation
 from invest_assistant.modules.stock_analysis.schemas import (
     StockCompareGroupCreate,
     StockCompareGroupRead,
@@ -21,6 +22,7 @@ from invest_assistant.modules.stock_analysis.schemas import (
     StockTrendSnapshotCreate,
     StockTrendSnapshotRead,
     StockTrendComparisonRead,
+    TrendEvaluationRead,
     StockValuationComparisonRead,
     StockMaterialCreate,
     StockMaterialUpdate,
@@ -178,6 +180,21 @@ def list_valuation_comparison(db: Session = Depends(get_db)) -> list:
 @router.get("/trend-comparison", response_model=list[StockTrendComparisonRead])
 def list_trend_comparison(db: Session = Depends(get_db)) -> list:
     return service.list_trend_comparison(db)
+
+
+@router.get("/trend-evaluation", response_model=TrendEvaluationRead)
+def get_trend_evaluation(
+    researcher_code: str | None = None,
+    weeks: int = Query(8, ge=1, le=52),
+    validity_days: int = Query(28, ge=7, le=365),
+    db: Session = Depends(get_db),
+) -> dict:
+    return trend_evaluation.evaluate_trend_levels(
+        db,
+        researcher_code=researcher_code,
+        weeks=weeks,
+        validity_days=validity_days,
+    )
 
 
 @router.get("/compare-groups", response_model=list[StockCompareGroupRead])

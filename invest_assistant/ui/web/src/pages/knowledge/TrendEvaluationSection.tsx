@@ -1,0 +1,696 @@
+import { EditOutlined, InfoCircleOutlined, ReloadOutlined } from "@ant-design/icons";
+import { Alert, Button, Empty, Segmented, Select, Space, Spin, Table, Tag, Tooltip } from "antd";
+import type { ColumnsType } from "antd/es/table";
+import ReactECharts from "echarts-for-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { apiErrorDetail } from "../../api/client";
+import { listKnowledgeResearchers, type KnowledgeResearcher } from "../../api/knowledge";
+import { getTrendEvaluation } from "../../api/stockAnalysis";
+import { useLiuliTheme } from "../../app/theme";
+import { DataPanel } from "../../components/common/DataPanel";
+import { useAsyncData } from "../../hooks/useAsyncData";
+import type { TrendEvaluationItem, TrendEvaluationRead } from "../../types/api";
+import { TREND_LEVELS, trendLevelTone } from "../stock-analysis/trendPresentation";
+import { ResearcherEditModal } from "./ResearcherEditModal";
+import {
+  buildCumulativeLineOption,
+  buildWeeklyBarOption,
+  filterDrillItems,
+  findRevisionWeekKey,
+  formatExcessPct,
+  formatRatePct,
+  formatSignedPct,
+  formatWeekLabel,
+  groupExcess,
+  groupReturn,
+  isMisjudgmentItem,
+  levelCumulative,
+  levelCumulativeExcess,
+  pickSummaryKpis,
+  pnlTone,
+  SMALL_SAMPLE_THRESHOLD,
+  weekSpread,
+  type EvalChartMode,
+  type EvalDrillFilter,
+  type EvalMetric
+} from "./trendEvaluationModel";
+import "./trendEvaluation.css";
+
+const ALL_RESEARCHERS = "__all__";
+const DEFAULT_VALIDITY_DAYS = 28;
+
+const WINDOW_OPTIONS = [
+  { label: "近4周", value: 4 },
+  { label: "近8周", value: 8 },
+  { label: "近12周", value: 12 },
+  { label: "近24周", value: 24 }
+];
+
+function levelTagColor(level?: string | null): string {
+  const tone = trendLevelTone(level);
+  if (tone === "strong") return "blue";
+  if (tone === "medium") return "gold";
+  return "default";
+}
+
+function pnlClassName(value?: number | null): string {
+  const tone = pnlTone(value);
+  if (tone === "up") return "trend-eval-up";
+  if (tone === "down") return "trend-eval-down";
+  return "trend-eval-flat";
+}
+
+type SummaryTableRow = {
+  level: string;
+  count: number;
+  ret: number | null;
+  excess: number | null;
+  beatText: string;
+  smallSample: boolean;
+};
+
+export function TrendEvaluationSection() {
+  const { resolvedMode } = useLiuliTheme();
+  const [selectedCode, setSelectedCode] = useState<string>(ALL_RESEARCHERS);
+  const [weeksWindow, setWeeksWindow] = useState<number>(8);
+  const [metric, setMetric] = useState<EvalMetric>("mean");
+  const [chartMode, setChartMode] = useState<EvalChartMode>("bar");
+  const [activeWeekKey, setActiveWeekKey] = useState<string | null>(null);
+  const [selectedLevel, setSelectedLevel] = useState<string | null>(null);
+  const [drillFilter, setDrillFilter] = useState<EvalDrillFilter>("all");
+  const [selectedStockId, setSelectedStockId] = useState<number | null>(null);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const autoPickedRef = useRef(false);
+
+  const researchers = useAsyncData(useCallback(listKnowledgeResearchers, []), [] as KnowledgeResearcher[]);
+
+  const loader = useCallback(
+    () =>
+      getTrendEvaluation({
+        researcher_code: selectedCode === ALL_RESEARCHERS ? undefined : selectedCode,
+        weeks: weeksWindow,
+        validity_days: DEFAULT_VALIDITY_DAYS
+      }),
+    [selectedCode, weeksWindow]
+  );
+  const evaluation = useAsyncData<TrendEvaluationRead | null>(loader, null);
+  const data = evaluation.data;
+
+  useEffect(() => {
+    if (autoPickedRef.current || !data) return;
+    autoPickedRef.current = true;
+    const preferred =
+      data.researcher_options.find((opt) => opt.researcher_code === "trend_001" && opt.snapshot_count > 0) ||
+      data.researcher_options.find((opt) => opt.snapshot_count > 0);
+    if (preferred && selectedCode === ALL_RESEARCHERS) {
+      setSelectedCode(preferred.researcher_code);
+    }
+  }, [data, selectedCode]);
+
+  const weeks = data?.weeks ?? [];
+
+  useEffect(() => {
+    if (!weeks.length) {
+      setActiveWeekKey(null);
+      return;
+    }
+    if (!activeWeekKey || !weeks.some((w) => w.week_key === activeWeekKey)) {
+      setActiveWeekKey(weeks[weeks.length - 1].week_key);
+    }
+  }, [weeks, activeWeekKey]);
+
+  const activeWeek = useMemo(
+    () => weeks.find((w) => w.week_key === activeWeekKey) ?? weeks[weeks.length - 1] ?? null,
+    [weeks, activeWeekKey]
+  );
+
+  const editableResearcher = useMemo(() => {
+    const code = selectedCode === ALL_RESEARCHERS ? null : selectedCode;
+    if (!code) return null;
+    return researchers.data.find((item) => item.researcher_code === code) ?? null;
+  }, [researchers.data, selectedCode]);
+
+  const researcherSelectOptions = useMemo(() => {
+    const options = [{ value: ALL_RESEARCHERS, label: "全部趋势研究员" }];
+    for (const item of data?.researcher_options ?? []) {
+      options.push({
+        value: item.researcher_code,
+        label: `${item.researcher_code} · ${item.display_name} (${item.snapshot_count})`
+      });
+    }
+    return options;
+  }, [data?.researcher_options]);
+
+  const kpis = useMemo(() => (data ? pickSummaryKpis(data.summary, metric) : null), [data, metric]);
+
+  const revisionWeekKey = useMemo(
+    () => (data ? findRevisionWeekKey(data.weeks, data.researcher_updated_at) : null),
+    [data]
+  );
+
+  const summaryRows = useMemo<SummaryTableRow[]>(() => {
+    if (!data) return [];
+    if (chartMode === "bar" && activeWeek) {
+      return activeWeek.groups.map((group) => {
+        const beatRate =
+          activeWeek.benchmark_return !== null && activeWeek.benchmark_return !== undefined && group.count > 0
+            ? `${Math.round((group.beat_benchmark_count / group.count) * 100)}% (${group.beat_benchmark_count}/${group.count})`
+            : "—";
+        return {
+          level: group.level,
+          count: group.count,
+          ret: groupReturn(group, metric),
+          excess: groupExcess(group, metric),
+          beatText: beatRate,
+          smallSample: group.count > 0 && group.count < SMALL_SAMPLE_THRESHOLD
+        };
+      });
+    }
+    return data.summary.levels.map((row) => ({
+      level: row.level,
+      count: row.avg_samples,
+      ret: levelCumulative(row, metric),
+      excess: levelCumulativeExcess(row, metric),
+      beatText: formatRatePct(row.beat_benchmark_rate),
+      smallSample: row.avg_samples > 0 && row.avg_samples < SMALL_SAMPLE_THRESHOLD
+    }));
+  }, [data, chartMode, activeWeek, metric]);
+
+  const filteredItems = useMemo(
+    () => (activeWeek ? filterDrillItems(activeWeek.items, selectedLevel, drillFilter) : []),
+    [activeWeek, selectedLevel, drillFilter]
+  );
+
+  useEffect(() => {
+    if (!filteredItems.length) {
+      setSelectedStockId(null);
+      return;
+    }
+    if (!selectedStockId || !filteredItems.some((item) => item.stock_id === selectedStockId)) {
+      setSelectedStockId(filteredItems[0].stock_id);
+    }
+  }, [filteredItems, selectedStockId]);
+
+  const inspectedItem = useMemo(
+    () => filteredItems.find((item) => item.stock_id === selectedStockId) ?? filteredItems[0] ?? null,
+    [filteredItems, selectedStockId]
+  );
+
+  const barOption = useMemo(
+    () => (activeWeek ? buildWeeklyBarOption(activeWeek, metric, selectedLevel, resolvedMode) : null),
+    [activeWeek, metric, selectedLevel, resolvedMode]
+  );
+
+  const curveOption = useMemo(
+    () => (data && data.weeks.length > 0 ? buildCumulativeLineOption(data, metric, selectedLevel, resolvedMode) : null),
+    [data, metric, selectedLevel, resolvedMode]
+  );
+
+  const barEvents = useMemo(
+    () => ({
+      click: (params: { data?: { level?: string } }) => {
+        const clicked = params?.data?.level;
+        if (!clicked) return;
+        setSelectedLevel((prev) => (prev === clicked ? null : clicked));
+      }
+    }),
+    []
+  );
+
+  const summaryColumns: ColumnsType<SummaryTableRow> = [
+    {
+      title: "等级",
+      dataIndex: "level",
+      width: 72,
+      render: (value: string) => <Tag color={levelTagColor(value)}>{value}</Tag>
+    },
+    {
+      title: chartMode === "bar" ? "样本" : "周均样本",
+      dataIndex: "count",
+      align: "right",
+      width: 78,
+      render: (value: number, row) => (
+        <span>
+          {value}
+          {row.smallSample && (
+            <Tooltip title={`样本少于 ${SMALL_SAMPLE_THRESHOLD} 只`}>
+              <span className="trend-eval-small-flag">!</span>
+            </Tooltip>
+          )}
+        </span>
+      )
+    },
+    {
+      title: chartMode === "bar" ? "周收益" : "累计收益",
+      dataIndex: "ret",
+      align: "right",
+      render: (value: number | null) => <strong className={pnlClassName(value)}>{formatSignedPct(value)}</strong>
+    },
+    {
+      title: "超额300",
+      dataIndex: "excess",
+      align: "right",
+      render: (value: number | null) => <span className={pnlClassName(value)}>{formatExcessPct(value)}</span>
+    },
+    {
+      title: "跑赢300",
+      dataIndex: "beatText",
+      align: "right",
+      width: 108
+    }
+  ];
+
+  const drillColumns: ColumnsType<TrendEvaluationItem> = [
+    {
+      title: "标的",
+      key: "stock",
+      width: 190,
+      render: (_, record) => {
+        const missHigh = isMisjudgmentItem(record, "miss_high");
+        const missLow = isMisjudgmentItem(record, "miss_low");
+        return (
+          <Space size={6} wrap>
+            <Link to={`/stock-analysis/stocks/${record.stock_id}`} onClick={(e) => e.stopPropagation()}>
+              <strong>{record.stock_name}</strong>
+            </Link>
+            <span className="trend-eval-card-sub">{record.stock_code}</span>
+            {missHigh && <Tag color="orange">高评跑输</Tag>}
+            {missLow && <Tag color="blue">低评反弹</Tag>}
+          </Space>
+        );
+      }
+    },
+    {
+      title: "周初生效 T",
+      dataIndex: "trend_level",
+      align: "center",
+      width: 90,
+      render: (value: string) => <Tag color={levelTagColor(value)}>{value}</Tag>
+    },
+    {
+      title: "快照日 / 阶段",
+      key: "snapshot",
+      width: 165,
+      render: (_, record) => (
+        <span className="trend-eval-card-sub">
+          {record.research_date}
+          {record.stock_stage ? ` · ${record.stock_stage}` : ""}
+        </span>
+      )
+    },
+    {
+      title: "周涨跌",
+      dataIndex: "weekly_return",
+      align: "right",
+      width: 92,
+      render: (value: number) => <strong className={pnlClassName(value)}>{formatSignedPct(value)}</strong>
+    },
+    {
+      title: "超额300",
+      dataIndex: "excess_return",
+      align: "right",
+      width: 96,
+      render: (value?: number | null) => <span className={pnlClassName(value)}>{formatExcessPct(value)}</span>
+    },
+    {
+      title: "周后最新 T",
+      dataIndex: "next_trend_level",
+      align: "center",
+      width: 90,
+      render: (value: string | null | undefined, record) => {
+        if (!value) return "—";
+        const changed = value !== record.trend_level;
+        return changed ? <Tag color="processing">{value}</Tag> : <span className="trend-eval-card-sub">{value}</span>;
+      }
+    }
+  ];
+
+  async function refreshAll() {
+    await Promise.all([evaluation.refresh(), researchers.refresh()]);
+  }
+
+  return (
+    <>
+      <DataPanel
+        toolbar={
+          <>
+            <Select
+              size="small"
+              aria-label="趋势研究员"
+              style={{ width: 220 }}
+              value={selectedCode}
+              options={researcherSelectOptions}
+              onChange={(val) => {
+                setSelectedCode(val);
+                setSelectedLevel(null);
+              }}
+            />
+            <Segmented
+              size="small"
+              value={weeksWindow}
+              options={WINDOW_OPTIONS}
+              onChange={(val) => setWeeksWindow(Number(val))}
+            />
+            <Segmented
+              size="small"
+              value={metric}
+              options={[
+                { label: "等权均值", value: "mean" },
+                { label: "中位数", value: "median" }
+              ]}
+              onChange={(val) => setMetric(val as EvalMetric)}
+            />
+            <Tooltip
+              title="按沪深300交易周划分，每只标的仅采用周初前 4 周（28 天）内已生效的趋势快照与前复权日线计算收益，不排除后续归档标的。"
+              placement="bottomLeft"
+              styles={{ root: { maxWidth: 360 } }}
+            >
+              <InfoCircleOutlined className="trend-eval-hint-icon" aria-label="评测口径" />
+            </Tooltip>
+            <div className="data-panel-toolbar-spacer" />
+            {editableResearcher && (
+              <Button size="small" icon={<EditOutlined />} onClick={() => setEditModalOpen(true)}>
+                编辑 {editableResearcher.researcher_code} Profile
+              </Button>
+            )}
+            <Button size="small" icon={<ReloadOutlined />} loading={evaluation.loading} onClick={() => void refreshAll()}>
+              刷新
+            </Button>
+          </>
+        }
+      >
+        {evaluation.error ? (
+          <Alert
+            type="error"
+            showIcon
+            title="趋势效果评测加载失败"
+            description={apiErrorDetail(evaluation.error, "请稍后重试")}
+            action={<Button size="small" onClick={() => void evaluation.refresh()}>重试</Button>}
+          />
+        ) : evaluation.loading && !data ? (
+          <div className="trend-eval-loading">
+            <Spin />
+          </div>
+        ) : !data || data.weeks.length === 0 ? (
+          <div className="trend-eval-card">
+            <Empty description="暂无趋势评测数据" />
+          </div>
+        ) : (
+          <Spin spinning={evaluation.loading}>
+            <div className="trend-eval">
+              {/* 4 个核心评测 KPI */}
+              {kpis && (
+                <div className="trend-eval-kpis">
+                  <div className="trend-eval-kpi">
+                    <div className="trend-eval-kpi-label">T0/T1 累计超额（近 {data.summary.weeks_count} 周）</div>
+                    <div className={`trend-eval-kpi-value ${pnlClassName(kpis.excessHigh)}`}>
+                      {formatExcessPct(kpis.excessHigh)}
+                    </div>
+                    <div className="trend-eval-kpi-sub">
+                      T0/T1 {formatSignedPct(kpis.highCumulative)} · 沪深300 {formatSignedPct(kpis.benchmarkCumulative)}
+                    </div>
+                  </div>
+                  <div className="trend-eval-kpi">
+                    <div className="trend-eval-kpi-label">高低分层价差（T0/1 − T4/5）</div>
+                    <div className={`trend-eval-kpi-value ${pnlClassName(kpis.spread)}`}>
+                      {formatExcessPct(kpis.spread)}
+                    </div>
+                    <div className="trend-eval-kpi-sub">T4/T5 累计 {formatSignedPct(kpis.lowCumulative)}</div>
+                  </div>
+                  <div className="trend-eval-kpi">
+                    <div className="trend-eval-kpi-label">正向分层周胜率</div>
+                    <div className="trend-eval-kpi-value trend-eval-accent">
+                      {kpis.validSpreadWeeks > 0 ? `${kpis.positiveSpreadWeeks} / ${kpis.validSpreadWeeks} 周` : "—"}
+                    </div>
+                    <div className="trend-eval-kpi-sub">
+                      {kpis.validSpreadWeeks > 0
+                        ? `占比 ${Math.round((kpis.positiveSpreadWeeks / kpis.validSpreadWeeks) * 100)}%`
+                        : "—"}
+                    </div>
+                  </div>
+                  <div className="trend-eval-kpi">
+                    <div className="trend-eval-kpi-label">样本覆盖</div>
+                    <div className="trend-eval-kpi-value">{data.summary.avg_weekly_stocks} 只 / 周</div>
+                    <div className="trend-eval-kpi-sub">
+                      共 {data.summary.total_samples} 样本 · {formatWeekLabel(weeks[0])} 至 {formatWeekLabel(weeks[weeks.length - 1])}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 中区双栏：左图（单周柱状 / 多周矩阵 / 累计曲线） + 右分层汇总表 */}
+              <div className="trend-eval-grid">
+                <div className="trend-eval-card">
+                  <div className="trend-eval-card-head">
+                    <div>
+                      <div className="trend-eval-card-title">
+                        {chartMode === "bar" && activeWeek
+                          ? `${activeWeek.week_start} 至 ${activeWeek.week_end} 各等级周收益`
+                          : chartMode === "matrix"
+                            ? `近 ${data.summary.weeks_count} 周 × T0–T5 收益矩阵`
+                            : `近 ${data.summary.weeks_count} 周分层累计走势`}
+                      </div>
+                      {chartMode === "bar" && activeWeek && (
+                        <div className="trend-eval-card-sub">
+                          快照 ≤ {activeWeek.snapshot_cutoff} · 沪深300 {formatSignedPct(activeWeek.benchmark_return)}
+                          {activeWeek.excluded_missing_bar_count > 0 ? ` · 缺日线 ${activeWeek.excluded_missing_bar_count} 只` : ""}
+                        </div>
+                      )}
+                    </div>
+                    <Segmented
+                      size="small"
+                      value={chartMode}
+                      options={[
+                        { label: "单周对比", value: "bar" },
+                        { label: "多周矩阵", value: "matrix" },
+                        { label: "累计曲线", value: "curve" }
+                      ]}
+                      onChange={(val) => setChartMode(val as EvalChartMode)}
+                    />
+                  </div>
+
+                  {chartMode === "bar" && (
+                    <>
+                      <div className="trend-eval-weeks">
+                        {weeks.map((week) => (
+                          <button
+                            key={week.week_key}
+                            type="button"
+                            className={`trend-eval-week-btn${activeWeek?.week_key === week.week_key ? " is-active" : ""}`}
+                            onClick={() => setActiveWeekKey(week.week_key)}
+                          >
+                            {formatWeekLabel(week)}
+                            {revisionWeekKey === week.week_key ? " ★" : ""}
+                          </button>
+                        ))}
+                      </div>
+                      {barOption && (
+                        <ReactECharts option={barOption} style={{ height: 248 }} notMerge onEvents={barEvents} />
+                      )}
+                    </>
+                  )}
+
+                  {chartMode === "matrix" && (
+                    <div className="trend-eval-matrix-wrap">
+                      <table className="trend-eval-matrix">
+                        <thead>
+                          <tr>
+                            <th>交易周</th>
+                            {TREND_LEVELS.map((lv) => (
+                              <th key={lv}>{lv}</th>
+                            ))}
+                            <th>沪深300</th>
+                            <th>高−低差</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {weeks.map((week) => {
+                            const spread = weekSpread(week, metric);
+                            const isSelected = activeWeek?.week_key === week.week_key;
+                            return (
+                              <tr
+                                key={week.week_key}
+                                className={isSelected ? "is-selected" : undefined}
+                                onClick={() => setActiveWeekKey(week.week_key)}
+                              >
+                                <td>
+                                  {formatWeekLabel(week)}
+                                  {revisionWeekKey === week.week_key ? " ★" : ""}
+                                </td>
+                                {week.groups.map((group) => {
+                                  const val = groupReturn(group, metric);
+                                  return (
+                                    <td key={group.level} className={pnlClassName(val)}>
+                                      {formatSignedPct(val, 1)}
+                                    </td>
+                                  );
+                                })}
+                                <td className="trend-eval-card-sub">{formatSignedPct(week.benchmark_return, 1)}</td>
+                                <td className={pnlClassName(spread)}>
+                                  <strong>{formatExcessPct(spread, 1)}</strong>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {chartMode === "curve" && curveOption && (
+                    <ReactECharts option={curveOption} style={{ height: 276 }} notMerge />
+                  )}
+                </div>
+
+                <div className="trend-eval-card">
+                  <div className="trend-eval-card-head">
+                    <div className="trend-eval-card-title">
+                      {chartMode === "bar" && activeWeek
+                        ? `单周分层统计（${formatWeekLabel(activeWeek)}）`
+                        : `近 ${data.summary.weeks_count} 周分层汇总`}
+                    </div>
+                    {selectedLevel && (
+                      <Button size="small" type="link" onClick={() => setSelectedLevel(null)}>
+                        清除 {selectedLevel}
+                      </Button>
+                    )}
+                  </div>
+                  <Table
+                    rowKey="level"
+                    size="small"
+                    pagination={false}
+                    columns={summaryColumns}
+                    dataSource={summaryRows}
+                    rowClassName={(record) =>
+                      `trend-eval-level-row${selectedLevel === record.level ? " is-selected" : ""}`
+                    }
+                    onRow={(record) => ({
+                      onClick: () => setSelectedLevel((prev) => (prev === record.level ? null : record.level))
+                    })}
+                  />
+                </div>
+              </div>
+
+              {/* 下钻区：成分股明细与误判回放 */}
+              {activeWeek && (
+                <div className="trend-eval-card">
+                  <div className="trend-eval-card-head">
+                    <Space size={8} wrap>
+                      <span className="trend-eval-card-title">
+                        {selectedLevel ? `${selectedLevel} 组成分股` : "成分股明细"}
+                      </span>
+                      <Tag>{formatWeekLabel(activeWeek)}</Tag>
+                      <span className="trend-eval-card-sub">
+                        {filteredItems.length} / {activeWeek.total_stocks} 只
+                      </span>
+                    </Space>
+                    <Space size={6} wrap>
+                      <Segmented
+                        size="small"
+                        value={drillFilter}
+                        options={[
+                          { label: "全部", value: "all" },
+                          { label: "高评跑输", value: "miss_high" },
+                          { label: "低评反弹", value: "miss_low" }
+                        ]}
+                        onChange={(val) => setDrillFilter(val as EvalDrillFilter)}
+                      />
+                      {selectedLevel && (
+                        <Button size="small" onClick={() => setSelectedLevel(null)}>
+                          全等级
+                        </Button>
+                      )}
+                    </Space>
+                  </div>
+
+                  <div className="trend-eval-drill-grid">
+                    <Table
+                      rowKey="stock_id"
+                      size="small"
+                      columns={drillColumns}
+                      dataSource={filteredItems}
+                      pagination={{ defaultPageSize: 8, hideOnSinglePage: true }}
+                      scroll={{ x: 720 }}
+                      rowClassName={(record) =>
+                        `trend-eval-level-row${inspectedItem?.stock_id === record.stock_id ? " is-selected" : ""}`
+                      }
+                      onRow={(record) => ({
+                        onClick: () => setSelectedStockId(record.stock_id)
+                      })}
+                    />
+
+                    <div className="trend-eval-inspector">
+                      {inspectedItem ? (
+                        <>
+                          <div className="trend-eval-inspector-head">
+                            <div>
+                              <strong>{inspectedItem.stock_name}</strong>{" "}
+                              <span className="trend-eval-card-sub">
+                                {inspectedItem.stock_code}
+                                {inspectedItem.main_track ? ` · ${inspectedItem.main_track}` : ""}
+                              </span>
+                            </div>
+                            <Tag color={levelTagColor(inspectedItem.trend_level)}>
+                              {inspectedItem.trend_level}
+                              {inspectedItem.next_trend_level && inspectedItem.next_trend_level !== inspectedItem.trend_level
+                                ? ` → ${inspectedItem.next_trend_level}`
+                                : ""}
+                            </Tag>
+                          </div>
+                          <div className="trend-eval-inspector-metrics">
+                            <div className="trend-eval-inspector-box">
+                              <div className="trend-eval-inspector-block-label">周初快照 / 阶段</div>
+                              <div>
+                                {inspectedItem.research_date}
+                                {inspectedItem.stock_stage ? ` · ${inspectedItem.stock_stage}` : ""}
+                              </div>
+                            </div>
+                            <div className="trend-eval-inspector-box">
+                              <div className="trend-eval-inspector-block-label">周涨跌 / 超额300</div>
+                              <div>
+                                <strong className={pnlClassName(inspectedItem.weekly_return)}>
+                                  {formatSignedPct(inspectedItem.weekly_return)}
+                                </strong>{" "}
+                                <span className={pnlClassName(inspectedItem.excess_return)}>
+                                  ({formatExcessPct(inspectedItem.excess_return)})
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          {inspectedItem.company_position && (
+                            <div>
+                              <div className="trend-eval-inspector-block-label">公司地位</div>
+                              <div className="trend-eval-inspector-text">{inspectedItem.company_position}</div>
+                            </div>
+                          )}
+                          <div>
+                            <div className="trend-eval-inspector-block-label">当时核心逻辑</div>
+                            <div className="trend-eval-inspector-text">{inspectedItem.core_logic || "—"}</div>
+                          </div>
+                          <div>
+                            <div className="trend-eval-inspector-block-label">当时提示风险</div>
+                            <div className="trend-eval-inspector-text">{inspectedItem.primary_risk || "—"}</div>
+                          </div>
+                        </>
+                      ) : (
+                        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="无匹配样本" />
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </Spin>
+        )}
+      </DataPanel>
+
+      <ResearcherEditModal
+        open={editModalOpen}
+        researcher={editableResearcher}
+        onClose={() => setEditModalOpen(false)}
+        onSaved={refreshAll}
+      />
+    </>
+  );
+}
