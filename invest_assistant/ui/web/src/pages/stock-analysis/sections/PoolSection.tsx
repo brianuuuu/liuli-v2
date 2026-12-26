@@ -3,7 +3,7 @@ import { DownOutlined, SearchOutlined } from "@ant-design/icons";
 import { Button, Dropdown, Form, Input, Modal, Select, Space, Table, Tooltip, message } from "antd";
 import type { MenuProps } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiErrorDetail } from "../../../api/client";
 import { createStockPoolItem, listStockPool, updateStockPoolItem } from "../../../api/stockAnalysis";
@@ -15,7 +15,7 @@ import { EmptyAction } from "../../../components/common/EmptyAction";
 import { useAsyncData } from "../../../hooks/useAsyncData";
 import type { Stock, StockPoolItem } from "../../../types/api";
 import { earningsFollowUpTip } from "../earningsFollowUp";
-import { TREND_LEVELS, trendLevelTone } from "../trendPresentation";
+import { TREND_LEVELS } from "../trendPresentation";
 import { ARCHIVED_STATUS, formatTime, poolStatusOptions, StatusTag } from "./shared";
 
 type PoolFormValues = {
@@ -48,11 +48,29 @@ function ratingScore(value?: string | null): number | null {
   return index >= 0 ? RATING_ORDER.length - index : 0;
 }
 
-function ratingTone(value?: string | null): "strong" | "normal" | "muted" {
+type PoolTierTone = "peak" | "strong" | "medium" | "weak";
+
+function ratingTone(value?: string | null): PoolTierTone {
   const key = String(value || "").trim().toUpperCase();
-  if (key.startsWith("S") || key.startsWith("A")) return "strong";
-  if (key.startsWith("B")) return "normal";
-  return "muted";
+  if (key.startsWith("S")) return "peak";
+  if (key.startsWith("A")) return "strong";
+  if (key.startsWith("B")) return "medium";
+  return "weak";
+}
+
+function poolTrendTone(value?: string | null): PoolTierTone {
+  const key = String(value || "").trim().toUpperCase();
+  if (key === "T0") return "peak";
+  if (key === "T1") return "strong";
+  if (key === "T2") return "medium";
+  return "weak";
+}
+
+function formatCompactPoolDate(value?: string | null): string {
+  const datePart = formatTime(value).slice(0, 10);
+  if (!datePart || datePart === "-") return "—";
+  const currentYear = String(new Date().getFullYear());
+  return datePart.startsWith(`${currentYear}-`) ? datePart.slice(5) : datePart;
 }
 
 function statusIndex(value?: string | null): number | null {
@@ -295,11 +313,16 @@ export function PoolSection() {
     };
   }
 
+  const maxAbsGap = useMemo(
+    () => Math.max(...pool.data.map((item) => Math.abs(Number(item.expectation_gap_rate || 0))), 0.1),
+    [pool.data]
+  );
+
   const columns: ColumnsType<StockPoolItem> = [
     {
       title: "标的",
       dataIndex: "stock_name",
-      width: 210,
+      width: "22%",
       ellipsis: { showTitle: false },
       render: (value, record) => {
         const stockLabel = value || record.symbol || record.stock_code || `Stock ID ${record.stock_id}`;
@@ -321,16 +344,20 @@ export function PoolSection() {
     {
       title: "绑定赛道",
       dataIndex: "tracks",
+      width: "20%",
       render: (value: StockPoolItem["tracks"]) => {
-        if (!value?.length) return <span className="stock-pool-empty">-</span>;
+        if (!value?.length) return <span className="stock-pool-empty">—</span>;
         return (
-          <Space size={[8, 2]} wrap>
-            {value.map((track) => (
-              <Link key={track.id} to={`/track-discovery/tracks/${track.id}`} className="stock-pool-track-link">
-                {track.name}
-              </Link>
+          <span className="stock-pool-tracks">
+            {value.map((track, idx) => (
+              <Fragment key={track.id}>
+                {idx > 0 ? <span className="stock-pool-track-sep" aria-hidden="true">·</span> : null}
+                <Link to={`/track-discovery/tracks/${track.id}`} className="stock-pool-track-link">
+                  {track.name}
+                </Link>
+              </Fragment>
             ))}
-          </Space>
+          </span>
         );
       }
     },
@@ -357,48 +384,63 @@ export function PoolSection() {
     {
       title: "评级",
       dataIndex: "investment_level",
-      width: 78,
+      width: 74,
       align: "center",
       sortDirections: ["descend", "ascend"],
       sorter: (a, b, sortOrder) =>
         compareNullable(ratingScore(a.investment_level), ratingScore(b.investment_level), sortOrder, (x, y) => x - y),
       render: (value?: string | null) =>
-        value ? <span className={`stock-pool-rating is-${ratingTone(value)}`}>{value}</span> : <span className="stock-pool-empty">-</span>
+        value ? <span className={`stock-pool-tier is-${ratingTone(value)}`}>{value}</span> : <span className="stock-pool-empty">—</span>
     },
     {
       title: "预期差",
       dataIndex: "expectation_gap_rate",
-      width: 96,
+      width: "18%",
       align: "right",
       sortDirections: ["descend", "ascend"],
       sorter: (a, b, sortOrder) =>
         compareNullable(a.expectation_gap_rate, b.expectation_gap_rate, sortOrder, (x, y) => Number(x) - Number(y)),
       render: (value?: number | null) => {
-        if (value == null) return <span className="stock-pool-empty">-</span>;
-        const numeric = Number(value);
-        return <span className={numeric >= 0 ? "stock-compare-gap positive" : "stock-compare-gap negative"}>{`${(numeric * 100).toFixed(1)}%`}</span>;
+        const numeric = value == null ? Number.NaN : Number(value);
+        if (!Number.isFinite(numeric)) return <span className="stock-pool-empty">—</span>;
+        const pct = Math.min(100, Math.max(8, Math.round((Math.abs(numeric) / maxAbsGap) * 100)));
+        const tone = numeric > 0 ? "is-pos" : numeric < 0 ? "is-neg" : "is-flat";
+        const text = `${numeric > 0 ? "+" : ""}${(numeric * 100).toFixed(1)}%`;
+        return (
+          <span className="stock-pool-gap-cell">
+            <span className="stock-pool-gap-bar" aria-hidden="true">
+              <span className="stock-pool-gap-half is-neg">
+                {numeric < 0 ? <span className="stock-pool-gap-fill is-neg" style={{ width: `${pct}%` }} /> : null}
+              </span>
+              <span className="stock-pool-gap-half is-pos">
+                {numeric > 0 ? <span className="stock-pool-gap-fill is-pos" style={{ width: `${pct}%` }} /> : null}
+              </span>
+            </span>
+            <span className={`stock-pool-gap-val ${tone}`}>{text}</span>
+          </span>
+        );
       }
     },
     {
       title: <Tooltip title="T0 最强，T5 最弱">趋势</Tooltip>,
       dataIndex: "trend_level",
-      width: 76,
+      width: 74,
       align: "center",
       sorter: (a, b, sortOrder) =>
         compareNullable(trendIndex(a.trend_level), trendIndex(b.trend_level), sortOrder, (x, y) => x - y),
       render: (value?: string | null) =>
-        value ? <span className={`stock-trend-level ${trendLevelTone(value)}`}>{value}</span> : <span className="stock-pool-empty">-</span>
+        value ? <span className={`stock-pool-tier is-${poolTrendTone(value)}`}>{value}</span> : <span className="stock-pool-empty">—</span>
     },
     {
       title: "更新",
       dataIndex: "updated_at",
-      width: 112,
+      width: 84,
       align: "right",
       sortDirections: ["descend", "ascend"],
       sorter: (a, b, sortOrder) =>
         compareNullable(a.updated_at || null, b.updated_at || null, sortOrder, (x, y) => x.localeCompare(y)),
       render: (value: string | null | undefined, record) => {
-        if (!value && !record.created_at) return <span className="stock-pool-empty">-</span>;
+        if (!value && !record.created_at) return <span className="stock-pool-empty">—</span>;
         return (
           <Tooltip
             title={
@@ -408,7 +450,7 @@ export function PoolSection() {
               </>
             }
           >
-            <span className="stock-pool-time">{formatTime(value || record.created_at).slice(0, 10)}</span>
+            <span className="stock-pool-time">{formatCompactPoolDate(value || record.created_at)}</span>
           </Tooltip>
         );
       }
@@ -416,7 +458,7 @@ export function PoolSection() {
     {
       title: "操作",
       key: "actions",
-      width: 68,
+      width: 64,
       align: "right",
       render: (_, record) => (
         <Button size="small" type="text" className="stock-pool-action-btn" onClick={() => openEdit(record)}>
@@ -444,16 +486,25 @@ export function PoolSection() {
                   <CountLabel label={item.label} count={item.count} />
                 </Button>
               ))}
-              {archivedView ? null : (
+            </Space>
+            {archivedView ? null : (
+              <>
+                <div className="data-panel-toolbar-divider" />
                 <Button
                   size="small"
-                  className={followUpOnly ? "toolbar-filter-button active" : "toolbar-filter-button"}
+                  className={
+                    followUpOnly
+                      ? "toolbar-filter-button active"
+                      : followUpCount === 0
+                        ? "toolbar-filter-button is-zero"
+                        : "toolbar-filter-button"
+                  }
                   onClick={() => setFollowUpOnly((value) => !value)}
                 >
                   <CountLabel label="待研究财报" count={followUpCount} />
                 </Button>
-              )}
-            </Space>
+              </>
+            )}
             <div className="data-panel-toolbar-spacer" />
             <Space size={8} wrap className="stock-pool-toolbar-actions">
               <Select
@@ -487,6 +538,7 @@ export function PoolSection() {
         <Table
           rowKey="id"
           size="small"
+          className="stock-pool-table"
           loading={pool.loading}
           dataSource={rows}
           columns={columns}
