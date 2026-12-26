@@ -8083,6 +8083,69 @@ a.tag-owner-pill:focus-visible {
   word-break: break-word;
 }
 
+.alert-rules-table .ant-table-thead > tr > th {
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--ll-muted);
+  white-space: nowrap;
+}
+
+.alert-rule-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--ll-text);
+}
+
+.alert-rule-name.is-disabled {
+  color: var(--ll-muted);
+  font-weight: 400;
+}
+
+.alert-rule-meta {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--ll-text) 80%, var(--ll-muted));
+  font-size: var(--ll-fs-caption);
+}
+
+.alert-rule-detail-grid {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--ll-border-soft);
+  border-radius: var(--ll-radius-lg);
+  background: var(--ll-panel-subtle);
+  overflow: hidden;
+}
+
+.alert-rule-detail-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--ll-border-soft);
+  font-size: var(--ll-fs-body);
+  line-height: 1.5;
+}
+
+.alert-rule-detail-row:last-child {
+  border-bottom: 0;
+}
+
+.alert-rule-detail-label {
+  color: var(--ll-muted);
+  font-size: var(--ll-fs-caption);
+}
+
+.alert-rule-detail-val {
+  color: var(--ll-text);
+  word-break: break-word;
+}
+
 /* 标签热度趋势抽屉 */
 .tag-trend-drawer .ant-drawer-body {
   display: flex;

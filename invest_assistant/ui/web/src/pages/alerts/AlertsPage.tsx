@@ -2,7 +2,7 @@ import { ReloadOutlined } from "@ant-design/icons";
 import { Button, Drawer, Popconfirm, Space, Switch, Table, Tooltip, Typography, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { MouseEvent } from "react";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { moduleTabs } from "../../app/navigation";
 import { apiErrorDetail } from "../../api/client";
 import {
@@ -17,16 +17,21 @@ import {
   markAllAlertsRead
 } from "../../api/alerts";
 import { CountLabel } from "../../components/common/CountLabel";
-import { DataPanel } from "../../components/common/DataPanel";
 import { EmptyAction } from "../../components/common/EmptyAction";
 import { PageHeader } from "../../components/common/PageHeader";
-import { RecordTable } from "../../components/common/RecordTable";
 import { ModuleTabs } from "../../components/layout/ModuleTabs";
 import { useAsyncData } from "../../hooks/useAsyncData";
 import type { Page } from "../../types/api";
+import {
+  formatRuleConditionSummary,
+  formatRuleScope,
+  formatRuleType,
+  ruleEventLevelValue
+} from "./rulePresentation";
 
 const EVENT_PAGE_SIZE = 20;
 type StatusFilter = "all" | "unread" | "read";
+type RuleFilter = "all" | "enabled" | "disabled";
 // "已读"含已读和已处理：两者都是看过的事件，用户不区分
 const STATUS_FILTERS: Record<StatusFilter, string[] | undefined> = {
   all: undefined,
@@ -44,11 +49,6 @@ const emptyEventPage: Page<Record<string, unknown>> = {
 
 const emptyEventStats = { total: 0, unread: 0, read: 0, handled: 0, unhandled: 0 };
 
-const RULE_TYPE_LABELS: Record<string, string> = {
-  heat: "热度异动",
-  job_failure: "任务失败"
-};
-
 function formatAlertLevel(value: unknown): { label: string; tone: "danger" | "warn" | "muted" } {
   const key = String(value || "").toLowerCase();
   if (key === "critical" || key === "severe" || key === "error") {
@@ -61,7 +61,7 @@ function formatAlertLevel(value: unknown): { label: string; tone: "danger" | "wa
 }
 
 function formatAlertTime(value: unknown, includeSeconds = false): string {
-  if (value === null || value === undefined || value === "") return "-";
+  if (value === null || value === undefined || value === "") return "—";
   const str = String(value);
   if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/.test(str)) {
     return str.replace("T", " ").slice(0, includeSeconds ? 19 : 16);
@@ -74,7 +74,9 @@ export function AlertsPage() {
   const [eventPage, setEventPage] = useState(1);
   const [eventPageSize, setEventPageSize] = useState(EVENT_PAGE_SIZE);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [ruleFilter, setRuleFilter] = useState<RuleFilter>("all");
   const [viewingEvent, setViewingEvent] = useState<Record<string, unknown> | null>(null);
+  const [viewingRule, setViewingRule] = useState<Record<string, unknown> | null>(null);
   const [togglingRuleId, setTogglingRuleId] = useState<number | null>(null);
 
   const events = useAsyncData(
@@ -91,6 +93,17 @@ export function AlertsPage() {
   );
   const stats = useAsyncData(useCallback(getAlertEventStats, []), emptyEventStats);
   const rules = useAsyncData(useCallback(listAlertRules, []), []);
+
+  const enabledRuleCount = useMemo(
+    () => rules.data.filter((item) => item.enabled === true).length,
+    [rules.data]
+  );
+  const disabledRuleCount = rules.data.length - enabledRuleCount;
+  const filteredRules = useMemo(() => {
+    if (ruleFilter === "enabled") return rules.data.filter((item) => item.enabled === true);
+    if (ruleFilter === "disabled") return rules.data.filter((item) => item.enabled !== true);
+    return rules.data;
+  }, [rules.data, ruleFilter]);
 
   function stopRowClick(event?: MouseEvent<HTMLElement>) {
     event?.stopPropagation();
@@ -158,6 +171,7 @@ export function AlertsPage() {
         await disableAlertRule(id);
         message.success("预警规则已禁用");
       }
+      setViewingRule((current) => (current && current.id === record.id ? { ...current, enabled: checked } : current));
       await rules.refresh();
     } catch (error) {
       message.error(apiErrorDetail(error));
@@ -170,6 +184,7 @@ export function AlertsPage() {
     try {
       await deleteAlertRule(Number(record.id));
       message.success("预警规则已删除");
+      setViewingRule((current) => (current && current.id === record.id ? null : current));
       await rules.refresh();
     } catch (error) {
       message.error(apiErrorDetail(error));
@@ -199,7 +214,7 @@ export function AlertsPage() {
       ellipsis: { showTitle: false },
       render: (value: unknown) => {
         const text = String(value || "").trim();
-        if (!text) return <div className="alert-message-cell">-</div>;
+        if (!text) return <div className="alert-message-cell">—</div>;
         const preview = text.length > 300 ? `${text.slice(0, 300)}...` : text;
         return (
           <Tooltip title={preview} placement="topLeft" styles={{ root: { maxWidth: 480 } }}>
@@ -254,17 +269,78 @@ export function AlertsPage() {
   ];
 
   const ruleColumns: ColumnsType<Record<string, unknown>> = [
-    { title: "规则", dataIndex: "name", ellipsis: true },
+    {
+      title: "规则",
+      dataIndex: "name",
+      width: 240,
+      ellipsis: { showTitle: false },
+      render: (value: unknown, record) => {
+        const name = String(value || "—");
+        const enabled = record.enabled === true;
+        return (
+          <span className={enabled ? "alert-rule-name" : "alert-rule-name is-disabled"} title={name}>
+            {name}
+          </span>
+        );
+      }
+    },
     {
       title: "类型",
       dataIndex: "rule_type",
-      width: 130,
-      render: (value: unknown) => RULE_TYPE_LABELS[String(value || "")] || String(value || "-")
+      width: 108,
+      render: (value: unknown) => <span className="alert-rule-meta">{formatRuleType(value)}</span>
+    },
+    {
+      title: "监控范围",
+      key: "scope",
+      width: 148,
+      ellipsis: { showTitle: false },
+      render: (_, record) => {
+        const scope = formatRuleScope(record);
+        return (
+          <span className="alert-rule-meta" title={scope}>
+            {scope}
+          </span>
+        );
+      }
+    },
+    {
+      title: "触发条件",
+      key: "condition",
+      ellipsis: { showTitle: false },
+      render: (_, record) => {
+        const summary = formatRuleConditionSummary(record);
+        return (
+          <Tooltip title={summary} placement="topLeft">
+            <div className="alert-message-cell">{summary}</div>
+          </Tooltip>
+        );
+      }
+    },
+    {
+      title: "级别",
+      key: "level",
+      width: 72,
+      align: "center",
+      render: (_, record) => {
+        const { label, tone } = formatAlertLevel(ruleEventLevelValue(record));
+        return <span className={`alert-level-text is-${tone}`}>{label}</span>;
+      }
+    },
+    {
+      title: "更新",
+      key: "updated_at",
+      width: 138,
+      align: "right",
+      render: (_, record) => (
+        <span className="alert-time-text">{formatAlertTime(record.updated_at || record.created_at)}</span>
+      )
     },
     {
       title: "启用",
       dataIndex: "enabled",
-      width: 88,
+      width: 74,
+      align: "center",
       render: (value: unknown, record) => (
         <span onClick={stopRowClick}>
           <Switch
@@ -280,7 +356,8 @@ export function AlertsPage() {
     {
       title: "操作",
       key: "actions",
-      width: 80,
+      width: 72,
+      align: "right",
       render: (_, record) => (
         <span onClick={stopRowClick}>
           <Popconfirm title="删除这条规则？" okText="删除" cancelText="取消" onConfirm={() => handleDeleteRule(record)}>
@@ -299,6 +376,11 @@ export function AlertsPage() {
     { value: "unread", label: "未读", count: unreadCount },
     { value: "read", label: "已读", count: stats.data.read + stats.data.handled }
   ];
+  const ruleViews: { value: RuleFilter; label: string; count: number }[] = [
+    { value: "all", label: "全部", count: rules.data.length },
+    { value: "enabled", label: "已启用", count: enabledRuleCount },
+    { value: "disabled", label: "已禁用", count: disabledRuleCount }
+  ];
   const eventPagination = {
     current: eventPage,
     pageSize: eventPageSize,
@@ -311,24 +393,60 @@ export function AlertsPage() {
     }
   };
   const viewingLevel = viewingEvent ? formatAlertLevel(viewingEvent.event_level) : null;
+  const viewingRuleLevel = viewingRule ? formatAlertLevel(ruleEventLevelValue(viewingRule)) : null;
 
   return (
     <>
       <PageHeader title="预警中心" />
       <ModuleTabs activeKey={activeTab} items={moduleTabs.alerts} onChange={setActiveTab} />
       {activeTab === "rules" ? (
-        <DataPanel
-          toolbar={
-            <>
-              <div className="data-panel-toolbar-spacer" />
-              <Button size="small" icon={<ReloadOutlined />} onClick={() => void rules.refresh()}>
-                刷新
-              </Button>
-            </>
-          }
-        >
-          <RecordTable loading={rules.loading} data={rules.data} columns={ruleColumns} emptyText="暂无预警规则" drawerTitle="规则详情" />
-        </DataPanel>
+        <section className="tabbed-table-panel">
+          <div className="data-panel-toolbar tabbed-table-toolbar">
+            <Space size={4} className="toolbar-status-buttons">
+              {ruleViews.map((item) => (
+                <Button
+                  key={item.value}
+                  size="small"
+                  className={ruleFilter === item.value ? "toolbar-filter-button active" : "toolbar-filter-button"}
+                  onClick={() => setRuleFilter(item.value)}
+                >
+                  <CountLabel label={item.label} count={item.count} />
+                </Button>
+              ))}
+            </Space>
+            <div className="data-panel-toolbar-spacer" />
+            <Button size="small" icon={<ReloadOutlined />} onClick={() => void rules.refresh()}>
+              刷新
+            </Button>
+          </div>
+          <Table
+            rowKey={(record) => String(record.id)}
+            size="small"
+            className="alert-rules-table"
+            loading={rules.loading}
+            dataSource={filteredRules}
+            columns={ruleColumns}
+            scroll={{ x: 960 }}
+            pagination={{ defaultPageSize: 10, showSizeChanger: true, hideOnSinglePage: true }}
+            locale={{
+              emptyText: (
+                <EmptyAction
+                  description={
+                    ruleFilter === "enabled"
+                      ? "没有已启用的规则"
+                      : ruleFilter === "disabled"
+                        ? "没有已禁用的规则"
+                        : "暂无预警规则"
+                  }
+                />
+              )
+            }}
+            onRow={(record) => ({
+              className: "alert-table-row",
+              onClick: () => setViewingRule(record)
+            })}
+          />
+        </section>
       ) : (
         <section className="tabbed-table-panel">
           <div className="data-panel-toolbar tabbed-table-toolbar">
@@ -404,13 +522,71 @@ export function AlertsPage() {
               <span className="alert-detail-sep">·</span>
               <span className="alert-time-text">{formatAlertTime(viewingEvent.created_at, true)}</span>
             </div>
-            <div className="alert-detail-title">{String(viewingEvent.title || "-")}</div>
+            <div className="alert-detail-title">{String(viewingEvent.title || "—")}</div>
             <div className="alert-detail-message">
               {String(viewingEvent.message || "").trim() ? (
                 String(viewingEvent.message)
               ) : (
                 <Typography.Text type="secondary">暂无详细内容</Typography.Text>
               )}
+            </div>
+          </div>
+        ) : null}
+      </Drawer>
+
+      <Drawer
+        title="规则详情"
+        open={Boolean(viewingRule)}
+        onClose={() => setViewingRule(null)}
+        size={520}
+        extra={
+          viewingRule ? (
+            <Space size={8}>
+              <Switch
+                size="small"
+                checked={viewingRule.enabled === true}
+                loading={togglingRuleId === Number(viewingRule.id)}
+                aria-label={viewingRule.enabled === true ? "禁用规则" : "启用规则"}
+                onChange={(checked) => void handleToggleRule(viewingRule, checked)}
+              />
+              <Popconfirm title="删除这条规则？" okText="删除" cancelText="取消" onConfirm={() => handleDeleteRule(viewingRule)}>
+                <Button size="small" type="text" className="alert-action-btn is-danger">
+                  删除
+                </Button>
+              </Popconfirm>
+            </Space>
+          ) : null
+        }
+      >
+        {viewingRule && viewingRuleLevel ? (
+          <div className="alert-detail-body">
+            <div className="alert-detail-meta">
+              <span className={`alert-level-text is-${viewingRuleLevel.tone}`}>{viewingRuleLevel.label}</span>
+              <span className="alert-detail-sep">·</span>
+              <span className={viewingRule.enabled === true ? "alert-status-text is-unread" : "alert-status-text"}>
+                {viewingRule.enabled === true ? "已启用" : "已禁用"}
+              </span>
+              <span className="alert-detail-sep">·</span>
+              <span className="alert-time-text">{formatAlertTime(viewingRule.updated_at || viewingRule.created_at, true)}</span>
+            </div>
+            <div className="alert-detail-title">{String(viewingRule.name || "—")}</div>
+            <div className="alert-rule-detail-grid">
+              <div className="alert-rule-detail-row">
+                <span className="alert-rule-detail-label">规则类型</span>
+                <span className="alert-rule-detail-val">{formatRuleType(viewingRule.rule_type)}</span>
+              </div>
+              <div className="alert-rule-detail-row">
+                <span className="alert-rule-detail-label">监控范围</span>
+                <span className="alert-rule-detail-val">{formatRuleScope(viewingRule)}</span>
+              </div>
+              <div className="alert-rule-detail-row">
+                <span className="alert-rule-detail-label">触发条件</span>
+                <span className="alert-rule-detail-val">{formatRuleConditionSummary(viewingRule)}</span>
+              </div>
+              <div className="alert-rule-detail-row">
+                <span className="alert-rule-detail-label">创建时间</span>
+                <span className="alert-rule-detail-val alert-time-text">{formatAlertTime(viewingRule.created_at, true)}</span>
+              </div>
             </div>
           </div>
         ) : null}

@@ -32,3 +32,9 @@ assert.doesNotMatch(navigation, /预警复盘/);
 assert.doesNotMatch(page, /activeTab === "handled"/);
 assert.match(page, /STATUS_FILTERS/);
 assert.match(page, /label: "未读"/);
+// 预警规则统一使用 tabbed-table-panel、展示监控范围/触发条件/级别，单页自动隐藏分页器
+assert.doesNotMatch(page, /<RecordTable\b/);
+assert.match(page, /title:\s*"监控范围"/);
+assert.match(page, /title:\s*"触发条件"/);
+assert.match(page, /hideOnSinglePage:\s*true/);
+assert.match(page, /label:\s*"已启用"/);
