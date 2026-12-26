@@ -671,6 +671,8 @@ class TrendEvaluationLevelSummaryRead(BaseModel):
     cumulative_median: float | None = None
     excess_cumulative_mean: float | None = None
     excess_cumulative_median: float | None = None
+    avg_weekly_excess_mean: float | None = None
+    avg_weekly_excess_median: float | None = None
     up_rate: float | None = None
     beat_benchmark_rate: float | None = None
 
@@ -687,6 +689,8 @@ class TrendEvaluationSummaryRead(BaseModel):
     avg_weekly_stocks: float = 0.0
     total_samples: int = 0
     benchmark_cumulative_return: float | None = None
+    high_matched_benchmark_return: float | None = None
+    high_weeks_count: int = 0
     high_cumulative_mean: float | None = None
     low_cumulative_mean: float | None = None
     spread_cumulative_mean: float | None = None

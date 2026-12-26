@@ -1,5 +1,5 @@
 import { EditOutlined, InfoCircleOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Alert, Button, Empty, Segmented, Select, Space, Spin, Table, Tag, Tooltip } from "antd";
+import { Alert, Button, Divider, Empty, Segmented, Select, Space, Spin, Table, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import ReactECharts from "echarts-for-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -25,11 +25,15 @@ import {
   groupExcess,
   groupReturn,
   isMisjudgmentItem,
+  levelAvgWeeklyExcess,
   levelCumulative,
   levelCumulativeExcess,
+  matrixCellHeatBg,
   pickSummaryKpis,
   pnlTone,
   SMALL_SAMPLE_THRESHOLD,
+  SMALL_WINDOW_SAMPLES,
+  SMALL_WINDOW_WEEKS,
   weekSpread,
   type EvalChartMode,
   type EvalDrillFilter,
@@ -63,11 +67,14 @@ function pnlClassName(value?: number | null): string {
 
 type SummaryTableRow = {
   level: string;
-  count: number;
+  sampleCount: number;
+  weeksWithData?: number;
   ret: number | null;
   excess: number | null;
+  avgWeeklyExcess?: number | null;
   beatText: string;
   smallSample: boolean;
+  empty: boolean;
 };
 
 export function TrendEvaluationSection() {
@@ -149,6 +156,18 @@ export function TrendEvaluationSection() {
     [data]
   );
 
+  const revisionDateLabel = data?.researcher_updated_at ? data.researcher_updated_at.slice(0, 10) : null;
+
+  const matrixWeeks = useMemo(() => [...weeks].reverse(), [weeks]);
+
+  const emptyLevels = useMemo(() => {
+    const set = new Set<string>();
+    for (const row of data?.summary.levels ?? []) {
+      if (row.total_samples === 0) set.add(row.level);
+    }
+    return set;
+  }, [data?.summary.levels]);
+
   const summaryRows = useMemo<SummaryTableRow[]>(() => {
     if (!data) return [];
     if (chartMode === "bar" && activeWeek) {
@@ -159,21 +178,27 @@ export function TrendEvaluationSection() {
             : "—";
         return {
           level: group.level,
-          count: group.count,
+          sampleCount: group.count,
           ret: groupReturn(group, metric),
           excess: groupExcess(group, metric),
           beatText: beatRate,
-          smallSample: group.count > 0 && group.count < SMALL_SAMPLE_THRESHOLD
+          smallSample: group.count > 0 && group.count < SMALL_SAMPLE_THRESHOLD,
+          empty: group.count === 0
         };
       });
     }
     return data.summary.levels.map((row) => ({
       level: row.level,
-      count: row.avg_samples,
+      sampleCount: row.total_samples,
+      weeksWithData: row.weeks_with_data,
       ret: levelCumulative(row, metric),
       excess: levelCumulativeExcess(row, metric),
+      avgWeeklyExcess: levelAvgWeeklyExcess(row, metric),
       beatText: formatRatePct(row.beat_benchmark_rate),
-      smallSample: row.avg_samples > 0 && row.avg_samples < SMALL_SAMPLE_THRESHOLD
+      smallSample:
+        row.total_samples > 0 &&
+        (row.total_samples < SMALL_WINDOW_SAMPLES || row.weeks_with_data < SMALL_WINDOW_WEEKS),
+      empty: row.total_samples === 0
     }));
   }, [data, chartMode, activeWeek, metric]);
 
@@ -218,48 +243,101 @@ export function TrendEvaluationSection() {
     []
   );
 
-  const summaryColumns: ColumnsType<SummaryTableRow> = [
-    {
-      title: "等级",
-      dataIndex: "level",
-      width: 72,
-      render: (value: string) => <Tag color={levelTagColor(value)}>{value}</Tag>
-    },
-    {
-      title: chartMode === "bar" ? "样本" : "周均样本",
-      dataIndex: "count",
-      align: "right",
-      width: 78,
-      render: (value: number, row) => (
-        <span>
-          {value}
-          {row.smallSample && (
-            <Tooltip title={`样本少于 ${SMALL_SAMPLE_THRESHOLD} 只`}>
-              <span className="trend-eval-small-flag">!</span>
-            </Tooltip>
-          )}
-        </span>
-      )
-    },
-    {
-      title: chartMode === "bar" ? "周收益" : "累计收益",
-      dataIndex: "ret",
-      align: "right",
-      render: (value: number | null) => <strong className={pnlClassName(value)}>{formatSignedPct(value)}</strong>
-    },
-    {
-      title: "超额300",
-      dataIndex: "excess",
-      align: "right",
-      render: (value: number | null) => <span className={pnlClassName(value)}>{formatExcessPct(value)}</span>
-    },
-    {
-      title: "跑赢300",
-      dataIndex: "beatText",
-      align: "right",
-      width: 108
-    }
-  ];
+  const summaryColumns: ColumnsType<SummaryTableRow> =
+    chartMode === "bar"
+      ? [
+          {
+            title: "等级",
+            dataIndex: "level",
+            width: 58,
+            render: (value: string) => <Tag color={levelTagColor(value)}>{value}</Tag>
+          },
+          {
+            title: "样本",
+            dataIndex: "sampleCount",
+            align: "right",
+            width: 68,
+            render: (value: number, row) => (
+              <span>
+                {value}
+                {row.smallSample && (
+                  <Tooltip title={`样本少于 ${SMALL_SAMPLE_THRESHOLD} 只`}>
+                    <span className="trend-eval-small-flag">!</span>
+                  </Tooltip>
+                )}
+              </span>
+            )
+          },
+          {
+            title: "周收益",
+            dataIndex: "ret",
+            align: "right",
+            render: (value: number | null) => <strong className={pnlClassName(value)}>{formatSignedPct(value)}</strong>
+          },
+          {
+            title: "超额300",
+            dataIndex: "excess",
+            align: "right",
+            render: (value: number | null) => <span className={pnlClassName(value)}>{formatExcessPct(value)}</span>
+          },
+          {
+            title: "跑赢300",
+            dataIndex: "beatText",
+            align: "right",
+            width: 102
+          }
+        ]
+      : [
+          {
+            title: "等级",
+            dataIndex: "level",
+            width: 56,
+            render: (value: string) => <Tag color={levelTagColor(value)}>{value}</Tag>
+          },
+          {
+            title: "样本(周)",
+            dataIndex: "sampleCount",
+            align: "right",
+            width: 90,
+            render: (value: number, row) => (
+              <span>
+                {value}
+                {value > 0 && row.weeksWithData !== undefined && (
+                  <span className="trend-eval-sample-weeks">({row.weeksWithData}周)</span>
+                )}
+                {row.smallSample && (
+                  <Tooltip title={`样本少于 ${SMALL_WINDOW_SAMPLES} 或不足 ${SMALL_WINDOW_WEEKS} 周`}>
+                    <span className="trend-eval-small-flag">!</span>
+                  </Tooltip>
+                )}
+              </span>
+            )
+          },
+          {
+            title: "累计收益",
+            dataIndex: "ret",
+            align: "right",
+            render: (value: number | null) => <strong className={pnlClassName(value)}>{formatSignedPct(value)}</strong>
+          },
+          {
+            title: "累计超额",
+            dataIndex: "excess",
+            align: "right",
+            render: (value: number | null) => <span className={pnlClassName(value)}>{formatExcessPct(value)}</span>
+          },
+          {
+            title: "周均超额",
+            dataIndex: "avgWeeklyExcess",
+            align: "right",
+            render: (value?: number | null) => <span className={pnlClassName(value)}>{formatExcessPct(value)}</span>
+          },
+          {
+            title: "跑赢300",
+            dataIndex: "beatText",
+            align: "right",
+            width: 64
+          }
+        ];
 
   const drillColumns: ColumnsType<TrendEvaluationItem> = [
     {
@@ -346,12 +424,14 @@ export function TrendEvaluationSection() {
                 setSelectedLevel(null);
               }}
             />
+            <Divider type="vertical" className="trend-eval-toolbar-divider" />
             <Segmented
               size="small"
               value={weeksWindow}
               options={WINDOW_OPTIONS}
               onChange={(val) => setWeeksWindow(Number(val))}
             />
+            <Divider type="vertical" className="trend-eval-toolbar-divider" />
             <Segmented
               size="small"
               value={metric}
@@ -362,9 +442,9 @@ export function TrendEvaluationSection() {
               onChange={(val) => setMetric(val as EvalMetric)}
             />
             <Tooltip
-              title="按沪深300交易周划分，每只标的仅采用周初前 4 周（28 天）内已生效的趋势快照与前复权日线计算收益，不排除后续归档标的。"
+              title="按沪深300交易周划分，每只标的仅采用周初前 4 周（28 天）内已生效的趋势快照与前复权日线计算收益；强趋势组为 T0–T2、弱趋势组为 T4–T5，不排除后续归档标的。"
               placement="bottomLeft"
-              styles={{ root: { maxWidth: 360 } }}
+              styles={{ root: { maxWidth: 380 } }}
             >
               <InfoCircleOutlined className="trend-eval-hint-icon" aria-label="评测口径" />
             </Tooltip>
@@ -403,20 +483,24 @@ export function TrendEvaluationSection() {
               {kpis && (
                 <div className="trend-eval-kpis">
                   <div className="trend-eval-kpi">
-                    <div className="trend-eval-kpi-label">T0/T1 累计超额（近 {data.summary.weeks_count} 周）</div>
+                    <div className="trend-eval-kpi-label">强趋势累计超额（T0–T2 · 近 {data.summary.weeks_count} 周）</div>
                     <div className={`trend-eval-kpi-value ${pnlClassName(kpis.excessHigh)}`}>
                       {formatExcessPct(kpis.excessHigh)}
                     </div>
                     <div className="trend-eval-kpi-sub">
-                      T0/T1 {formatSignedPct(kpis.highCumulative)} · 沪深300 {formatSignedPct(kpis.benchmarkCumulative)}
+                      T0–T2 {formatSignedPct(kpis.highCumulative)} · 同期沪深300 {formatSignedPct(kpis.highMatchedBenchmark)}
+                      {kpis.highWeeksCount < data.summary.weeks_count ? ` (${kpis.highWeeksCount}周)` : ""}
                     </div>
                   </div>
                   <div className="trend-eval-kpi">
-                    <div className="trend-eval-kpi-label">高低分层价差（T0/1 − T4/5）</div>
+                    <div className="trend-eval-kpi-label">高低分层价差（T0–2 − T4–5）</div>
                     <div className={`trend-eval-kpi-value ${pnlClassName(kpis.spread)}`}>
                       {formatExcessPct(kpis.spread)}
                     </div>
-                    <div className="trend-eval-kpi-sub">T4/T5 累计 {formatSignedPct(kpis.lowCumulative)}</div>
+                    <div className="trend-eval-kpi-sub">
+                      弱趋势 T4–T5 {formatSignedPct(kpis.lowCumulative)}
+                      {kpis.validSpreadWeeks < data.summary.weeks_count ? ` · 共同 ${kpis.validSpreadWeeks} 周` : ""}
+                    </div>
                   </div>
                   <div className="trend-eval-kpi">
                     <div className="trend-eval-kpi-label">正向分层周胜率</div>
@@ -477,6 +561,7 @@ export function TrendEvaluationSection() {
                           <button
                             key={week.week_key}
                             type="button"
+                            title={revisionWeekKey === week.week_key ? `Profile 更新于 ${revisionDateLabel ?? ""}` : undefined}
                             className={`trend-eval-week-btn${activeWeek?.week_key === week.week_key ? " is-active" : ""}`}
                             onClick={() => setActiveWeekKey(week.week_key)}
                           >
@@ -498,14 +583,16 @@ export function TrendEvaluationSection() {
                           <tr>
                             <th>交易周</th>
                             {TREND_LEVELS.map((lv) => (
-                              <th key={lv}>{lv}</th>
+                              <th key={lv} className={emptyLevels.has(lv) ? "trend-eval-col-empty" : undefined}>
+                                {lv}
+                              </th>
                             ))}
                             <th>沪深300</th>
                             <th>高−低差</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {weeks.map((week) => {
+                          {matrixWeeks.map((week) => {
                             const spread = weekSpread(week, metric);
                             const isSelected = activeWeek?.week_key === week.week_key;
                             return (
@@ -516,13 +603,32 @@ export function TrendEvaluationSection() {
                               >
                                 <td>
                                   {formatWeekLabel(week)}
-                                  {revisionWeekKey === week.week_key ? " ★" : ""}
+                                  {revisionWeekKey === week.week_key && (
+                                    <Tooltip title={`Profile 更新于 ${revisionDateLabel ?? ""}`}>
+                                      <span className="trend-eval-revision-star">★</span>
+                                    </Tooltip>
+                                  )}
                                 </td>
                                 {week.groups.map((group) => {
                                   const val = groupReturn(group, metric);
+                                  const heatBg = matrixCellHeatBg(val);
+                                  const tipText =
+                                    group.count > 0
+                                      ? `${formatWeekLabel(week)} · ${group.level}（${group.count} 只 · 跑赢300 ${group.beat_benchmark_count}/${group.count}）`
+                                      : undefined;
                                   return (
-                                    <td key={group.level} className={pnlClassName(val)}>
-                                      {formatSignedPct(val, 1)}
+                                    <td
+                                      key={group.level}
+                                      className={`${pnlClassName(val)}${emptyLevels.has(group.level) ? " trend-eval-col-empty" : ""}`}
+                                      style={heatBg ? { background: heatBg } : undefined}
+                                    >
+                                      {tipText ? (
+                                        <Tooltip title={tipText}>
+                                          <span>{formatSignedPct(val, 1)}</span>
+                                        </Tooltip>
+                                      ) : (
+                                        formatSignedPct(val, 1)
+                                      )}
                                     </td>
                                   );
                                 })}
@@ -562,8 +668,9 @@ export function TrendEvaluationSection() {
                     pagination={false}
                     columns={summaryColumns}
                     dataSource={summaryRows}
+                    scroll={{ x: 430 }}
                     rowClassName={(record) =>
-                      `trend-eval-level-row${selectedLevel === record.level ? " is-selected" : ""}`
+                      `trend-eval-level-row${selectedLevel === record.level ? " is-selected" : ""}${record.empty ? " trend-eval-level-empty" : ""}`
                     }
                     onRow={(record) => ({
                       onClick: () => setSelectedLevel((prev) => (prev === record.level ? null : record.level))

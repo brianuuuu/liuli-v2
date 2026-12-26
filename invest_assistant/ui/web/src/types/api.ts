@@ -1533,6 +1533,8 @@ export type TrendEvaluationLevelSummary = {
   cumulative_median?: number | null;
   excess_cumulative_mean?: number | null;
   excess_cumulative_median?: number | null;
+  avg_weekly_excess_mean?: number | null;
+  avg_weekly_excess_median?: number | null;
   up_rate?: number | null;
   beat_benchmark_rate?: number | null;
 };
@@ -1549,6 +1551,8 @@ export type TrendEvaluationSummary = {
   avg_weekly_stocks: number;
   total_samples: number;
   benchmark_cumulative_return?: number | null;
+  high_matched_benchmark_return?: number | null;
+  high_weeks_count: number;
   high_cumulative_mean?: number | null;
   low_cumulative_mean?: number | null;
   spread_cumulative_mean?: number | null;

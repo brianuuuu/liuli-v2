@@ -17,6 +17,12 @@
   color: var(--ll-accent);
 }
 
+.trend-eval-toolbar-divider {
+  height: 16px;
+  margin: 0 2px;
+  border-inline-start-color: var(--ll-border);
+}
+
 .trend-eval-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -57,6 +63,7 @@
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   gap: 10px;
+  align-items: start;
 }
 
 .trend-eval-card {
@@ -128,18 +135,23 @@
 }
 
 .trend-eval-matrix-wrap {
-  overflow-x: auto;
+  max-height: 312px;
+  overflow: auto;
+  border: 1px solid var(--ll-border-soft);
+  border-radius: var(--ll-radius-sm);
 }
 
 .trend-eval-matrix {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: var(--ll-fs-caption);
 }
 
 .trend-eval-matrix th,
 .trend-eval-matrix td {
-  padding: 6px 8px;
+  height: 36px;
+  padding: 0 8px;
   border-bottom: 1px solid var(--ll-border-soft);
   text-align: right;
   white-space: nowrap;
@@ -148,24 +160,54 @@
 .trend-eval-matrix th:first-child,
 .trend-eval-matrix td:first-child {
   text-align: left;
+  padding-left: 10px;
 }
 
-.trend-eval-matrix th {
+.trend-eval-matrix th:last-child,
+.trend-eval-matrix td:last-child {
+  padding-right: 10px;
+}
+
+.trend-eval-matrix thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 38px;
   color: var(--ll-muted);
   font-weight: 500;
   background: var(--ll-table-header-bg);
+  border-bottom: 1px solid var(--ll-border);
+}
+
+.trend-eval-matrix tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .trend-eval-matrix tbody tr {
   cursor: pointer;
 }
 
-.trend-eval-matrix tbody tr:hover {
+.trend-eval-matrix tbody tr:hover td {
   background: var(--ll-table-row-hover);
 }
 
-.trend-eval-matrix tbody tr.is-selected {
+.trend-eval-matrix tbody tr.is-selected td {
   background: var(--ll-table-row-selected);
+}
+
+.trend-eval-matrix tbody tr.is-selected td:first-child {
+  box-shadow: inset 3px 0 0 var(--ll-accent);
+  font-weight: 600;
+}
+
+.trend-eval-matrix .trend-eval-col-empty {
+  opacity: 0.4;
+}
+
+.trend-eval-revision-star {
+  color: var(--ll-accent);
+  margin-left: 4px;
+  cursor: help;
 }
 
 .trend-eval-drill-grid {
@@ -246,6 +288,15 @@
 
 .trend-eval-level-row.is-selected > td {
   background: var(--ll-table-row-selected) !important;
+}
+
+.trend-eval-level-empty > td {
+  opacity: 0.45;
+}
+
+.trend-eval-sample-weeks {
+  color: var(--ll-muted);
+  margin-left: 3px;
 }
 
 .trend-eval-loading {

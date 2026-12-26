@@ -16,6 +16,8 @@ export type EvalChartMode = "bar" | "matrix" | "curve";
 export type EvalDrillFilter = "all" | "miss_high" | "miss_low";
 
 export const SMALL_SAMPLE_THRESHOLD = 5;
+export const SMALL_WINDOW_SAMPLES = 10;
+export const SMALL_WINDOW_WEEKS = 3;
 
 const SERIES_COLORS_LIGHT = ["#2563eb", "#0891b2", "#7c3aed", "#d97706", "#ea580c", "#64748b"];
 const SERIES_COLORS_DARK = ["#60a5fa", "#22d3ee", "#a78bfa", "#fbbf24", "#fb923c", "#94a3b8"];
@@ -70,6 +72,18 @@ export function levelCumulativeExcess(row: TrendEvaluationLevelSummary, metric: 
   return (metric === "mean" ? row.excess_cumulative_mean : row.excess_cumulative_median) ?? null;
 }
 
+export function levelAvgWeeklyExcess(row: TrendEvaluationLevelSummary, metric: EvalMetric): number | null {
+  return (metric === "mean" ? row.avg_weekly_excess_mean : row.avg_weekly_excess_median) ?? null;
+}
+
+/** 矩阵单元格热力背景：按幅度轻度着红/绿半透明色，深浅主题自适应。 */
+export function matrixCellHeatBg(value?: number | null): string | undefined {
+  if (value === null || value === undefined || Number.isNaN(value) || Math.abs(value) < 0.005) return undefined;
+  const pct = Math.min(22, Math.round(7 + (Math.abs(value) / 0.1) * 15));
+  const colorVar = value > 0 ? "var(--ll-up)" : "var(--ll-down)";
+  return `color-mix(in srgb, ${colorVar} ${pct}%, transparent)`;
+}
+
 export function pickSummaryKpis(summary: TrendEvaluationSummary, metric: EvalMetric) {
   return {
     highCumulative: (metric === "mean" ? summary.high_cumulative_mean : summary.high_cumulative_median) ?? null,
@@ -78,13 +92,15 @@ export function pickSummaryKpis(summary: TrendEvaluationSummary, metric: EvalMet
     spread: (metric === "mean" ? summary.spread_cumulative_mean : summary.spread_cumulative_median) ?? null,
     positiveSpreadWeeks: metric === "mean" ? summary.positive_spread_weeks_mean : summary.positive_spread_weeks_median,
     validSpreadWeeks: summary.valid_spread_weeks,
-    benchmarkCumulative: summary.benchmark_cumulative_return ?? null
+    benchmarkCumulative: summary.benchmark_cumulative_return ?? null,
+    highMatchedBenchmark: summary.high_matched_benchmark_return ?? summary.benchmark_cumulative_return ?? null,
+    highWeeksCount: summary.high_weeks_count ?? summary.weeks_count
   };
 }
 
 export function isMisjudgmentItem(item: TrendEvaluationItem, kind: "miss_high" | "miss_low"): boolean {
   if (kind === "miss_high") {
-    if (item.trend_level !== "T0" && item.trend_level !== "T1") return false;
+    if (item.trend_level !== "T0" && item.trend_level !== "T1" && item.trend_level !== "T2") return false;
     return item.excess_return !== null && item.excess_return !== undefined ? item.excess_return < 0 : item.weekly_return < 0;
   }
   if (item.trend_level !== "T4" && item.trend_level !== "T5") return false;

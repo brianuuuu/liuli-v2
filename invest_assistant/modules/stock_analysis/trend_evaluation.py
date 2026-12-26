@@ -27,7 +27,8 @@ from invest_assistant.modules.stock_analysis.models import (
 
 TREND_LEVELS = ("T0", "T1", "T2", "T3", "T4", "T5")
 TREND_LEVEL_ORDER = {level: idx for idx, level in enumerate(TREND_LEVELS)}
-HIGH_LEVELS = frozenset({"T0", "T1"})
+# 强趋势组取 T0–T2、弱趋势组取 T4–T5：严口径下 T0/T1 稀少，纳入 T2 可覆盖多数交易周
+HIGH_LEVELS = frozenset({"T0", "T1", "T2"})
 LOW_LEVELS = frozenset({"T4", "T5"})
 BENCHMARK_CODE = "000300.SH"
 DEFAULT_WEEKS = 8
@@ -357,6 +358,8 @@ def _build_summary(week_results: list[dict]) -> dict:
             "avg_weekly_stocks": 0.0,
             "total_samples": 0,
             "benchmark_cumulative_return": None,
+            "high_matched_benchmark_return": None,
+            "high_weeks_count": 0,
             "high_cumulative_mean": None,
             "low_cumulative_mean": None,
             "spread_cumulative_mean": None,
@@ -378,6 +381,8 @@ def _build_summary(week_results: list[dict]) -> dict:
                     "cumulative_median": None,
                     "excess_cumulative_mean": None,
                     "excess_cumulative_median": None,
+                    "avg_weekly_excess_mean": None,
+                    "avg_weekly_excess_median": None,
                     "up_rate": None,
                     "beat_benchmark_rate": None,
                 }
@@ -398,6 +403,20 @@ def _build_summary(week_results: list[dict]) -> dict:
     _, low_cum_median = _compound_series([w["low_median_return"] for w in week_results])
     _, high_matched_bench = _compound_series(
         [w["benchmark_return"] if w["high_mean_return"] is not None else None for w in week_results]
+    )
+    high_weeks_count = sum(1 for w in week_results if w["high_mean_return"] is not None)
+    # 累计高低价差严格只对强弱两组同时有样本的共同交易周复利，避免跨不同周数相减
+    _, shared_high_mean = _compound_series(
+        [w["high_mean_return"] if w["spread_mean"] is not None else None for w in week_results]
+    )
+    _, shared_low_mean = _compound_series(
+        [w["low_mean_return"] if w["spread_mean"] is not None else None for w in week_results]
+    )
+    _, shared_high_median = _compound_series(
+        [w["high_median_return"] if w["spread_median"] is not None else None for w in week_results]
+    )
+    _, shared_low_median = _compound_series(
+        [w["low_median_return"] if w["spread_median"] is not None else None for w in week_results]
     )
 
     valid_spread_weeks = sum(1 for w in week_results if w["spread_mean"] is not None)
@@ -423,6 +442,8 @@ def _build_summary(week_results: list[dict]) -> dict:
         total_up = sum(g["up_count"] for g in g_list)
         total_beat = sum(g["beat_benchmark_count"] for g in g_list)
         beat_denom = sum(g["count"] for w, g in zip(week_results, g_list) if w["benchmark_return"] is not None)
+        weekly_excess_means = [g["excess_mean"] for g in g_list if g["excess_mean"] is not None]
+        weekly_excess_medians = [g["excess_median"] for g in g_list if g["excess_median"] is not None]
 
         level_rows.append(
             {
@@ -434,6 +455,8 @@ def _build_summary(week_results: list[dict]) -> dict:
                 "cumulative_median": cum_median,
                 "excess_cumulative_mean": _diff_or_none(cum_mean, level_matched_bench),
                 "excess_cumulative_median": _diff_or_none(cum_median, level_matched_bench),
+                "avg_weekly_excess_mean": _mean_or_none(weekly_excess_means),
+                "avg_weekly_excess_median": _mean_or_none(weekly_excess_medians),
                 "up_rate": _round_rate(total_up / total_samples) if total_samples > 0 else None,
                 "beat_benchmark_rate": _round_rate(total_beat / beat_denom) if beat_denom > 0 else None,
             }
@@ -445,13 +468,15 @@ def _build_summary(week_results: list[dict]) -> dict:
         "avg_weekly_stocks": round(total_samples / len(week_results), 1),
         "total_samples": total_samples,
         "benchmark_cumulative_return": bench_cum,
+        "high_matched_benchmark_return": high_matched_bench,
+        "high_weeks_count": high_weeks_count,
         "high_cumulative_mean": high_cum_mean,
         "low_cumulative_mean": low_cum_mean,
-        "spread_cumulative_mean": _diff_or_none(high_cum_mean, low_cum_mean),
+        "spread_cumulative_mean": _diff_or_none(shared_high_mean, shared_low_mean),
         "excess_high_cumulative_mean": _diff_or_none(high_cum_mean, high_matched_bench),
         "high_cumulative_median": high_cum_median,
         "low_cumulative_median": low_cum_median,
-        "spread_cumulative_median": _diff_or_none(high_cum_median, low_cum_median),
+        "spread_cumulative_median": _diff_or_none(shared_high_median, shared_low_median),
         "excess_high_cumulative_median": _diff_or_none(high_cum_median, high_matched_bench),
         "positive_spread_weeks_mean": pos_spread_mean,
         "positive_spread_weeks_median": pos_spread_median,

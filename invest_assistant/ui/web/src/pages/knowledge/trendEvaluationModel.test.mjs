@@ -40,14 +40,14 @@ assert.equal(mod.formatSignedPct(null), "—");
 
 const items = [
   { stock_id: 1, stock_code: "688008", stock_name: "澜起科技", trend_level: "T0", research_date: "2026-12-18", weekly_return: -0.0931, excess_return: -0.0711 },
-  { stock_id: 2, stock_code: "300866", stock_name: "安克创新", trend_level: "T0", research_date: "2026-12-18", weekly_return: 0.0674, excess_return: 0.0894 },
+  { stock_id: 2, stock_code: "300866", stock_name: "安克创新", trend_level: "T2", research_date: "2026-12-18", weekly_return: -0.03, excess_return: -0.008 },
   { stock_id: 3, stock_code: "600055", stock_name: "万东医疗", trend_level: "T5", research_date: "2026-12-18", weekly_return: 0.0189, excess_return: 0.0409 },
   { stock_id: 4, stock_code: "002364", stock_name: "中恒电气", trend_level: "T4", research_date: "2026-12-18", weekly_return: -0.1544, excess_return: -0.1324 }
 ];
 
 assert.deepEqual(
   mod.filterDrillItems(items, null, "miss_high").map((x) => x.stock_code),
-  ["688008"]
+  ["688008", "300866"]
 );
 assert.deepEqual(
   mod.filterDrillItems(items, null, "miss_low").map((x) => x.stock_code),
@@ -55,8 +55,11 @@ assert.deepEqual(
 );
 assert.deepEqual(
   mod.filterDrillItems(items, "T0", "all").map((x) => x.stock_code),
-  ["688008", "300866"]
+  ["688008"]
 );
+assert.equal(mod.matrixCellHeatBg(0.002), undefined);
+assert.match(mod.matrixCellHeatBg(0.08), /--ll-up/);
+assert.match(mod.matrixCellHeatBg(-0.08), /--ll-down/);
 
 const sampleWeek = {
   week_key: "2026-12-21..2026-12-25",

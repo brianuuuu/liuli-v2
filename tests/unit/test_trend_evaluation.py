@@ -316,3 +316,33 @@ def test_trend_evaluation_partial_week_matched_benchmark_excess():
         # T5 只在 W2 有样本，其超额应对齐 W2 沪深300 (0%) -> +5%，而不是减两周沪深300 (+10%) 变成 -5%
         assert t5_row["cumulative_mean"] == 0.05
         assert t5_row["excess_cumulative_mean"] == 0.05
+        assert t5_row["avg_weekly_excess_mean"] == 0.05
+        # 累计高低价差仅在强弱双方都有样本的 W2 复利计算：W2 T0=0% vs W2 T5=+5% -> -5%
+        assert result["summary"]["spread_cumulative_mean"] == -0.05
+        assert result["summary"]["high_matched_benchmark_return"] == 0.1
+        assert result["summary"]["high_weeks_count"] == 2
+
+
+def test_trend_evaluation_t2_counts_as_high_group():
+    with _memory_session() as db:
+        s_t2 = Stock(stock_code="600036", stock_name="招商银行", market="SH", status="active")
+        s_t4 = Stock(stock_code="603160", stock_name="汇顶科技", market="SH", status="active")
+        db.add_all([s_t2, s_t4])
+        db.flush()
+
+        _add_index_week(db, date(2026, 12, 14), [4000.0] * 5)
+        _add_index_week(db, date(2026, 12, 21), [3960.0] * 5)
+        _add_stock_bars(db, s_t2.id, [(date(2026, 12, 18), 40.0), (date(2026, 12, 25), 42.0)])
+        _add_stock_bars(db, s_t4.id, [(date(2026, 12, 18), 50.0), (date(2026, 12, 25), 45.0)])
+        db.add(StockTrendSnapshot(stock_id=s_t2.id, research_date=date(2026, 12, 18), researcher_code="trend_001", trend_level="T2"))
+        db.add(StockTrendSnapshot(stock_id=s_t4.id, research_date=date(2026, 12, 18), researcher_code="trend_001", trend_level="T4"))
+        db.commit()
+
+        result = evaluate_trend_levels(db, researcher_code="trend_001", weeks=4)
+        TrendEvaluationRead.model_validate(result)
+        week = result["weeks"][0]
+        assert week["high_mean_return"] == 0.05
+        assert week["low_mean_return"] == -0.1
+        assert week["spread_mean"] == 0.15
+        assert result["summary"]["positive_spread_weeks_mean"] == 1
+        assert result["summary"]["valid_spread_weeks"] == 1
