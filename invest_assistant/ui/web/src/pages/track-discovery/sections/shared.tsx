@@ -72,6 +72,59 @@ export function heatTierTagColor(tier?: string | null) {
   return "default";
 }
 
+type TrackMetricTone = "peak" | "strong" | "medium" | "weak";
+
+const HEAT_TIER_ORDER: Record<string, number> = { T0: 0, T1: 1, T2: 2, T3: 3, T4: 4 };
+
+function trackScoreTone(grade?: string | null, score?: number | null): TrackMetricTone {
+  if (grade === "S" || (!grade && typeof score === "number" && score >= 8)) return "peak";
+  if (grade === "A" || (!grade && typeof score === "number" && score >= 7)) return "strong";
+  if (grade === "B" || (!grade && typeof score === "number" && score >= 6)) return "medium";
+  return "weak";
+}
+
+function trackTierTone(tier?: string | null): TrackMetricTone {
+  if (tier === "T0") return "peak";
+  if (tier === "T1") return "strong";
+  if (tier === "T2") return "medium";
+  return "weak";
+}
+
+export function nullableTierSorter(
+  left?: string | null,
+  right?: string | null,
+  order?: "ascend" | "descend" | null
+): number {
+  const l = left ? HEAT_TIER_ORDER[left] : undefined;
+  const r = right ? HEAT_TIER_ORDER[right] : undefined;
+  if (l == null && r == null) return 0;
+  if (l == null) return order === "ascend" ? 1 : -1;
+  if (r == null) return order === "ascend" ? -1 : 1;
+  return l - r;
+}
+
+export function TrackScoreCell({ score, grade }: { score?: number | null; grade?: string | null }) {
+  const numeric = score == null ? Number.NaN : Number(score);
+  if (!Number.isFinite(numeric)) {
+    return <span className="track-cell-empty">—</span>;
+  }
+  const tip = grade ? `六维评级 ${grade} · 均分 ${numeric.toFixed(1)}` : `六维综合均分 ${numeric.toFixed(1)}`;
+  return (
+    <Tooltip title={tip}>
+      <span className={`track-metric-text is-${trackScoreTone(grade, numeric)}`}>{numeric.toFixed(1)}</span>
+    </Tooltip>
+  );
+}
+
+export function TrackTierCell({ tier }: { tier?: string | null }) {
+  if (!tier) return <span className="track-cell-empty">—</span>;
+  return (
+    <Tooltip title="研究员对市场关注的分档，T0 最高；不是资讯热度">
+      <span className={`track-metric-text is-${trackTierTone(tier)}`}>{tier}</span>
+    </Tooltip>
+  );
+}
+
 /**
  * 赛道卡的两个角标：评级说"值不值得配研究精力"，热度档位说"市场是不是已经在交易它"。
  * 两者经常背离，S 级 T4 是还没被发现，C 级 T0 是正在被炒作，所以必须并排显示，

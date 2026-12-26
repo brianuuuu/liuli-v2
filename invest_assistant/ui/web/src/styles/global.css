@@ -4543,6 +4543,28 @@ body {
   color: var(--ll-muted);
   opacity: 0.74;
 }
+.track-metric-text {
+  display: inline-block;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.track-metric-text.is-peak {
+  color: var(--ll-up);
+  font-weight: 600;
+}
+.track-metric-text.is-strong {
+  color: var(--ll-accent);
+  font-weight: 600;
+}
+.track-metric-text.is-medium {
+  color: var(--ll-text);
+  font-weight: 500;
+}
+.track-metric-text.is-weak {
+  color: var(--ll-muted);
+}
 .track-research-cell small,
 .track-verification-date small,
 .track-score-source { color: var(--ll-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }

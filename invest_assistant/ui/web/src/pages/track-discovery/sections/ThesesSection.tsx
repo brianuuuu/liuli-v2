@@ -17,9 +17,11 @@ import {
   confidenceLabel,
   industryPhaseLabel,
   marketPhaseLabel,
+  nullableTierSorter,
   StatusTag,
   thesisStatusOptions,
-  TrackGradeTags
+  TrackScoreCell,
+  TrackTierCell
 } from "./shared";
 import { CycleJudgmentCell, ScoreSource, VerificationDate } from "../TrackResearchCells";
 import { TRACK_CYCLES } from "../trackTrendPresentation";
@@ -220,13 +222,14 @@ export function TracksSection() {
         )
       })),
       {
-        title: "六维评级 / 关注",
+        title: "六维",
         key: "score",
-        width: 146,
+        width: 88,
+        align: "right",
         sorter: nullableScoreSorter,
         render: (_, record) => (
-          <span className="track-grade-inline">
-            <TrackGradeTags grade={record.track_grade} tier={record.heat_tier} score={record.overall_score} />
+          <span className="track-score-inline">
+            <TrackScoreCell score={record.overall_score} grade={record.track_grade} />
             <ScoreSource
               source={record.score_source}
               latestSnapshotId={record.latest_snapshot_id}
@@ -235,6 +238,14 @@ export function TracksSection() {
             />
           </span>
         )
+      },
+      {
+        title: "关注",
+        dataIndex: "heat_tier",
+        width: 64,
+        align: "center",
+        sorter: (a, b, order) => nullableTierSorter(a.heat_tier, b.heat_tier, order),
+        render: (value?: string | null) => <TrackTierCell tier={value} />
       },
       {
         title: "产业 / 市场",

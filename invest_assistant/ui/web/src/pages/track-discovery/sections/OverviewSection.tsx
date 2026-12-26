@@ -18,7 +18,17 @@ import type {
   TrackDashboardMaterial,
   TrackHeatRanking
 } from "../../../types/api";
-import { DirectionTag, formatTime, industryPhaseLabel, marketPhaseLabel, StatusTag, thesisStatusOptions, TrackGradeTags } from "./shared";
+import {
+  DirectionTag,
+  formatTime,
+  industryPhaseLabel,
+  marketPhaseLabel,
+  nullableTierSorter,
+  StatusTag,
+  thesisStatusOptions,
+  TrackScoreCell,
+  TrackTierCell
+} from "./shared";
 import { CycleJudgmentCell, ScoreSource, VerificationDate } from "../TrackResearchCells";
 import { TRACK_CYCLES } from "../trackTrendPresentation";
 
@@ -216,13 +226,14 @@ export function OverviewSection() {
         render: renderRankChange
       },
       {
-        title: "六维评级 / 关注",
-        key: "grade",
-        width: 148,
+        title: "六维",
+        key: "score",
+        width: 88,
+        align: "right",
         sorter: nullableNumberSorter((record) => record.overall_score),
         render: (_, record) => (
-          <span className="track-grade-inline">
-            <TrackGradeTags grade={record.track_grade} tier={record.heat_tier} score={record.overall_score} />
+          <span className="track-score-inline">
+            <TrackScoreCell score={record.overall_score} grade={record.track_grade} />
             <ScoreSource
               source={record.score_source}
               latestSnapshotId={record.snapshot_id}
@@ -231,6 +242,14 @@ export function OverviewSection() {
             />
           </span>
         )
+      },
+      {
+        title: "关注",
+        dataIndex: "heat_tier",
+        width: 64,
+        align: "center",
+        sorter: (a, b, order) => nullableTierSorter(a.heat_tier, b.heat_tier, order),
+        render: (value?: string | null) => <TrackTierCell tier={value} />
       },
       {
         title: "验证日期",

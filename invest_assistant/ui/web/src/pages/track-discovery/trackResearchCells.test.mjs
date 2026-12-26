@@ -27,3 +27,25 @@ test("global.css styles track cycle directions as clean text without yellow tags
   assert.match(globalCss, /\.track-cycle-direction\.is-uncertain\s*\{[^}]*color:\s*var\(--ll-muted\);[^}]*opacity:\s*0\.74;/);
   assert.doesNotMatch(globalCss, /\.track-cycle-direction\.is-uncertain\s*\{[^}]*dashed/);
 });
+
+test("Track tables split 六维 and 关注 into separate plain-text columns without amber or pill backgrounds", () => {
+  const overviewTsx = fs.readFileSync(path.join(dir, "sections/OverviewSection.tsx"), "utf8");
+  const thesesTsx = fs.readFileSync(path.join(dir, "sections/ThesesSection.tsx"), "utf8");
+  for (const source of [overviewTsx, thesesTsx]) {
+    assert.doesNotMatch(source, /六维评级 \/ 关注/);
+    assert.doesNotMatch(source, /TrackGradeTags/);
+    assert.match(source, /title:\s*"六维"/);
+    assert.match(source, /title:\s*"关注"/);
+    assert.match(source, /<TrackScoreCell\b/);
+    assert.match(source, /<TrackTierCell\b/);
+  }
+  const metricBlock = globalCss.slice(
+    globalCss.indexOf(".track-metric-text {"),
+    globalCss.indexOf(".track-research-cell small,")
+  );
+  assert.doesNotMatch(metricBlock, /--ll-warn|background:|border:/);
+  assert.match(metricBlock, /\.track-metric-text\.is-peak\s*\{[^}]*color:\s*var\(--ll-up\);/);
+  assert.match(metricBlock, /\.track-metric-text\.is-strong\s*\{[^}]*color:\s*var\(--ll-accent\);/);
+  assert.match(metricBlock, /\.track-metric-text\.is-medium\s*\{[^}]*color:\s*var\(--ll-text\);/);
+  assert.match(metricBlock, /\.track-metric-text\.is-weak\s*\{[^}]*color:\s*var\(--ll-muted\);/);
+});
