@@ -163,7 +163,7 @@ export function RankingsSection({ focusRequest }: { focusRequest?: RankingFocusR
         className="market-rankings-card"
         title={
           <div className="heat-board-head">
-            <span>热度榜</span>
+            <span>热度排行榜</span>
             {latestStatText ? <span className="heat-board-subtitle">统计 {latestStatText}</span> : null}
           </div>
         }
@@ -214,7 +214,7 @@ export function RankingsSection({ focusRequest }: { focusRequest?: RankingFocusR
           columns={columns}
           onRow={(record) => ({ onClick: () => setSelected(record) })}
           pagination={{ defaultPageSize: 10, showSizeChanger: true }}
-          locale={{ emptyText: <EmptyAction description="暂无热度榜数据" /> }}
+          locale={{ emptyText: <EmptyAction description="暂无热度排行榜数据" /> }}
         />
       </WorkbenchCard>
 
