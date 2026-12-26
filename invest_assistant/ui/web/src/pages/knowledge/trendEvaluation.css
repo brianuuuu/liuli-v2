@@ -200,7 +200,11 @@
   font-weight: 600;
 }
 
-.trend-eval-matrix .trend-eval-col-empty {
+.trend-eval-matrix thead th.trend-eval-col-empty {
+  color: color-mix(in srgb, var(--ll-muted) 45%, transparent);
+}
+
+.trend-eval-matrix tbody td.trend-eval-col-empty {
   opacity: 0.4;
 }
 

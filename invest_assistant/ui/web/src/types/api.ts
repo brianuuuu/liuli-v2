@@ -1528,7 +1528,6 @@ export type TrendEvaluationLevelSummary = {
   level: string;
   weeks_with_data: number;
   total_samples: number;
-  avg_samples: number;
   cumulative_mean?: number | null;
   cumulative_median?: number | null;
   excess_cumulative_mean?: number | null;

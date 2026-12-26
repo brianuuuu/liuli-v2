@@ -598,8 +598,15 @@ export function TrendEvaluationSection() {
                             return (
                               <tr
                                 key={week.week_key}
+                                tabIndex={0}
                                 className={isSelected ? "is-selected" : undefined}
                                 onClick={() => setActiveWeekKey(week.week_key)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    setActiveWeekKey(week.week_key);
+                                  }
+                                }}
                               >
                                 <td>
                                   {formatWeekLabel(week)}

@@ -92,7 +92,6 @@ export function pickSummaryKpis(summary: TrendEvaluationSummary, metric: EvalMet
     spread: (metric === "mean" ? summary.spread_cumulative_mean : summary.spread_cumulative_median) ?? null,
     positiveSpreadWeeks: metric === "mean" ? summary.positive_spread_weeks_mean : summary.positive_spread_weeks_median,
     validSpreadWeeks: summary.valid_spread_weeks,
-    benchmarkCumulative: summary.benchmark_cumulative_return ?? null,
     highMatchedBenchmark: summary.high_matched_benchmark_return ?? summary.benchmark_cumulative_return ?? null,
     highWeeksCount: summary.high_weeks_count ?? summary.weeks_count
   };

@@ -666,7 +666,6 @@ class TrendEvaluationLevelSummaryRead(BaseModel):
     level: str
     weeks_with_data: int = 0
     total_samples: int = 0
-    avg_samples: float = 0.0
     cumulative_mean: float | None = None
     cumulative_median: float | None = None
     excess_cumulative_mean: float | None = None
