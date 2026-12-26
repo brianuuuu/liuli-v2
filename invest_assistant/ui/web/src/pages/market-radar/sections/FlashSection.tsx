@@ -1,6 +1,7 @@
-import { tagLabels } from "../../../components/common/tagBindings";
+import { tagIdentitySummary } from "../../../components/common/tagBindings";
+import { TagIdentityDots } from "../../../components/common/TagIdentities";
 import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
-import { Button, Drawer, Input, Select, Space, Tag, Typography, message } from "antd";
+import { Button, Drawer, Input, Select, Space, Tag, Tooltip, Typography, message } from "antd";
 import { UIEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listSourceItems } from "../../../api/marketRadar";
 import { EmptyAction } from "../../../components/common/EmptyAction";
@@ -204,6 +205,33 @@ export function FlashSection() {
     setActiveTag((current) => (current?.id === tag.id ? null : { id: tag.id, name: tag.name }));
   }
 
+  function renderTagPill(tag: MarketTag, onSelect: () => void, stopPropagation = false) {
+    const identity = tagIdentitySummary(tag.types);
+    return (
+      <Tooltip key={tag.id} title={identity} mouseEnterDelay={0.12}>
+        <Tag
+          className={activeTagId === tag.id ? "flash-tag active" : "flash-tag"}
+          role="button"
+          tabIndex={0}
+          aria-label={`${tag.name}（${identity}）`}
+          onClick={(event) => {
+            if (stopPropagation) event.stopPropagation();
+            onSelect();
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            if (stopPropagation) event.stopPropagation();
+            onSelect();
+          }}
+        >
+          <TagIdentityDots types={tag.types} />
+          <span>{tag.name}</span>
+        </Tag>
+      </Tooltip>
+    );
+  }
+
   function handleFlashScroll(event: UIEvent<HTMLDivElement>) {
     if (loadingSources || loadingMoreSources || !hasMoreSources) return;
     const target = event.currentTarget;
@@ -340,26 +368,7 @@ export function FlashSection() {
                         )}
                         {itemTags.length > 0 ? (
                           <div className="flash-tags">
-                            {itemTags.map((tag) => (
-                              <Tag
-                                className={activeTagId === tag.id ? "flash-tag active" : "flash-tag"}
-                                key={tag.id}
-                                role="button"
-                                tabIndex={0}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  toggleTagFilter(tag);
-                                }}
-                                onKeyDown={(event) => {
-                                  if (event.key !== "Enter" && event.key !== " ") return;
-                                  event.preventDefault();
-                                  event.stopPropagation();
-                                  toggleTagFilter(tag);
-                                }}
-                              >
-                                {tag.name}{tag.types.length ? " · " + tag.types.map((kind) => tagLabels[kind]).join("/") : ""}
-                              </Tag>
-                            ))}
+                            {itemTags.map((tag) => renderTagPill(tag, () => toggleTagFilter(tag), true))}
                           </div>
                         ) : null}
                       </button>
@@ -454,26 +463,10 @@ export function FlashSection() {
 
               {detailTags.length > 0 ? (
                 <div className="flash-tags flash-detail-tags">
-                  {detailTags.map((tag) => (
-                    <Tag
-                      key={tag.id}
-                      className={activeTagId === tag.id ? "flash-tag active" : "flash-tag"}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => {
-                        toggleTagFilter(tag);
-                        setDetail(null);
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key !== "Enter" && event.key !== " ") return;
-                        event.preventDefault();
-                        toggleTagFilter(tag);
-                        setDetail(null);
-                      }}
-                    >
-                      {tag.name}{tag.types.length ? " · " + tag.types.map((kind) => tagLabels[kind]).join("/") : ""}
-                    </Tag>
-                  ))}
+                  {detailTags.map((tag) => renderTagPill(tag, () => {
+                    toggleTagFilter(tag);
+                    setDetail(null);
+                  }))}
                 </div>
               ) : null}
 

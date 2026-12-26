@@ -1,7 +1,7 @@
-import { isActiveBinding, preferredTag, tagLabels } from "../../../components/common/tagBindings";
+import { isActiveBinding, preferredTag, tagIdentitySummary } from "../../../components/common/tagBindings";
 import { TagBindingsPanel } from "../../../components/common/TagBindingsPanel";
-import { showTagError, TagIdentities } from "../../../components/common/TagIdentities";
-import { Button, Form, Input, Modal, Popconfirm, Select, Skeleton, Space, Table, message } from "antd";
+import { showTagError, TagIdentities, TagIdentityDots } from "../../../components/common/TagIdentities";
+import { Button, Form, Input, Modal, Popconfirm, Select, Skeleton, Space, Table, Tooltip, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -141,9 +141,18 @@ export function TagsSection() {
     { title: "名称", dataIndex: "name" },
     { title: "标签词", render: (_, record) => {
       const bound = record.tags.filter((item) => item.status === "active");
-      return bound.length ? <Space wrap>{bound.map(({ tag }) =>
-        <span key={tag.id}>{tag.name} · {tag.types.map((kind) => tagLabels[kind]).join("/")}{tag.status !== "active" && "（停用）"}</span>
-      )}</Space> : "-";
+      return bound.length ? <div className="hotword-tags">{bound.map(({ tag }) => {
+        const disabled = tag.status !== "active";
+        const identity = tagIdentitySummary(tag.types);
+        return (
+          <Tooltip key={tag.id} title={disabled ? `${identity}（全局停用）` : identity} mouseEnterDelay={0.12}>
+            <span className={disabled ? "hotword-tag is-disabled" : "hotword-tag"}>
+              <TagIdentityDots types={tag.types} />
+              <span>{tag.name}{disabled ? "（停用）" : ""}</span>
+            </span>
+          </Tooltip>
+        );
+      })}</div> : "-";
     } },
     { title: "状态", dataIndex: "status", width: 100, render: (value) => <HotwordStatusTag status={value} /> },
     { title: "更新", dataIndex: "updated_at", width: 160, render: formatTime },

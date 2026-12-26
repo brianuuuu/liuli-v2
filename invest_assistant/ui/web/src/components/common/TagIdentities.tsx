@@ -11,6 +11,15 @@ export function TagIdentities({ types }: { types?: TagKind[] }) {
   </Space> : <span>无归属</span>;
 }
 
+export function TagIdentityDots({ types }: { types?: TagKind[] }) {
+  if (!types?.length) return null;
+  return (
+    <span className="tag-identity-dots" aria-hidden="true">
+      {types.map((kind) => <i key={kind} className={`tag-identity-dot is-${kind}`} />)}
+    </span>
+  );
+}
+
 function ownerUrl(owner: TagOwner) {
   if (owner.kind === "stock") return "/stock-analysis/stocks/" + owner.id;
   if (owner.kind === "track") return "/track-discovery/tracks/" + owner.id;

@@ -52,6 +52,19 @@ test("只允许选择有效归属，笔记和热词趋势优先使用忽略大�
   assert.equal(helpers.preferredTag(tags, " AI ").id, 20);
   assert.equal(helpers.preferredTag(tags, "其他").id, 2);
   assert.equal(helpers.preferredTag([], "AI"), undefined);
+  assert.equal(helpers.tagIdentitySummary(["track", "hotword"]), "赛道 / 市场热词");
+  assert.equal(helpers.tagIdentitySummary([]), "无归属");
+});
+
+test("标签身份叠环色点按身份顺序渲染，无归属不渲染色点", () => {
+  const { TagIdentityDots } = load("./TagIdentities.tsx", {
+    "./tagBindings": helpers,
+    "../../api/client": { apiErrorDetail: () => "" },
+    antd: { Space: "div", Tag: "span", message: {} }
+  });
+  assert.equal(renderToStaticMarkup(React.createElement(TagIdentityDots, { types: [] })), "");
+  const html = renderToStaticMarkup(React.createElement(TagIdentityDots, { types: ["stock", "track", "hotword"] }));
+  assert.match(html, /is-stock.*is-track.*is-hotword/);
 });
 
 test("没有可用标签时历史笔记仍可见，仅禁用新增", () => {
