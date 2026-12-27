@@ -85,6 +85,53 @@
   gap: 8px;
 }
 
+/* 与全站 .data-panel-toolbar .ant-segmented 对齐：透明底、蓝浅底选中态，消除深色默认黑槽 */
+.trend-eval-card-head .ant-segmented {
+  flex: 0 0 auto;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--ll-fs-body);
+}
+
+.trend-eval-card-head .ant-segmented .ant-segmented-item {
+  min-height: 26px;
+  border-radius: 6px;
+  color: var(--ll-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.trend-eval-card-head .ant-segmented .ant-segmented-item-label {
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px !important;
+  font-size: var(--ll-fs-body);
+  line-height: 1 !important;
+}
+
+.trend-eval-card-head .ant-segmented .ant-segmented-item:hover:not(.ant-segmented-item-selected),
+.trend-eval-card-head .ant-segmented .ant-segmented-item:focus-visible:not(.ant-segmented-item-selected) {
+  background: var(--ll-panel-subtle);
+  color: var(--ll-text);
+}
+
+.trend-eval-card-head .ant-segmented .ant-segmented-item-selected,
+.trend-eval-card-head .ant-segmented .ant-segmented-item-selected:hover {
+  background: var(--ll-accent-soft);
+  color: var(--ll-accent);
+}
+
+.trend-eval-card-head .ant-segmented .ant-segmented-thumb {
+  background: var(--ll-accent-soft);
+  box-shadow: none;
+}
+
 .trend-eval-card-title {
   font-size: var(--ll-fs-section);
   font-weight: 600;
