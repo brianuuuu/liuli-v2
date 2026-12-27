@@ -1491,6 +1491,8 @@ export type TrendEvaluationItem = {
   stock_id: number;
   stock_code: string;
   stock_name: string;
+  pool_status?: string | null;
+  suggested_group?: string | null;
   main_track?: string | null;
   trend_level: string;
   next_trend_level?: string | null;

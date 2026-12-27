@@ -13,13 +13,19 @@ import type {
 
 export type EvalMetric = "mean" | "median";
 export type EvalChartMode = "bar" | "matrix" | "curve";
-export type EvalDrillFilter = "all" | "miss_high" | "miss_low";
+export type EvalDrillFilter = "all" | "upgraded" | "downgraded";
 
 export const SMALL_SAMPLE_THRESHOLD = 5;
 export const SMALL_WINDOW_SAMPLES = 10;
 export const SMALL_WINDOW_WEEKS = 3;
 export const STALE_SNAPSHOT_DAYS = 7;
-const SIGNIFICANT_EXCESS_THRESHOLD = 0.03;
+
+const POOL_STATUS_ORDER = ["focused", "candidate", "watching"] as const;
+const POOL_STATUS_LABELS: Record<string, string> = {
+  focused: "重点跟踪",
+  candidate: "候选",
+  watching: "观察"
+};
 
 export type LevelShiftInfo = {
   direction: "up" | "down" | "same" | "none";
@@ -158,20 +164,14 @@ export function snapshotAgeDays(researchDate?: string | null, snapshotCutoff?: s
   return Math.round((cutoffMs - researchMs) / 86_400_000);
 }
 
-function isMisjudgmentItem(item: TrendEvaluationItem, kind: "miss_high" | "miss_low"): boolean {
-  if (kind === "miss_high") {
-    if (item.trend_level !== "T0" && item.trend_level !== "T1" && item.trend_level !== "T2") return false;
-    return item.excess_return !== null && item.excess_return !== undefined ? item.excess_return < 0 : item.weekly_return < 0;
-  }
-  if (item.trend_level !== "T4" && item.trend_level !== "T5") return false;
-  return item.weekly_return > 0 && (item.excess_return === null || item.excess_return === undefined || item.excess_return > 0);
+export function poolStatusRank(status?: string | null): number | null {
+  const idx = POOL_STATUS_ORDER.indexOf(String(status || "") as (typeof POOL_STATUS_ORDER)[number]);
+  return idx >= 0 ? idx : null;
 }
 
-export function significantDeviationKind(item: TrendEvaluationItem): "miss_high" | "miss_low" | null {
-  const metricVal = item.excess_return ?? item.weekly_return;
-  if (isMisjudgmentItem(item, "miss_high") && metricVal <= -SIGNIFICANT_EXCESS_THRESHOLD) return "miss_high";
-  if (isMisjudgmentItem(item, "miss_low") && metricVal >= SIGNIFICANT_EXCESS_THRESHOLD) return "miss_low";
-  return null;
+function poolStatusLabel(status?: string | null): string {
+  if (!status) return "";
+  return POOL_STATUS_LABELS[status] ?? status;
 }
 
 function matchesDrillQuery(item: TrendEvaluationItem, query: string): boolean {
@@ -181,7 +181,8 @@ function matchesDrillQuery(item: TrendEvaluationItem, query: string): boolean {
     item.stock_name.toLowerCase().includes(q) ||
     item.stock_code.toLowerCase().includes(q) ||
     (item.main_track ?? "").toLowerCase().includes(q) ||
-    (item.stock_stage ?? "").toLowerCase().includes(q)
+    (item.stock_stage ?? "").toLowerCase().includes(q) ||
+    poolStatusLabel(item.pool_status).toLowerCase().includes(q)
   );
 }
 
@@ -194,8 +195,8 @@ export function filterDrillItems(
   return items.filter((item) => {
     if (selectedLevel && item.trend_level !== selectedLevel) return false;
     if (!matchesDrillQuery(item, query)) return false;
-    if (filter === "miss_high") return isMisjudgmentItem(item, "miss_high");
-    if (filter === "miss_low") return isMisjudgmentItem(item, "miss_low");
+    if (filter === "upgraded") return describeLevelShift(item.trend_level, item.next_trend_level).direction === "up";
+    if (filter === "downgraded") return describeLevelShift(item.trend_level, item.next_trend_level).direction === "down";
     return true;
   });
 }
@@ -206,29 +207,30 @@ export function countDrillBuckets(
   query = ""
 ): Record<EvalDrillFilter, number> {
   let all = 0;
-  let missHigh = 0;
-  let missLow = 0;
+  let upgraded = 0;
+  let downgraded = 0;
   for (const item of items) {
     if (selectedLevel && item.trend_level !== selectedLevel) continue;
     if (!matchesDrillQuery(item, query)) continue;
     all += 1;
-    if (isMisjudgmentItem(item, "miss_high")) missHigh += 1;
-    if (isMisjudgmentItem(item, "miss_low")) missLow += 1;
+    const dir = describeLevelShift(item.trend_level, item.next_trend_level).direction;
+    if (dir === "up") upgraded += 1;
+    else if (dir === "down") downgraded += 1;
   }
-  return { all, miss_high: missHigh, miss_low: missLow };
+  return { all, upgraded, downgraded };
 }
 
 export function sortDrillItemsDefault(items: TrendEvaluationItem[], filter: EvalDrillFilter): TrendEvaluationItem[] {
   return [...items].sort((a, b) => {
-    if (filter === "miss_high") {
-      const aVal = a.excess_return ?? a.weekly_return;
-      const bVal = b.excess_return ?? b.weekly_return;
-      return aVal - bVal || a.weekly_return - b.weekly_return || a.stock_code.localeCompare(b.stock_code);
+    if (filter === "upgraded") {
+      const aDelta = describeLevelShift(a.trend_level, a.next_trend_level).delta;
+      const bDelta = describeLevelShift(b.trend_level, b.next_trend_level).delta;
+      return bDelta - aDelta || b.weekly_return - a.weekly_return || a.stock_code.localeCompare(b.stock_code);
     }
-    if (filter === "miss_low") {
-      const aVal = a.excess_return ?? a.weekly_return;
-      const bVal = b.excess_return ?? b.weekly_return;
-      return bVal - aVal || b.weekly_return - a.weekly_return || a.stock_code.localeCompare(b.stock_code);
+    if (filter === "downgraded") {
+      const aDelta = describeLevelShift(a.trend_level, a.next_trend_level).delta;
+      const bDelta = describeLevelShift(b.trend_level, b.next_trend_level).delta;
+      return aDelta - bDelta || a.weekly_return - b.weekly_return || a.stock_code.localeCompare(b.stock_code);
     }
     return (
       trendLevelRank(a.trend_level) - trendLevelRank(b.trend_level) ||

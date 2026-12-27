@@ -4,7 +4,7 @@
 - 交易周按沪深300（000300.SH）日线划分 ISO 自然周；期初基点为该周首个交易日的前一交易日收盘。
 - 某交易周 W（首交易日 week_start）仅采用 week_start - validity_days <= research_date < week_start
   （默认 28 天即 4 周）且 market_data_date < week_start 的最新趋势快照，严格隔离周内与周末调级。
-- 凡存在有效趋势快照的标的均纳入（含后续已归档标的），避免幸存者偏差；未同步到期末日线的标的单独计入缺口。
+- 已排除标的池或主数据中标记为归档/停用（软删除）的标的；未同步到期末日线的标的单独计入缺口。
 """
 
 from bisect import bisect_right
@@ -22,8 +22,11 @@ from invest_assistant.modules.knowledge_base.models import KnowledgeResearcher
 from invest_assistant.modules.stock_analysis.models import (
     MarketIndexDailyBar,
     StockDailyBar,
+    StockPoolItem,
     StockTrendSnapshot,
 )
+
+EXCLUDED_STOCK_STATUSES = frozenset({"archived", "disabled"})
 
 TREND_LEVELS = ("T0", "T1", "T2", "T3", "T4", "T5")
 TREND_LEVEL_ORDER = {level: idx for idx, level in enumerate(TREND_LEVELS)}
@@ -88,10 +91,16 @@ def _diff_or_none(left: float | None, right: float | None) -> float | None:
 def _load_researcher_options(db: Session) -> tuple[list[dict], dict[str, KnowledgeResearcher]]:
     researchers = list(db.scalars(select(KnowledgeResearcher).order_by(KnowledgeResearcher.researcher_code.asc())))
     by_code = {item.researcher_code: item for item in researchers}
+    excluded_pool_ids = select(StockPoolItem.stock_id).where(StockPoolItem.status.in_(EXCLUDED_STOCK_STATUSES))
+    excluded_stock_ids = select(Stock.id).where(Stock.status.in_(EXCLUDED_STOCK_STATUSES))
     snapshot_counts = dict(
         db.execute(
             select(StockTrendSnapshot.researcher_code, func.count(StockTrendSnapshot.id))
-            .where(StockTrendSnapshot.researcher_code.is_not(None))
+            .where(
+                StockTrendSnapshot.researcher_code.is_not(None),
+                StockTrendSnapshot.stock_id.not_in(excluded_pool_ids),
+                StockTrendSnapshot.stock_id.not_in(excluded_stock_ids),
+            )
             .group_by(StockTrendSnapshot.researcher_code)
         ).all()
     )
@@ -231,6 +240,7 @@ def _build_week_result(
     week: _TradingWeek,
     snapshots_by_stock: dict[int, list[StockTrendSnapshot]],
     stocks_by_id: dict[int, Stock],
+    pool_status_by_stock: dict[int, str],
     series_by_stock: dict[int, _CloseSeries],
     *,
     validity_days: int,
@@ -279,6 +289,8 @@ def _build_week_result(
                 "stock_id": stock_id,
                 "stock_code": stock.stock_code if stock else str(stock_id),
                 "stock_name": stock.stock_name if stock else str(stock_id),
+                "pool_status": pool_status_by_stock.get(stock_id),
+                "suggested_group": snap.suggested_group,
                 "main_track": snap.main_track,
                 "trend_level": level,
                 "next_trend_level": next_level,
@@ -524,29 +536,47 @@ def evaluate_trend_levels(
     if not snapshots:
         return {**base_meta, "summary": _build_summary([]), "weeks": []}
 
-    benchmark_bars = _load_benchmark_bars(db)
-    all_weeks = _build_trading_weeks(benchmark_bars)
-    if not all_weeks:
-        return {**base_meta, "summary": _build_summary([]), "weeks": []}
-
-    earliest_snap_date = min(snap.research_date for snap in snapshots)
-    candidate_weeks = [w for w in all_weeks if w.snapshot_cutoff >= earliest_snap_date]
-    if not candidate_weeks:
-        return {**base_meta, "summary": _build_summary([]), "weeks": []}
-
     snapshots_by_stock: dict[int, list[StockTrendSnapshot]] = defaultdict(list)
     for snap in snapshots:
         snapshots_by_stock[snap.stock_id].append(snap)
 
-    # 只加载候选周次覆盖区间所需的个股前复权日线
-    min_base_date = candidate_weeks[0].base_date
-    max_end_date = candidate_weeks[-1].week_end
     stock_ids = list(snapshots_by_stock.keys())
     stocks_by_id = {
         stock.id: stock
         for stock in db.scalars(select(Stock).where(Stock.id.in_(stock_ids)))
     }
-    series_by_stock = _load_stock_series(db, stock_ids, min_base_date, max_end_date)
+    pool_status_by_stock = {
+        item.stock_id: item.status
+        for item in db.scalars(
+            select(StockPoolItem)
+            .where(StockPoolItem.stock_id.in_(stock_ids))
+            .order_by(StockPoolItem.updated_at.asc(), StockPoolItem.id.asc())
+        )
+    }
+    # 归档视为软删除，排除标的池或主数据已归档/停用的标的
+    active_snapshots_by_stock = {
+        sid: snaps
+        for sid, snaps in snapshots_by_stock.items()
+        if pool_status_by_stock.get(sid) not in EXCLUDED_STOCK_STATUSES
+        and (stocks_by_id.get(sid) is None or stocks_by_id[sid].status not in EXCLUDED_STOCK_STATUSES)
+    }
+    if not active_snapshots_by_stock:
+        return {**base_meta, "summary": _build_summary([]), "weeks": []}
+
+    benchmark_bars = _load_benchmark_bars(db)
+    all_weeks = _build_trading_weeks(benchmark_bars)
+    if not all_weeks:
+        return {**base_meta, "summary": _build_summary([]), "weeks": []}
+
+    earliest_snap_date = min(snaps[0].research_date for snaps in active_snapshots_by_stock.values())
+    candidate_weeks = [w for w in all_weeks if w.snapshot_cutoff >= earliest_snap_date]
+    if not candidate_weeks:
+        return {**base_meta, "summary": _build_summary([]), "weeks": []}
+
+    # 只加载活跃标的覆盖区间所需的个股前复权日线
+    min_base_date = candidate_weeks[0].base_date
+    max_end_date = candidate_weeks[-1].week_end
+    series_by_stock = _load_stock_series(db, active_snapshots_by_stock.keys(), min_base_date, max_end_date)
 
     evaluated: list[dict] = []
     for idx, week in enumerate(candidate_weeks):
@@ -557,8 +587,9 @@ def evaluate_trend_levels(
         )
         row = _build_week_result(
             week,
-            snapshots_by_stock,
+            active_snapshots_by_stock,
             stocks_by_id,
+            pool_status_by_stock,
             series_by_stock,
             validity_days=validity_days,
             post_cutoff=post_cutoff,

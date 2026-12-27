@@ -39,20 +39,20 @@ assert.equal(mod.formatExcessPct(0.0405), "+4.05pct");
 assert.equal(mod.formatSignedPct(null), "—");
 
 const items = [
-  { stock_id: 1, stock_code: "688008", stock_name: "澜起科技", main_track: "半导体存储", stock_stage: "收复短期平台", trend_level: "T0", next_trend_level: "T2", research_date: "2026-12-18", weekly_return: -0.0931, excess_return: -0.0711 },
-  { stock_id: 2, stock_code: "300866", stock_name: "安克创新", main_track: "消费电子出海", stock_stage: "放量修复", trend_level: "T2", next_trend_level: "T1", research_date: "2026-12-18", weekly_return: -0.03, excess_return: -0.008 },
-  { stock_id: 3, stock_code: "600055", stock_name: "万东医疗", main_track: "医疗影像", stock_stage: "底部盘整", trend_level: "T5", next_trend_level: "T4", research_date: "2026-12-10", weekly_return: 0.0189, excess_return: 0.0409 },
-  { stock_id: 4, stock_code: "002364", stock_name: "中恒电气", main_track: "算力电源", stock_stage: "破位下行", trend_level: "T4", next_trend_level: "T4", research_date: "2026-12-18", weekly_return: -0.1544, excess_return: -0.1324 },
-  { stock_id: 5, stock_code: "301080", stock_name: "百普赛斯", main_track: "生命科学试剂", stock_stage: "突破新高", trend_level: "T2", next_trend_level: "T2", research_date: "2026-12-19", weekly_return: 0.2279, excess_return: 0.2499 }
+  { stock_id: 1, stock_code: "688008", stock_name: "澜起科技", pool_status: "focused", suggested_group: "focused", main_track: "半导体存储", stock_stage: "收复短期平台", trend_level: "T0", next_trend_level: "T2", research_date: "2026-12-18", weekly_return: -0.0931, excess_return: -0.0711 },
+  { stock_id: 2, stock_code: "300866", stock_name: "安克创新", pool_status: "focused", suggested_group: "candidate", main_track: "消费电子出海", stock_stage: "放量修复", trend_level: "T2", next_trend_level: "T1", research_date: "2026-12-18", weekly_return: -0.03, excess_return: -0.008 },
+  { stock_id: 3, stock_code: "600055", stock_name: "万东医疗", pool_status: "watching", suggested_group: "watching", main_track: "医疗影像", stock_stage: "底部盘整", trend_level: "T5", next_trend_level: "T3", research_date: "2026-12-10", weekly_return: 0.0189, excess_return: 0.0409 },
+  { stock_id: 4, stock_code: "002364", stock_name: "中恒电气", pool_status: "candidate", suggested_group: "watching", main_track: "算力电源", stock_stage: "破位下行", trend_level: "T3", next_trend_level: "T4", research_date: "2026-12-18", weekly_return: -0.1544, excess_return: -0.1324 },
+  { stock_id: 5, stock_code: "301080", stock_name: "百普赛斯", pool_status: "focused", suggested_group: "focused", main_track: "生命科学试剂", stock_stage: "突破新高", trend_level: "T2", next_trend_level: "T2", research_date: "2026-12-19", weekly_return: 0.2279, excess_return: 0.2499 }
 ];
 
 assert.deepEqual(
-  mod.filterDrillItems(items, null, "miss_high").map((x) => x.stock_code),
-  ["688008", "300866"]
+  mod.filterDrillItems(items, null, "upgraded").map((x) => x.stock_code),
+  ["300866", "600055"]
 );
 assert.deepEqual(
-  mod.filterDrillItems(items, null, "miss_low").map((x) => x.stock_code),
-  ["600055"]
+  mod.filterDrillItems(items, null, "downgraded").map((x) => x.stock_code),
+  ["688008", "002364"]
 );
 assert.deepEqual(
   mod.filterDrillItems(items, "T0", "all").map((x) => x.stock_code),
@@ -63,12 +63,16 @@ assert.deepEqual(
   ["301080"]
 );
 assert.deepEqual(
+  mod.filterDrillItems(items, null, "all", "重点").map((x) => x.stock_code),
+  ["688008", "300866", "301080"]
+);
+assert.deepEqual(
   mod.filterDrillItems(items, null, "all", "688008").map((x) => x.stock_code),
   ["688008"]
 );
-assert.deepEqual(mod.countDrillBuckets(items, null), { all: 5, miss_high: 2, miss_low: 1 });
-assert.deepEqual(mod.countDrillBuckets(items, "T2"), { all: 2, miss_high: 1, miss_low: 0 });
-assert.deepEqual(mod.countDrillBuckets(items, null, "医疗"), { all: 1, miss_high: 0, miss_low: 1 });
+assert.deepEqual(mod.countDrillBuckets(items, null), { all: 5, upgraded: 2, downgraded: 2 });
+assert.deepEqual(mod.countDrillBuckets(items, "T2"), { all: 2, upgraded: 1, downgraded: 0 });
+assert.deepEqual(mod.countDrillBuckets(items, null, "观察"), { all: 1, upgraded: 1, downgraded: 0 });
 
 assert.deepEqual(
   mod.sortDrillItemsDefault(items, "all").map((x) => x.stock_code),
@@ -76,10 +80,20 @@ assert.deepEqual(
   "default 'all' sort orders by trend level asc then weekly_return desc"
 );
 assert.deepEqual(
-  mod.sortDrillItemsDefault(mod.filterDrillItems(items, null, "miss_high"), "miss_high").map((x) => x.stock_code),
-  ["688008", "300866"],
-  "miss_high default sort puts worst excess_return first"
+  mod.sortDrillItemsDefault(mod.filterDrillItems(items, null, "upgraded"), "upgraded").map((x) => x.stock_code),
+  ["600055", "300866"],
+  "upgraded sort puts larger upgrade delta (+2) before (+1)"
 );
+assert.deepEqual(
+  mod.sortDrillItemsDefault(mod.filterDrillItems(items, null, "downgraded"), "downgraded").map((x) => x.stock_code),
+  ["688008", "002364"],
+  "downgraded sort puts larger drop delta (-2) before (-1)"
+);
+
+assert.equal(mod.poolStatusRank("focused"), 0);
+assert.equal(mod.poolStatusRank("candidate"), 1);
+assert.equal(mod.poolStatusRank("watching"), 2);
+assert.equal(mod.poolStatusRank(null), null);
 
 assert.deepEqual(mod.describeLevelShift("T2", "T3"), { direction: "down", delta: -1, label: "T3 ↓" });
 assert.deepEqual(mod.describeLevelShift("T2", "T4"), { direction: "down", delta: -2, label: "T4 ↓2" });
@@ -99,11 +113,6 @@ assert.equal(mod.snapshotAgeDays("2026-12-19", "2026-12-20"), 1);
 assert.equal(mod.snapshotAgeDays("2026-12-13", "2026-12-20"), 7);
 assert.ok(mod.snapshotAgeDays("2026-12-10", "2026-12-20") > mod.STALE_SNAPSHOT_DAYS);
 assert.ok(mod.snapshotAgeDays("2026-12-13", "2026-12-20") <= mod.STALE_SNAPSHOT_DAYS);
-
-assert.equal(mod.significantDeviationKind(items[0]), "miss_high");
-assert.equal(mod.significantDeviationKind(items[1]), null, "minor -0.8pct miss should not show deviation dot");
-assert.equal(mod.significantDeviationKind(items[2]), "miss_low");
-assert.equal(mod.significantDeviationKind(items[4]), null);
 
 assert.equal(mod.matrixCellHeatBg(0.002), undefined);
 assert.match(mod.matrixCellHeatBg(0.08), /--ll-up/);

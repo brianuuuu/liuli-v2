@@ -86,12 +86,20 @@ def test_trend_evaluation_point_in_time_and_4week_expiry():
         )
         s_t0 = Stock(stock_code="300866", stock_name="安克创新", market="SZ", status="active")
         s_t4 = Stock(stock_code="002364", stock_name="中恒电气", market="SZ", status="active")
-        s_archived = Stock(stock_code="688708", stock_name="佳驰科技", market="SH", status="active")
-        db.add_all([s_t0, s_t4, s_archived])
+        s_watch = Stock(stock_code="688708", stock_name="佳驰科技", market="SH", status="active")
+        s_archived = Stock(stock_code="300999", stock_name="已归档测试", market="SZ", status="active")
+        db.add_all([s_t0, s_t4, s_watch, s_archived])
         db.flush()
 
-        # 佳驰已被归档，仍应按历史快照纳入，避免幸存者偏差
-        db.add(StockPoolItem(stock_id=s_archived.id, status="archived"))
+        # 标的池分组：重点 / 候选 / 观察正常纳入；归档（软删除）必须彻底排除
+        db.add_all(
+            [
+                StockPoolItem(stock_id=s_t0.id, status="focused"),
+                StockPoolItem(stock_id=s_t4.id, status="candidate"),
+                StockPoolItem(stock_id=s_watch.id, status="watching"),
+                StockPoolItem(stock_id=s_archived.id, status="archived"),
+            ]
+        )
 
         # 准备 6 个自然周：W0 (11-16) 作期初基点，W1..W5 为待评测交易周
         mondays = [date(2026, 11, 16) + timedelta(weeks=i) for i in range(6)]
@@ -99,11 +107,12 @@ def test_trend_evaluation_point_in_time_and_4week_expiry():
         for monday, end_close in zip(mondays, hs300_week_ends):
             _add_index_week(db, monday, [end_close, end_close, end_close, end_close, end_close])
 
-        # 每周五收盘价：安克稳定走强，中恒走弱，佳驰微跌
+        # 每周五收盘价：安克稳定走强，中恒走弱，佳驰微跌，已归档标的剧烈波动（不应污染结果）
         fridays = [m + timedelta(days=4) for m in mondays]
         _add_stock_bars(db, s_t0.id, list(zip(fridays, [100.0, 110.0, 115.5, 121.275, 127.33875, 133.7056875])))
         _add_stock_bars(db, s_t4.id, list(zip(fridays, [100.0, 95.0, 90.25, 85.7375, 81.450625, 77.37809375])))
-        _add_stock_bars(db, s_archived.id, list(zip(fridays, [50.0, 49.0, 48.02, 47.0596, 46.1184, 45.1960])))
+        _add_stock_bars(db, s_watch.id, list(zip(fridays, [50.0, 49.0, 48.02, 47.0596, 46.1184, 45.1960])))
+        _add_stock_bars(db, s_archived.id, list(zip(fridays, [10.0, 20.0, 5.0, 20.0, 5.0, 20.0])))
 
         # W1 前周日（11-22）出报告：应立刻作用于 W1 (11-23~11-27)，并覆盖 W1..W4，在 W5 (12-21) 自动过期
         db.add(
@@ -113,8 +122,19 @@ def test_trend_evaluation_point_in_time_and_4week_expiry():
                 market_data_date=date(2026, 11, 20),
                 researcher_code="trend_001",
                 trend_level="T0",
+                suggested_group="focused",
                 stock_stage="主升初期",
                 core_logic="测试龙头逻辑",
+            )
+        )
+        # 已归档标的有有效快照，仍须因软删除被排除
+        db.add(
+            StockTrendSnapshot(
+                stock_id=s_archived.id,
+                research_date=date(2026, 11, 22),
+                market_data_date=date(2026, 11, 20),
+                researcher_code="trend_001",
+                trend_level="T0",
             )
         )
         # 同日修订：中恒先 T3 后修订为 T4，应取后者
@@ -132,16 +152,18 @@ def test_trend_evaluation_point_in_time_and_4week_expiry():
                 research_date=date(2026, 11, 20),
                 researcher_code="trend_001",
                 trend_level="T4",
+                suggested_group="watching",
                 stock_stage="破位",
             )
         )
         # 佳驰在 W1 周中（11-25）打 T5：绝不能前视进入 W1，只在 W2 起生效
         db.add(
             StockTrendSnapshot(
-                stock_id=s_archived.id,
+                stock_id=s_watch.id,
                 research_date=date(2026, 11, 25),
                 researcher_code="trend_001",
                 trend_level="T5",
+                suggested_group="watching",
             )
         )
         # W5 前仅安克更新了新快照（降为 T1），中恒和佳驰未更新 -> W5 时中恒超过 28 天过期，佳驰仍在 28 天内
@@ -152,6 +174,7 @@ def test_trend_evaluation_point_in_time_and_4week_expiry():
                 market_data_date=date(2026, 12, 18),
                 researcher_code="trend_001",
                 trend_level="T1",
+                suggested_group="focused",
             )
         )
         db.commit()
@@ -162,20 +185,27 @@ def test_trend_evaluation_point_in_time_and_4week_expiry():
         assert len(result["weeks"]) == 5
 
         w1, w2, w3, w4, w5 = result["weeks"]
-        # W1 (11-23~11-27)：周日报告生效，周中 11-25 的佳驰不前视
+        # W1 (11-23~11-27)：周日报告生效，周中 11-25 的佳驰不前视，已归档标的 300999 不纳入
         assert w1["week_start"] == date(2026, 11, 23)
         assert w1["total_stocks"] == 2
         assert {item["stock_code"]: item["trend_level"] for item in w1["items"]} == {
             "300866": "T0",
             "002364": "T4",
         }
+        w1_by_code = {item["stock_code"]: item for item in w1["items"]}
+        assert w1_by_code["300866"]["pool_status"] == "focused"
+        assert w1_by_code["300866"]["suggested_group"] == "focused"
+        assert w1_by_code["002364"]["pool_status"] == "candidate"
+        assert w1_by_code["002364"]["suggested_group"] == "watching"
         assert w1["high_mean_return"] == 0.1
         assert w1["low_mean_return"] == -0.05
         assert w1["spread_mean"] == 0.15
 
-        # W2：已归档的佳驰开始进入 T5
+        # W2：观察组佳驰开始进入 T5，已归档标的始终不出现，且研究员快照计数同步剔除归档
         assert w2["total_stocks"] == 3
         assert {item["stock_code"]: item["trend_level"] for item in w2["items"]}["688708"] == "T5"
+        assert all(item["stock_code"] != "300999" for week in result["weeks"] for item in week["items"])
+        assert result["researcher_options"][0]["snapshot_count"] == 5
 
         # W4 周末安克被调成 T1 -> W4 的 next_trend_level 应反映 T1
         w4_anke = next(item for item in w4["items"] if item["stock_code"] == "300866")

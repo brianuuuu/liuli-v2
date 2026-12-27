@@ -13,7 +13,8 @@ import { CountLabel } from "../../components/common/CountLabel";
 import { DataPanel } from "../../components/common/DataPanel";
 import { useAsyncData } from "../../hooks/useAsyncData";
 import type { TrendEvaluationItem, TrendEvaluationRead } from "../../types/api";
-import { TREND_LEVELS, trendLevelTone } from "../stock-analysis/trendPresentation";
+import { StatusTag } from "../stock-analysis/sections/shared";
+import { suggestedGroupLabel, TREND_LEVELS, trendLevelTone } from "../stock-analysis/trendPresentation";
 import { ResearcherEditModal } from "./ResearcherEditModal";
 import {
   buildCumulativeLineOption,
@@ -36,7 +37,7 @@ import {
   matrixCellHeatBg,
   pickSummaryKpis,
   pnlTone,
-  significantDeviationKind,
+  poolStatusRank,
   SMALL_SAMPLE_THRESHOLD,
   SMALL_WINDOW_SAMPLES,
   SMALL_WINDOW_WEEKS,
@@ -225,7 +226,7 @@ export function TrendEvaluationSection() {
     () =>
       activeWeek
         ? countDrillBuckets(activeWeek.items, selectedLevel, drillQuery)
-        : { all: 0, miss_high: 0, miss_low: 0 },
+        : { all: 0, upgraded: 0, downgraded: 0 },
     [activeWeek, selectedLevel, drillQuery]
   );
 
@@ -243,13 +244,7 @@ export function TrendEvaluationSection() {
 
   function handleDrillFilterChange(next: EvalDrillFilter) {
     setDrillFilter(next);
-    if (next === "miss_high") {
-      setDrillSort({ columnKey: "excess_return", order: "ascend" });
-    } else if (next === "miss_low") {
-      setDrillSort({ columnKey: "excess_return", order: "descend" });
-    } else {
-      setDrillSort({ columnKey: null, order: null });
-    }
+    setDrillSort({ columnKey: null, order: null });
   }
 
   useEffect(() => {
@@ -388,39 +383,52 @@ export function TrendEvaluationSection() {
     {
       title: "标的",
       key: "stock",
-      width: 164,
-      render: (_, record) => {
-        const deviation = significantDeviationKind(record);
-        return (
-          <span className="trend-eval-stock-cell">
-            <Link to={`/stock-analysis/stocks/${record.stock_id}`} onClick={(e) => e.stopPropagation()}>
-              <strong>{record.stock_name}</strong>
-            </Link>
-            <span className="trend-eval-card-sub">{record.stock_code}</span>
-            {deviation === "miss_high" && (
-              <Tooltip
-                title={
-                  record.excess_return != null
-                    ? "高评显著跑输（超额 ≤ −3pct）"
-                    : "高评显著下跌（周涨跌 ≤ −3%）"
-                }
-              >
-                <span className="trend-eval-deviation-dot is-miss-high" aria-label="高评显著跑输" />
-              </Tooltip>
-            )}
-            {deviation === "miss_low" && (
-              <Tooltip
-                title={
-                  record.excess_return != null
-                    ? "低评显著反弹（超额 ≥ +3pct）"
-                    : "低评显著反弹（周涨跌 ≥ +3%）"
-                }
-              >
-                <span className="trend-eval-deviation-dot is-miss-low" aria-label="低评显著反弹" />
-              </Tooltip>
+      width: 156,
+      render: (_, record) => (
+        <span className="trend-eval-stock-cell">
+          <Link to={`/stock-analysis/stocks/${record.stock_id}`} onClick={(e) => e.stopPropagation()}>
+            <strong>{record.stock_name}</strong>
+          </Link>
+          <span className="trend-eval-card-sub">{record.stock_code}</span>
+        </span>
+      )
+    },
+    {
+      title: "分组",
+      key: "pool_status",
+      dataIndex: "pool_status",
+      width: 96,
+      sortOrder: drillSort.columnKey === "pool_status" ? drillSort.order : null,
+      sortDirections: ["ascend", "descend"],
+      sorter: (a, b, order) =>
+        compareNullableNumber(
+          poolStatusRank(a.pool_status),
+          poolStatusRank(b.pool_status),
+          order,
+          trendLevelRank(a.trend_level) - trendLevelRank(b.trend_level)
+        ),
+      render: (value: string | null | undefined, record) => {
+        const suggested = record.suggested_group;
+        const suggestedText = suggested ? suggestedGroupLabel(suggested) : null;
+        const differs = Boolean(suggested && value && suggested !== value);
+        const tip = suggestedText
+          ? differs
+            ? `快照建议分组：${suggestedText}（与当前分组不同）`
+            : `快照建议分组：${suggestedText}`
+          : undefined;
+        const node = value ? (
+          <span className={`trend-eval-group-cell${tip ? " has-tip" : ""}`}>
+            <StatusTag status={value} />
+            {differs && (
+              <span className="trend-eval-group-diff" aria-label="与建议分组不同">
+                *
+              </span>
             )}
           </span>
+        ) : (
+          <span className="trend-eval-card-sub">—</span>
         );
+        return tip ? <Tooltip title={tip}>{node}</Tooltip> : node;
       }
     },
     {
@@ -478,7 +486,7 @@ export function TrendEvaluationSection() {
       key: "weekly_return",
       dataIndex: "weekly_return",
       align: "right",
-      width: 96,
+      width: 94,
       sortOrder: drillSort.columnKey === "weekly_return" ? drillSort.order : null,
       sortDirections: ["descend", "ascend"],
       sorter: (a, b) => a.weekly_return - b.weekly_return,
@@ -489,9 +497,9 @@ export function TrendEvaluationSection() {
       key: "excess_return",
       dataIndex: "excess_return",
       align: "right",
-      width: 102,
+      width: 100,
       sortOrder: drillSort.columnKey === "excess_return" ? drillSort.order : null,
-      sortDirections: drillFilter === "miss_high" ? ["ascend", "descend"] : ["descend", "ascend"],
+      sortDirections: ["descend", "ascend"],
       sorter: (a, b, order) =>
         compareNullableNumber(a.excess_return, b.excess_return, order, a.weekly_return - b.weekly_return),
       render: (value?: number | null) => <span className={pnlClassName(value)}>{formatExcessPct(value)}</span>
@@ -501,7 +509,7 @@ export function TrendEvaluationSection() {
       key: "next_trend_level",
       dataIndex: "next_trend_level",
       align: "center",
-      width: 106,
+      width: 104,
       sortOrder: drillSort.columnKey === "next_trend_level" ? drillSort.order : null,
       sortDirections: ["ascend", "descend"],
       sorter: (a, b, order) =>
@@ -570,7 +578,7 @@ export function TrendEvaluationSection() {
               onChange={(val) => setMetric(val as EvalMetric)}
             />
             <Tooltip
-              title="按沪深300交易周划分，每只标的仅采用周初前 4 周（28 天）内已生效的趋势快照与前复权日线计算收益；强趋势组为 T0–T2、弱趋势组为 T4–T5，不排除后续归档标的。"
+              title="按沪深300交易周划分，每只标的仅采用周初前 4 周（28 天）内已生效的趋势快照与前复权日线计算收益；强趋势组为 T0–T2、弱趋势组为 T4–T5，已排除归档（软删除）标的。"
               placement="bottomLeft"
               styles={{ root: { maxWidth: 380 } }}
             >
@@ -814,7 +822,7 @@ export function TrendEvaluationSection() {
                 </div>
               </div>
 
-              {/* 下钻区：成分股明细与误判回放 */}
+              {/* 下钻区：成分股明细与逻辑回放 */}
               {activeWeek && (
                 <div className="trend-eval-card">
                   <div className="trend-eval-card-head">
@@ -832,7 +840,7 @@ export function TrendEvaluationSection() {
                         allowClear
                         size="small"
                         prefix={<SearchOutlined />}
-                        placeholder="标的 / 代码 / 赛道"
+                        placeholder="标的 / 赛道 / 分组"
                         aria-label="搜索成分股"
                         className="trend-eval-drill-search"
                         value={drillQuery}
@@ -843,8 +851,8 @@ export function TrendEvaluationSection() {
                         value={drillFilter}
                         options={[
                           { label: <CountLabel label="全部" count={drillCounts.all} />, value: "all" },
-                          { label: <CountLabel label="高评跑输" count={drillCounts.miss_high} />, value: "miss_high" },
-                          { label: <CountLabel label="低评反弹" count={drillCounts.miss_low} />, value: "miss_low" }
+                          { label: <CountLabel label="升级" count={drillCounts.upgraded} />, value: "upgraded" },
+                          { label: <CountLabel label="降级" count={drillCounts.downgraded} />, value: "downgraded" }
                         ]}
                         onChange={(val) => handleDrillFilterChange(val as EvalDrillFilter)}
                       />
@@ -870,7 +878,7 @@ export function TrendEvaluationSection() {
                         hideOnSinglePage: filteredItems.length <= 10,
                         size: "small"
                       }}
-                      scroll={{ x: 740 }}
+                      scroll={{ x: 820 }}
                       onChange={(pag, _filters, sorter, extra) => {
                         const nextSorter = Array.isArray(sorter) ? sorter[0] : sorter;
                         setDrillSort({
@@ -914,6 +922,7 @@ export function TrendEvaluationSection() {
                               <div>
                                 {inspectedItem.research_date}
                                 {inspectedItem.stock_stage ? ` · ${inspectedItem.stock_stage}` : ""}
+                                {inspectedItem.suggested_group ? ` · 建议${suggestedGroupLabel(inspectedItem.suggested_group)}` : ""}
                               </div>
                             </div>
                             <div className="trend-eval-inspector-box">

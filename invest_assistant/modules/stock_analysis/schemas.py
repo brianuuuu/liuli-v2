@@ -629,6 +629,8 @@ class TrendEvaluationItemRead(BaseModel):
     stock_id: int
     stock_code: str
     stock_name: str
+    pool_status: str | None = None
+    suggested_group: str | None = None
     main_track: str | None = None
     trend_level: str
     next_trend_level: str | None = None
