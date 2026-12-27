@@ -433,7 +433,7 @@ export function TrendEvaluationSection() {
       sortDirections: ["ascend", "descend"],
       sorter: (a, b) => trendLevelRank(a.trend_level) - trendLevelRank(b.trend_level),
       render: (value: string) => (
-        <Tag color={levelTagColor(value)} className="trend-eval-level-tag">
+        <Tag color={levelTagColor(value)} className="trend-eval-cell-tag">
           {value}
         </Tag>
       )
@@ -491,7 +491,7 @@ export function TrendEvaluationSection() {
       align: "right",
       width: 102,
       sortOrder: drillSort.columnKey === "excess_return" ? drillSort.order : null,
-      sortDirections: ["descend", "ascend"],
+      sortDirections: drillFilter === "miss_high" ? ["ascend", "descend"] : ["descend", "ascend"],
       sorter: (a, b, order) =>
         compareNullableNumber(a.excess_return, b.excess_return, order, a.weekly_return - b.weekly_return),
       render: (value?: number | null) => <span className={pnlClassName(value)}>{formatExcessPct(value)}</span>
@@ -515,14 +515,14 @@ export function TrendEvaluationSection() {
         const shift = describeLevelShift(record.trend_level, value);
         if (shift.direction === "up") {
           return (
-            <Tag color="blue" className="trend-eval-shift-tag">
+            <Tag color="blue" className="trend-eval-cell-tag">
               {shift.label}
             </Tag>
           );
         }
         if (shift.direction === "down") {
           return (
-            <Tag color="orange" className="trend-eval-shift-tag">
+            <Tag color="orange" className="trend-eval-cell-tag">
               {shift.label}
             </Tag>
           );

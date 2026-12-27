@@ -218,9 +218,12 @@
   display: grid;
   grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
   gap: 10px;
+  align-items: start;
 }
 
 .trend-eval-inspector {
+  position: sticky;
+  top: 10px;
   background: var(--ll-panel-subtle);
   border: 1px solid var(--ll-border-soft);
   border-radius: var(--ll-radius-lg);
@@ -320,8 +323,7 @@
   background: var(--ll-accent);
 }
 
-.trend-eval-level-tag,
-.trend-eval-shift-tag {
+.trend-eval-cell-tag {
   margin-inline-end: 0;
   font-variant-numeric: tabular-nums;
 }
@@ -401,5 +403,8 @@
   .trend-eval-grid,
   .trend-eval-drill-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .trend-eval-inspector {
+    position: static;
   }
 }

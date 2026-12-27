@@ -19,7 +19,7 @@ export const SMALL_SAMPLE_THRESHOLD = 5;
 export const SMALL_WINDOW_SAMPLES = 10;
 export const SMALL_WINDOW_WEEKS = 3;
 export const STALE_SNAPSHOT_DAYS = 7;
-export const SIGNIFICANT_EXCESS_THRESHOLD = 0.03;
+const SIGNIFICANT_EXCESS_THRESHOLD = 0.03;
 
 export type LevelShiftInfo = {
   direction: "up" | "down" | "same" | "none";
@@ -158,7 +158,7 @@ export function snapshotAgeDays(researchDate?: string | null, snapshotCutoff?: s
   return Math.round((cutoffMs - researchMs) / 86_400_000);
 }
 
-export function isMisjudgmentItem(item: TrendEvaluationItem, kind: "miss_high" | "miss_low"): boolean {
+function isMisjudgmentItem(item: TrendEvaluationItem, kind: "miss_high" | "miss_low"): boolean {
   if (kind === "miss_high") {
     if (item.trend_level !== "T0" && item.trend_level !== "T1" && item.trend_level !== "T2") return false;
     return item.excess_return !== null && item.excess_return !== undefined ? item.excess_return < 0 : item.weekly_return < 0;
