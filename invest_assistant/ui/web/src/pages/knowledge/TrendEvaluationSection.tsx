@@ -383,7 +383,7 @@ export function TrendEvaluationSection() {
     {
       title: "标的",
       key: "stock",
-      width: 156,
+      width: 144,
       render: (_, record) => (
         <span className="trend-eval-stock-cell">
           <Link to={`/stock-analysis/stocks/${record.stock_id}`} onClick={(e) => e.stopPropagation()}>
@@ -397,7 +397,7 @@ export function TrendEvaluationSection() {
       title: "分组",
       key: "pool_status",
       dataIndex: "pool_status",
-      width: 96,
+      width: 88,
       sortOrder: drillSort.columnKey === "pool_status" ? drillSort.order : null,
       sortDirections: ["ascend", "descend"],
       sorter: (a, b, order) =>
@@ -432,11 +432,11 @@ export function TrendEvaluationSection() {
       }
     },
     {
-      title: "周初生效 T",
+      title: "周初 T",
       key: "trend_level",
       dataIndex: "trend_level",
       align: "center",
-      width: 102,
+      width: 78,
       sortOrder: drillSort.columnKey === "trend_level" ? drillSort.order : null,
       sortDirections: ["ascend", "descend"],
       sorter: (a, b) => trendLevelRank(a.trend_level) - trendLevelRank(b.trend_level),
@@ -486,7 +486,7 @@ export function TrendEvaluationSection() {
       key: "weekly_return",
       dataIndex: "weekly_return",
       align: "right",
-      width: 94,
+      width: 86,
       sortOrder: drillSort.columnKey === "weekly_return" ? drillSort.order : null,
       sortDirections: ["descend", "ascend"],
       sorter: (a, b) => a.weekly_return - b.weekly_return,
@@ -497,7 +497,7 @@ export function TrendEvaluationSection() {
       key: "excess_return",
       dataIndex: "excess_return",
       align: "right",
-      width: 100,
+      width: 92,
       sortOrder: drillSort.columnKey === "excess_return" ? drillSort.order : null,
       sortDirections: ["descend", "ascend"],
       sorter: (a, b, order) =>
@@ -505,11 +505,11 @@ export function TrendEvaluationSection() {
       render: (value?: number | null) => <span className={pnlClassName(value)}>{formatExcessPct(value)}</span>
     },
     {
-      title: "周后最新 T",
+      title: "周后 T",
       key: "next_trend_level",
       dataIndex: "next_trend_level",
       align: "center",
-      width: 104,
+      width: 84,
       sortOrder: drillSort.columnKey === "next_trend_level" ? drillSort.order : null,
       sortDirections: ["ascend", "descend"],
       sorter: (a, b, order) =>
@@ -878,7 +878,7 @@ export function TrendEvaluationSection() {
                         hideOnSinglePage: filteredItems.length <= 10,
                         size: "small"
                       }}
-                      scroll={{ x: 820 }}
+                      scroll={{ x: 720 }}
                       onChange={(pag, _filters, sorter, extra) => {
                         const nextSorter = Array.isArray(sorter) ? sorter[0] : sorter;
                         setDrillSort({
