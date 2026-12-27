@@ -341,18 +341,43 @@
   width: 172px;
 }
 
-.trend-eval-stock-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.trend-eval-stock-link {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: fit-content;
+  min-width: 0;
   max-width: 100%;
-  white-space: nowrap;
+  line-height: 1.35;
+  color: var(--ll-text);
+  text-decoration: none;
 }
 
-.trend-eval-stock-cell a {
-  min-width: 0;
+.trend-eval-stock-link:hover .trend-eval-stock-name,
+.trend-eval-stock-link:focus-visible .trend-eval-stock-name {
+  color: var(--ll-accent);
+}
+
+.trend-eval-stock-link:focus-visible {
+  outline: 2px solid var(--ll-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.trend-eval-stock-name {
+  color: var(--ll-text);
+  font-size: var(--ll-fs-body);
+  font-weight: 500;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: color 0.12s ease;
+}
+
+.trend-eval-stock-code {
+  color: var(--ll-muted);
+  font-size: var(--ll-fs-micro);
+  font-variant-numeric: tabular-nums;
 }
 
 .trend-eval-group-cell {

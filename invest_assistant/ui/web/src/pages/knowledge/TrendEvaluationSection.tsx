@@ -383,14 +383,18 @@ export function TrendEvaluationSection() {
     {
       title: "标的",
       key: "stock",
-      width: 144,
+      width: 104,
       render: (_, record) => (
-        <span className="trend-eval-stock-cell">
-          <Link to={`/stock-analysis/stocks/${record.stock_id}`} onClick={(e) => e.stopPropagation()}>
-            <strong>{record.stock_name}</strong>
-          </Link>
-          <span className="trend-eval-card-sub">{record.stock_code}</span>
-        </span>
+        <Link
+          to={`/stock-analysis/stocks/${record.stock_id}`}
+          className="trend-eval-stock-link"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <span className="trend-eval-stock-name" title={record.stock_name}>
+            {record.stock_name}
+          </span>
+          <span className="trend-eval-stock-code">{record.stock_code}</span>
+        </Link>
       )
     },
     {
@@ -878,7 +882,7 @@ export function TrendEvaluationSection() {
                         hideOnSinglePage: filteredItems.length <= 10,
                         size: "small"
                       }}
-                      scroll={{ x: 720 }}
+                      scroll={{ x: 680 }}
                       onChange={(pag, _filters, sorter, extra) => {
                         const nextSorter = Array.isArray(sorter) ? sorter[0] : sorter;
                         setDrillSort({
