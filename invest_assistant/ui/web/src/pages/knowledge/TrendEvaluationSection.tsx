@@ -1,6 +1,7 @@
-import { EditOutlined, InfoCircleOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Alert, Button, Divider, Empty, Segmented, Select, Space, Spin, Table, Tag, Tooltip } from "antd";
+import { EditOutlined, InfoCircleOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
+import { Alert, Button, Divider, Empty, Input, Segmented, Select, Space, Spin, Table, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import type { SortOrder } from "antd/es/table/interface";
 import ReactECharts from "echarts-for-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -8,6 +9,7 @@ import { apiErrorDetail } from "../../api/client";
 import { listKnowledgeResearchers, type KnowledgeResearcher } from "../../api/knowledge";
 import { getTrendEvaluation } from "../../api/stockAnalysis";
 import { useLiuliTheme } from "../../app/theme";
+import { CountLabel } from "../../components/common/CountLabel";
 import { DataPanel } from "../../components/common/DataPanel";
 import { useAsyncData } from "../../hooks/useAsyncData";
 import type { TrendEvaluationItem, TrendEvaluationRead } from "../../types/api";
@@ -16,30 +18,43 @@ import { ResearcherEditModal } from "./ResearcherEditModal";
 import {
   buildCumulativeLineOption,
   buildWeeklyBarOption,
+  compareNullableNumber,
+  countDrillBuckets,
+  describeLevelShift,
   filterDrillItems,
   findRevisionWeekKey,
   formatExcessPct,
   formatRatePct,
+  formatShortDate,
   formatSignedPct,
   formatWeekLabel,
   groupExcess,
   groupReturn,
-  isMisjudgmentItem,
   levelAvgWeeklyExcess,
   levelCumulative,
   levelCumulativeExcess,
   matrixCellHeatBg,
   pickSummaryKpis,
   pnlTone,
+  significantDeviationKind,
   SMALL_SAMPLE_THRESHOLD,
   SMALL_WINDOW_SAMPLES,
   SMALL_WINDOW_WEEKS,
+  snapshotAgeDays,
+  sortDrillItemsDefault,
+  STALE_SNAPSHOT_DAYS,
+  trendLevelRank,
   weekSpread,
   type EvalChartMode,
   type EvalDrillFilter,
   type EvalMetric
 } from "./trendEvaluationModel";
 import "./trendEvaluation.css";
+
+type DrillSortState = {
+  columnKey: string | null;
+  order: SortOrder;
+};
 
 const ALL_RESEARCHERS = "__all__";
 const DEFAULT_VALIDITY_DAYS = 28;
@@ -86,6 +101,10 @@ export function TrendEvaluationSection() {
   const [activeWeekKey, setActiveWeekKey] = useState<string | null>(null);
   const [selectedLevel, setSelectedLevel] = useState<string | null>(null);
   const [drillFilter, setDrillFilter] = useState<EvalDrillFilter>("all");
+  const [drillQuery, setDrillQuery] = useState<string>("");
+  const [drillSort, setDrillSort] = useState<DrillSortState>({ columnKey: null, order: null });
+  const [drillPage, setDrillPage] = useState<number>(1);
+  const [drillPageSize, setDrillPageSize] = useState<number>(10);
   const [selectedStockId, setSelectedStockId] = useState<number | null>(null);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const autoPickedRef = useRef(false);
@@ -202,10 +221,36 @@ export function TrendEvaluationSection() {
     }));
   }, [data, chartMode, activeWeek, metric]);
 
-  const filteredItems = useMemo(
-    () => (activeWeek ? filterDrillItems(activeWeek.items, selectedLevel, drillFilter) : []),
-    [activeWeek, selectedLevel, drillFilter]
+  const drillCounts = useMemo(
+    () =>
+      activeWeek
+        ? countDrillBuckets(activeWeek.items, selectedLevel, drillQuery)
+        : { all: 0, miss_high: 0, miss_low: 0 },
+    [activeWeek, selectedLevel, drillQuery]
   );
+
+  const filteredItems = useMemo(
+    () =>
+      activeWeek
+        ? sortDrillItemsDefault(filterDrillItems(activeWeek.items, selectedLevel, drillFilter, drillQuery), drillFilter)
+        : [],
+    [activeWeek, selectedLevel, drillFilter, drillQuery]
+  );
+
+  useEffect(() => {
+    setDrillPage(1);
+  }, [activeWeek?.week_key, selectedLevel, drillFilter, drillQuery, selectedCode]);
+
+  function handleDrillFilterChange(next: EvalDrillFilter) {
+    setDrillFilter(next);
+    if (next === "miss_high") {
+      setDrillSort({ columnKey: "excess_return", order: "ascend" });
+    } else if (next === "miss_low") {
+      setDrillSort({ columnKey: "excess_return", order: "descend" });
+    } else {
+      setDrillSort({ columnKey: null, order: null });
+    }
+  }
 
   useEffect(() => {
     if (!filteredItems.length) {
@@ -343,63 +388,146 @@ export function TrendEvaluationSection() {
     {
       title: "标的",
       key: "stock",
-      width: 190,
+      width: 164,
       render: (_, record) => {
-        const missHigh = isMisjudgmentItem(record, "miss_high");
-        const missLow = isMisjudgmentItem(record, "miss_low");
+        const deviation = significantDeviationKind(record);
         return (
-          <Space size={6} wrap>
+          <span className="trend-eval-stock-cell">
             <Link to={`/stock-analysis/stocks/${record.stock_id}`} onClick={(e) => e.stopPropagation()}>
               <strong>{record.stock_name}</strong>
             </Link>
             <span className="trend-eval-card-sub">{record.stock_code}</span>
-            {missHigh && <Tag color="orange">高评跑输</Tag>}
-            {missLow && <Tag color="blue">低评反弹</Tag>}
-          </Space>
+            {deviation === "miss_high" && (
+              <Tooltip
+                title={
+                  record.excess_return != null
+                    ? "高评显著跑输（超额 ≤ −3pct）"
+                    : "高评显著下跌（周涨跌 ≤ −3%）"
+                }
+              >
+                <span className="trend-eval-deviation-dot is-miss-high" aria-label="高评显著跑输" />
+              </Tooltip>
+            )}
+            {deviation === "miss_low" && (
+              <Tooltip
+                title={
+                  record.excess_return != null
+                    ? "低评显著反弹（超额 ≥ +3pct）"
+                    : "低评显著反弹（周涨跌 ≥ +3%）"
+                }
+              >
+                <span className="trend-eval-deviation-dot is-miss-low" aria-label="低评显著反弹" />
+              </Tooltip>
+            )}
+          </span>
         );
       }
     },
     {
       title: "周初生效 T",
+      key: "trend_level",
       dataIndex: "trend_level",
       align: "center",
-      width: 90,
-      render: (value: string) => <Tag color={levelTagColor(value)}>{value}</Tag>
-    },
-    {
-      title: "快照日 / 阶段",
-      key: "snapshot",
-      width: 165,
-      render: (_, record) => (
-        <span className="trend-eval-card-sub">
-          {record.research_date}
-          {record.stock_stage ? ` · ${record.stock_stage}` : ""}
-        </span>
+      width: 102,
+      sortOrder: drillSort.columnKey === "trend_level" ? drillSort.order : null,
+      sortDirections: ["ascend", "descend"],
+      sorter: (a, b) => trendLevelRank(a.trend_level) - trendLevelRank(b.trend_level),
+      render: (value: string) => (
+        <Tag color={levelTagColor(value)} className="trend-eval-level-tag">
+          {value}
+        </Tag>
       )
     },
     {
+      title: "阶段 / 赛道",
+      key: "stage_track",
+      render: (_, record) => {
+        const shortDate = formatShortDate(record.research_date);
+        const ageDays = snapshotAgeDays(record.research_date, activeWeek?.snapshot_cutoff);
+        const stale = ageDays !== null && ageDays > STALE_SNAPSHOT_DAYS;
+        return (
+          <div className="trend-eval-stage-cell">
+            <div className="trend-eval-stage-main" title={record.stock_stage || undefined}>
+              {record.stock_stage || "—"}
+            </div>
+            <div className="trend-eval-stage-meta">
+              {record.main_track && (
+                <>
+                  <span className="trend-eval-stage-track" title={record.main_track}>
+                    {record.main_track}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                </>
+              )}
+              {stale ? (
+                <Tooltip title={`沿用旧快照：${record.research_date}（距周初已 ${ageDays} 天）`}>
+                  <span className="trend-eval-stage-date trend-eval-date-stale">{shortDate}</span>
+                </Tooltip>
+              ) : (
+                <span className="trend-eval-stage-date" title={`快照日 ${record.research_date}`}>
+                  {shortDate}
+                </span>
+              )}
+            </div>
+          </div>
+        );
+      }
+    },
+    {
       title: "周涨跌",
+      key: "weekly_return",
       dataIndex: "weekly_return",
       align: "right",
-      width: 92,
+      width: 96,
+      sortOrder: drillSort.columnKey === "weekly_return" ? drillSort.order : null,
+      sortDirections: ["descend", "ascend"],
+      sorter: (a, b) => a.weekly_return - b.weekly_return,
       render: (value: number) => <strong className={pnlClassName(value)}>{formatSignedPct(value)}</strong>
     },
     {
       title: "超额300",
+      key: "excess_return",
       dataIndex: "excess_return",
       align: "right",
-      width: 96,
+      width: 102,
+      sortOrder: drillSort.columnKey === "excess_return" ? drillSort.order : null,
+      sortDirections: ["descend", "ascend"],
+      sorter: (a, b, order) =>
+        compareNullableNumber(a.excess_return, b.excess_return, order, a.weekly_return - b.weekly_return),
       render: (value?: number | null) => <span className={pnlClassName(value)}>{formatExcessPct(value)}</span>
     },
     {
       title: "周后最新 T",
+      key: "next_trend_level",
       dataIndex: "next_trend_level",
       align: "center",
-      width: 90,
+      width: 106,
+      sortOrder: drillSort.columnKey === "next_trend_level" ? drillSort.order : null,
+      sortDirections: ["ascend", "descend"],
+      sorter: (a, b, order) =>
+        compareNullableNumber(
+          a.next_trend_level ? trendLevelRank(a.next_trend_level) : null,
+          b.next_trend_level ? trendLevelRank(b.next_trend_level) : null,
+          order,
+          trendLevelRank(a.trend_level) - trendLevelRank(b.trend_level)
+        ),
       render: (value: string | null | undefined, record) => {
-        if (!value) return "—";
-        const changed = value !== record.trend_level;
-        return changed ? <Tag color="processing">{value}</Tag> : <span className="trend-eval-card-sub">{value}</span>;
+        const shift = describeLevelShift(record.trend_level, value);
+        if (shift.direction === "up") {
+          return (
+            <Tag color="blue" className="trend-eval-shift-tag">
+              {shift.label}
+            </Tag>
+          );
+        }
+        if (shift.direction === "down") {
+          return (
+            <Tag color="orange" className="trend-eval-shift-tag">
+              {shift.label}
+            </Tag>
+          );
+        }
+        return <span className="trend-eval-card-sub">{shift.label}</span>;
       }
     }
   ];
@@ -699,16 +827,26 @@ export function TrendEvaluationSection() {
                         {filteredItems.length} / {activeWeek.total_stocks} 只
                       </span>
                     </Space>
-                    <Space size={6} wrap>
+                    <Space size={8} wrap>
+                      <Input
+                        allowClear
+                        size="small"
+                        prefix={<SearchOutlined />}
+                        placeholder="标的 / 代码 / 赛道"
+                        aria-label="搜索成分股"
+                        className="trend-eval-drill-search"
+                        value={drillQuery}
+                        onChange={(e) => setDrillQuery(e.target.value)}
+                      />
                       <Segmented
                         size="small"
                         value={drillFilter}
                         options={[
-                          { label: "全部", value: "all" },
-                          { label: "高评跑输", value: "miss_high" },
-                          { label: "低评反弹", value: "miss_low" }
+                          { label: <CountLabel label="全部" count={drillCounts.all} />, value: "all" },
+                          { label: <CountLabel label="高评跑输" count={drillCounts.miss_high} />, value: "miss_high" },
+                          { label: <CountLabel label="低评反弹" count={drillCounts.miss_low} />, value: "miss_low" }
                         ]}
-                        onChange={(val) => setDrillFilter(val as EvalDrillFilter)}
+                        onChange={(val) => handleDrillFilterChange(val as EvalDrillFilter)}
                       />
                       {selectedLevel && (
                         <Button size="small" onClick={() => setSelectedLevel(null)}>
@@ -724,8 +862,26 @@ export function TrendEvaluationSection() {
                       size="small"
                       columns={drillColumns}
                       dataSource={filteredItems}
-                      pagination={{ defaultPageSize: 8, hideOnSinglePage: true }}
-                      scroll={{ x: 720 }}
+                      pagination={{
+                        current: drillPage,
+                        pageSize: drillPageSize,
+                        pageSizeOptions: [10, 20, 50],
+                        showSizeChanger: true,
+                        hideOnSinglePage: filteredItems.length <= 10,
+                        size: "small"
+                      }}
+                      scroll={{ x: 740 }}
+                      onChange={(pag, _filters, sorter, extra) => {
+                        const nextSorter = Array.isArray(sorter) ? sorter[0] : sorter;
+                        setDrillSort({
+                          columnKey: nextSorter?.order ? String(nextSorter.columnKey ?? nextSorter.field ?? "") : null,
+                          order: nextSorter?.order ?? null
+                        });
+                        setDrillPage(extra.action === "sort" ? 1 : (pag.current ?? 1));
+                        if (pag.pageSize && pag.pageSize !== drillPageSize) {
+                          setDrillPageSize(pag.pageSize);
+                        }
+                      }}
                       rowClassName={(record) =>
                         `trend-eval-level-row${inspectedItem?.stock_id === record.stock_id ? " is-selected" : ""}`
                       }
