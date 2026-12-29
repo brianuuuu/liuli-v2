@@ -183,7 +183,8 @@ export function buildPortfolioTreemapOption(
       itemStyle: {
         borderColor: theme === "dark" ? "#17191d" : "#ffffff",
         borderWidth: 2,
-        gapWidth: 2
+        gapWidth: 2,
+        borderRadius: 8
       },
       emphasis: {
         itemStyle: {

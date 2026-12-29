@@ -8,6 +8,9 @@ type TreemapSeries = {
   silent: boolean;
   sort: string;
   breadcrumb: { show: boolean };
+  itemStyle: {
+    borderRadius: number;
+  };
   data: Array<{
     name: string;
     value: number;
@@ -101,6 +104,14 @@ describe("portfolio treemap option", () => {
       sort: "desc",
       breadcrumb: { show: false }
     }));
+  });
+
+  it("rounds treemap tile corners", () => {
+    const light = firstSeries(buildPortfolioTreemapOption([], "light"));
+    const dark = firstSeries(buildPortfolioTreemapOption([], "dark"));
+
+    expect(light.itemStyle.borderRadius).toBe(8);
+    expect(dark.itemStyle.borderRadius).toBe(8);
   });
 });
 
