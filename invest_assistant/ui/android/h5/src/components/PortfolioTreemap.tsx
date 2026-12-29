@@ -98,7 +98,7 @@ export function PortfolioTreemap({
   }, [items]);
 
   return (
-    <div className="portfolio-treemap" aria-label="持仓热力图">
+    <div className="portfolio-treemap" aria-label="持仓一览">
       <div className="portfolio-treemap__canvas" ref={canvasRef} aria-hidden="true" />
       {onSelect ? hits.map((hit) => (
         <button

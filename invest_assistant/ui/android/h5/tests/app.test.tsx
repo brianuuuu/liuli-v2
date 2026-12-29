@@ -12,7 +12,7 @@ import { resetTasksViewState } from "../src/pages/tasksViewState";
 
 vi.mock("../src/components/PortfolioTreemap", () => ({
   PortfolioTreemap: ({ items }: { items: Array<{ name: string; weight?: number | null; dayPct?: number | null }> }) => (
-    <div aria-label="持仓热力图">{items.map((item) => `${item.name}:${item.weight ?? "--"}:${item.dayPct ?? "--"}`).join("、")}</div>
+    <div aria-label="持仓一览">{items.map((item) => `${item.name}:${item.weight ?? "--"}:${item.dayPct ?? "--"}`).join("、")}</div>
   )
 }));
 
@@ -2236,7 +2236,8 @@ describe("mobile H5 app", () => {
 
     const selector = await screen.findByRole("heading", { name: "组合选择" });
     const today = screen.getByRole("heading", { name: "今日表现" });
-    const treemap = screen.getByRole("heading", { name: "持仓热力图" });
+    const treemap = screen.getByRole("heading", { name: "持仓一览" });
+    const recentAdvice = screen.getByRole("heading", { name: "最近建议" });
     const recentTrades = screen.getByRole("heading", { name: "最近调仓" });
     const tradeEntry = screen.getByRole("button", { name: "记调仓" });
     const totalValue = screen.getByText("总市值");
@@ -2245,14 +2246,15 @@ describe("mobile H5 app", () => {
     expect(screen.queryByText("年度盈亏")).not.toBeInTheDocument();
     expect(totalValue.compareDocumentPosition(today) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(today.compareDocumentPosition(treemap) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(treemap.compareDocumentPosition(recentTrades) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(recentTrades.compareDocumentPosition(selector) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(treemap.compareDocumentPosition(selector) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(selector.compareDocumentPosition(recentAdvice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(recentAdvice.compareDocumentPosition(recentTrades) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(tradeEntry).toHaveClass("floating-button");
     expect(screen.queryByRole("heading", { name: "标的市值占比" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("刷新标的组合")).not.toBeInTheDocument();
-    // 标的组合卡片已去掉，仓位占比和涨跌都交给持仓热力图
+    // 标的组合卡片已去掉，仓位占比和涨跌都交给持仓一览
     expect(screen.queryByRole("heading", { name: "标的组合" })).not.toBeInTheDocument();
-    expect(screen.getByLabelText("持仓热力图")).toHaveTextContent("宁德时代:40:1.2、贵州茅台:30:-0.8、缺失行情:--:--");
+    expect(screen.getByLabelText("持仓一览")).toHaveTextContent("宁德时代:40:1.2、贵州茅台:30:-0.8、缺失行情:--:--");
 
     fireEvent.click(screen.getByRole("button", { name: "成长组合" }));
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).includes("/api/portfolios/overview?portfolio_id=7"))).toBe(true));
@@ -2402,9 +2404,9 @@ describe("mobile H5 app", () => {
     fireEvent.click(portfolioTab);
     await waitFor(() => expect(portfolioTab).toHaveAttribute("aria-selected", "true"));
 
-    expect(await screen.findByRole("heading", { name: "持仓热力图" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "持仓一览" })).toBeInTheDocument();
     expect(screen.getByText("暂无持仓数据")).toBeInTheDocument();
-    expect(screen.queryByLabelText("持仓热力图")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("持仓一览")).not.toBeInTheDocument();
   });
 
   it.each([

@@ -592,7 +592,7 @@ function PortfolioDashboard({ active }: { active: boolean }) {
             <span className={(summary?.day_pct ?? 0) >= 0 ? "positive" : "negative"}>{formatSigned(summary?.day_pct, "%")}</span>
           </div>
         </SectionCard>
-        <SectionCard title="持仓热力图">
+        <SectionCard title="持仓一览">
           {treemapItems.length ? (
             <Suspense fallback={<LoadingState />}>
               <PortfolioTreemap
@@ -606,19 +606,11 @@ function PortfolioDashboard({ active }: { active: boolean }) {
             </Suspense>
           ) : <EmptyState title="暂无持仓数据" />}
         </SectionCard>
-        <SectionCard title="最近调仓">
-          {trades.isError ? <ErrorState onRetry={() => void trades.refetch()} /> : trades.data?.length ? (
-            <div className="recent-trades">
-              {trades.data.map((item) => (
-                <div className="recent-trade" key={item.id}>
-                  <time>{item.change_date.slice(5)}</time>
-                  <strong>{item.stock_name || item.stock_code}{portfolioId === null && item.portfolio_name ? <small>{item.portfolio_name}</small> : null}</strong>
-                  <span className={item.quantity_after === 0 ? "" : valueTone(item.quantity_delta)}>{tradeDeltaLabel(item)}</span>
-                  <em>{item.researcher_name || item.researcher_code || (item.reason_type ? REASON_TYPE_LABELS[item.reason_type] ?? item.reason_type : "—")}</em>
-                </div>
-              ))}
-            </div>
-          ) : <EmptyState title={trades.isLoading ? "加载中" : "暂无调仓记录"} />}
+        <SectionCard title="组合选择">
+          <div className="portfolio-segments" role="group" aria-label="组合选择">
+            <button type="button" className={portfolioId === null ? "is-active" : ""} onClick={() => setPortfolioId(null)}>全部</button>
+            {overview.data?.portfolio_options?.map((item) => <button type="button" className={portfolioId === item.id ? "is-active" : ""} onClick={() => setPortfolioId(item.id)} key={item.id}>{item.name}</button>)}
+          </div>
         </SectionCard>
         <SectionCard title="最近建议">
           {advice.isError ? <ErrorState onRetry={() => void advice.refetch()} /> : advice.data?.length ? (
@@ -643,6 +635,20 @@ function PortfolioDashboard({ active }: { active: boolean }) {
             </div>
           ) : <EmptyState title={advice.isLoading ? "加载中" : "近 10 天暂无调仓建议"} />}
         </SectionCard>
+        <SectionCard title="最近调仓">
+          {trades.isError ? <ErrorState onRetry={() => void trades.refetch()} /> : trades.data?.length ? (
+            <div className="recent-trades">
+              {trades.data.map((item) => (
+                <div className="recent-trade" key={item.id}>
+                  <time>{item.change_date.slice(5)}</time>
+                  <strong>{item.stock_name || item.stock_code}{portfolioId === null && item.portfolio_name ? <small>{item.portfolio_name}</small> : null}</strong>
+                  <span className={item.quantity_after === 0 ? "" : valueTone(item.quantity_delta)}>{tradeDeltaLabel(item)}</span>
+                  <em>{item.researcher_name || item.researcher_code || (item.reason_type ? REASON_TYPE_LABELS[item.reason_type] ?? item.reason_type : "—")}</em>
+                </div>
+              ))}
+            </div>
+          ) : <EmptyState title={trades.isLoading ? "加载中" : "暂无调仓记录"} />}
+        </SectionCard>
         {active ? createPortal(
           <FloatingAddButton
             label="记调仓"
@@ -653,12 +659,6 @@ function PortfolioDashboard({ active }: { active: boolean }) {
           />,
           document.body
         ) : null}
-        <SectionCard title="组合选择">
-          <div className="portfolio-segments" role="group" aria-label="组合选择">
-            <button type="button" className={portfolioId === null ? "is-active" : ""} onClick={() => setPortfolioId(null)}>全部</button>
-            {overview.data?.portfolio_options?.map((item) => <button type="button" className={portfolioId === item.id ? "is-active" : ""} onClick={() => setPortfolioId(item.id)} key={item.id}>{item.name}</button>)}
-          </div>
-        </SectionCard>
       </div>
     </PullToRefresh>
   );

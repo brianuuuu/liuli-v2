@@ -59,7 +59,7 @@ describe("PortfolioTreemap tile interaction", () => {
       />
     );
 
-    const root = screen.getByLabelText("持仓热力图");
+    const root = screen.getByLabelText("持仓一览");
     expect(root).not.toHaveAttribute("data-swipe-ignore");
     expect(container.querySelector("[data-swipe-ignore]")).toBeNull();
 

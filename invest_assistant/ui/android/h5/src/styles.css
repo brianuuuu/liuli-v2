@@ -394,7 +394,7 @@ html:not(.pager-dragging) .today-portfolio-card:active { background: var(--blue-
   background: var(--panel-soft);
   color: var(--text);
 }
-/* 组合页右下角有悬浮胶囊，底部留白防止滚到底时遮住「组合选择」。 */
+/* 组合页右下角有悬浮胶囊，底部留白防止滚到底时遮住「最近调仓」。 */
 .portfolio-dashboard-mobile { padding-bottom: 48px; }
 .portfolio-day-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .portfolio-day-row span { padding: 10px; border-radius: 8px; background: var(--panel-soft); font-size: 17px; font-weight: 680; font-variant-numeric: tabular-nums; text-align: center; }
