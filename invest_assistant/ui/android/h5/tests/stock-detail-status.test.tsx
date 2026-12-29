@@ -54,7 +54,7 @@ describe("StockDetailPage status picker", () => {
     vi.unstubAllGlobals();
   });
 
-  it("opens an anchored dropdown without extra arrow icons and updates pool status preserving fields", async () => {
+  it("opens aligned pill options excluding the active status and updates pool status preserving fields", async () => {
     let currentStatus = "focused";
     const putBodies: unknown[] = [];
 
@@ -81,19 +81,19 @@ describe("StockDetailPage status picker", () => {
     fireEvent.click(trigger);
 
     const menu = screen.getByRole("menu", { name: "修改标的分组" });
-    const items = within(menu).getAllByRole("menuitemradio");
-    expect(items.map((el) => el.textContent)).toEqual(["重点跟踪", "候选", "观察"]);
-    expect(within(menu).getByRole("menuitemradio", { name: "重点跟踪" })).toHaveAttribute("aria-checked", "true");
+    const items = within(menu).getAllByRole("menuitem");
+    expect(items.map((el) => el.textContent)).toEqual(["候选", "观察"]);
+    expect(within(menu).queryByText("重点跟踪")).not.toBeInTheDocument();
     expect(within(menu).queryByText("归档")).not.toBeInTheDocument();
 
-    // 点当前分组直接收起，不发请求
-    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "重点跟踪" }));
+    // 再次点击原胶囊直接收起，不发请求
+    fireEvent.click(trigger);
     expect(screen.queryByRole("menu", { name: "修改标的分组" })).not.toBeInTheDocument();
     expect(putBodies).toHaveLength(0);
 
     // 重新展开并切换到「观察」
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "观察" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "观察" }));
 
     await waitFor(() => expect(screen.getByRole("button", { name: "标的分组：观察" })).toBeInTheDocument());
     expect(putBodies).toEqual([{
@@ -103,6 +103,10 @@ describe("StockDetailPage status picker", () => {
       reason: "核心物流",
       track_ids: [3, 8]
     }]);
+
+    // 切换后再展开，此时下方对齐显示「重点跟踪」「候选」
+    fireEvent.click(screen.getByRole("button", { name: "标的分组：观察" }));
+    expect(within(screen.getByRole("menu", { name: "修改标的分组" })).getAllByRole("menuitem").map((el) => el.textContent)).toEqual(["重点跟踪", "候选"]);
   });
 
   it("closes the dropdown on outside pointerdown and native back without leaving the page", async () => {

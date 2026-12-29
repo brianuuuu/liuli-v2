@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Check, ChevronRight, ExternalLink } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, ExternalLink } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
@@ -203,6 +203,8 @@ function StockStatusMenu({ detail, status }: { detail: StockDetail; status: stri
     mutation.mutate(nextStatus);
   };
 
+  const otherOptions = EDITABLE_POOL_STATUS_OPTIONS.filter((option) => option.value !== status);
+
   return (
     <div className="stock-status-picker" ref={pickerRef}>
       <button
@@ -218,22 +220,17 @@ function StockStatusMenu({ detail, status }: { detail: StockDetail; status: stri
       </button>
       {open ? (
         <div className="stock-status-menu" role="menu" aria-label="修改标的分组" data-swipe-ignore="true">
-          {EDITABLE_POOL_STATUS_OPTIONS.map((option) => {
-            const active = option.value === status;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="menuitemradio"
-                aria-checked={active}
-                className={`stock-status-menu__item${active ? " is-active" : ""}`}
-                onClick={() => selectStatus(option.value)}
-              >
-                <span>{option.label}</span>
-                {active ? <Check size={14} strokeWidth={2.4} aria-hidden="true" /> : null}
-              </button>
-            );
-          })}
+          {otherOptions.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="menuitem"
+              className={`stock-status stock-status--${poolStatusTone(option.value)} stock-status-menu__item`}
+              onClick={() => selectStatus(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
         </div>
       ) : null}
       {error ? <p className="form-error stock-status-picker__error" role="alert">{error}</p> : null}
