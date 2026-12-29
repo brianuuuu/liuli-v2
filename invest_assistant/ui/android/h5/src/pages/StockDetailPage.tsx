@@ -1,11 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ChevronRight, ExternalLink } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowDown, ArrowUp, Check, ChevronRight, ExternalLink } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { ApiError } from "../api/client";
 import { mobileApi } from "../api/mobileApi";
 import { HorizontalTabPager, type HorizontalTabPagerHandle } from "../components/HorizontalTabPager";
 import { OVERVIEW_TREND_CHART_HEIGHT } from "../components/stockCharts";
-import { EmptyState, ErrorState, ListRow, LoadingState, SectionCard } from "../components/Ui";
+import { EmptyState, ErrorState, ListRow, LoadingState, SectionCard, useSheetDismiss } from "../components/Ui";
 import { MaterialCard, materialDetailPath } from "../components/MaterialCard";
 import { ScoreContinuityDetails } from "./ScoreContinuityDetails";
 import {
@@ -14,7 +15,7 @@ import {
   filterDisclosures
 } from "../../../../shared/disclosurePresentation";
 import { scoreDelta } from "../../../../shared/scoreContinuity";
-import { poolStatusLabel, poolStatusTone } from "./stockPoolGroups";
+import { EDITABLE_POOL_STATUS_OPTIONS, poolStatusLabel, poolStatusTone, type EditablePoolStatus } from "./stockPoolGroups";
 import {
   DEFAULT_STOCK_DETAIL_SECTION,
   STOCK_DETAIL_SECTIONS,
@@ -131,6 +132,115 @@ function ProfileDelta({ direction }: { direction?: OverviewTrend["direction"] })
   );
 }
 
+function StockStatusMenu({ detail, status }: { detail: StockDetail; status: string }) {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
+
+  useSheetDismiss(open, () => setOpen(false));
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const mutation = useMutation({
+    mutationFn: (nextStatus: EditablePoolStatus) => {
+      const pool = detail.pool;
+      const write = {
+        stock_id: detail.stock.id,
+        status: nextStatus,
+        source: pool?.source ?? "manual",
+        reason: pool?.reason ?? null,
+        track_ids: pool?.track_ids ?? detail.tracks
+          .filter((item) => item.status !== "disabled" && item.track?.id != null)
+          .map((item) => item.track!.id!)
+      };
+      return pool?.id ? mobileApi.updateStockPoolItem(pool.id, write) : mobileApi.createStockPoolItem(write);
+    },
+    onSuccess: (updated) => {
+      setError(null);
+      queryClient.setQueryData<StockDetail>(["stock-detail", detail.stock.id], (current) => (
+        current
+          ? {
+              ...current,
+              pool: {
+                ...(current.pool ?? {}),
+                id: updated.id,
+                stock_id: updated.stock_id,
+                status: updated.status,
+                source: updated.source,
+                reason: updated.reason,
+                track_ids: updated.track_ids ?? current.pool?.track_ids ?? []
+              }
+            }
+          : current
+      ));
+      void queryClient.invalidateQueries({ queryKey: ["stock-detail", detail.stock.id] });
+      void queryClient.invalidateQueries({ queryKey: ["stock-pool"] });
+    },
+    onError: (err) => {
+      setError(err instanceof ApiError ? err.detail ?? err.message : "分组更新失败");
+    }
+  });
+
+  const selectStatus = (nextStatus: EditablePoolStatus) => {
+    setOpen(false);
+    if (nextStatus === status || mutation.isPending) return;
+    setError(null);
+    mutation.mutate(nextStatus);
+  };
+
+  return (
+    <div className="stock-status-picker" ref={pickerRef}>
+      <button
+        type="button"
+        className={`stock-status stock-status--${poolStatusTone(status)} stock-status--interactive`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`标的分组：${poolStatusLabel(status)}`}
+        disabled={mutation.isPending}
+        onClick={() => setOpen((current) => !current)}
+      >
+        {poolStatusLabel(status)}
+      </button>
+      {open ? (
+        <div className="stock-status-menu" role="menu" aria-label="修改标的分组" data-swipe-ignore="true">
+          {EDITABLE_POOL_STATUS_OPTIONS.map((option) => {
+            const active = option.value === status;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={active}
+                className={`stock-status-menu__item${active ? " is-active" : ""}`}
+                onClick={() => selectStatus(option.value)}
+              >
+                <span>{option.label}</span>
+                {active ? <Check size={14} strokeWidth={2.4} aria-hidden="true" /> : null}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      {error ? <p className="form-error stock-status-picker__error" role="alert">{error}</p> : null}
+    </div>
+  );
+}
+
 /**
  * 档案头：顶部标题栏只写“标的详情”，这张卡负责公司名、代码、状态、赛道和三项关键指标。
  * 三项指标和标的池卡片的三个角标一一对应：趋势、评级、三年空间。
@@ -151,7 +261,7 @@ function StockProfile({ detail, trends }: { detail: StockDetail; trends: Overvie
           <h2>{detail.stock.stock_name?.trim() || code || "未命名标的"}</h2>
           {code ? <p>{code}</p> : null}
         </div>
-        {status ? <span className={`stock-status stock-status--${poolStatusTone(status)}`}>{poolStatusLabel(status)}</span> : null}
+        {status ? <StockStatusMenu detail={detail} status={status} /> : null}
       </div>
       {tracks.length ? (
         <div className="stock-profile__tracks">

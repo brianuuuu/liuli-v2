@@ -776,6 +776,41 @@ html:not(.pager-dragging) .pool-card:active { background: var(--blue-soft); tran
 .stock-status--watching { background: #fff3e0; color: #b45309; }
 .stock-status--archived { color: var(--subtle); }
 :root[data-theme="dark"] .stock-status--watching { background: #2a2113; color: #f59e0b; }
+.stock-status-picker { position: relative; flex: 0 0 auto; text-align: right; }
+/* 胶囊外观不变，借透明伪元素外延触控热区，点击更稳 */
+.stock-status--interactive { position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: opacity .12s ease; }
+.stock-status--interactive::after { position: absolute; inset: -8px -6px; content: ""; }
+.stock-status--interactive:active { opacity: .76; }
+.stock-status-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  min-width: 112px;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: var(--float-shadow);
+}
+.stock-status-menu__item {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.stock-status-menu__item:active { background: var(--panel-soft); }
+.stock-status-menu__item.is-active { background: var(--blue-soft); color: var(--blue); font-weight: 620; }
+.stock-status-picker__error { max-width: 140px; margin: 4px 0 0; font-size: 11px; }
 /* 状态分档与排序共一行：左边分档可横向滚动，右边排序定宽不被挤压。 */
 .track-filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .track-filter-bar .pill-segments { flex: 1 1 auto; min-width: 0; margin: -7px 0; }

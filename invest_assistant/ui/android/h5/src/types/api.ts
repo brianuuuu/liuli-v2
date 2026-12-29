@@ -411,7 +411,14 @@ export type StockDetail = {
     market?: string | null;
     status?: string | null;
   };
-  pool?: { status?: string | null } | null;
+  pool?: {
+    id?: number | null;
+    stock_id?: number | null;
+    status?: string | null;
+    source?: string | null;
+    reason?: string | null;
+    track_ids?: number[];
+  } | null;
   summary?: {
     track_count?: number;
     material_count?: number;
@@ -434,7 +441,7 @@ export type StockDetail = {
     report_period?: string | null;
     source_url?: string | null;
   }>;
-  tracks: Array<{ id: number; track?: { id?: number; name?: string | null } | null }>;
+  tracks: Array<{ id: number; status?: string | null; track?: { id?: number; name?: string | null } | null }>;
   // 笔记经标签归属到标的：笔记打的标签绑定在这只股票上就算。
   notes: KnowledgeNote[];
 };
@@ -457,6 +464,9 @@ export type StockPoolItem = {
   /** 新财报出来后估值、评分、趋势没研究全时才有，卡片据此挂红点。 */
   earnings_follow_up?: { report_period: string; publish_date: string; missing: string[] } | null;
   status: string;
+  source?: string | null;
+  reason?: string | null;
+  track_ids?: number[];
   tracks?: StockPoolTrack[];
   created_at?: string | null;
   updated_at?: string | null;

@@ -50,6 +50,13 @@ export type NoteWrite = {
 
 export type MarketRankingType = "all" | "track" | "stock";
 export type MarketRankingWindow = "24h" | "7d" | "30d";
+export type StockPoolWrite = {
+  stock_id: number;
+  status: string;
+  source?: string;
+  reason?: string | null;
+  track_ids?: number[];
+};
 
 export const mobileApi = {
   async login(username: string, password: string) {
@@ -84,6 +91,10 @@ export const mobileApi = {
   stockScores: (stockId: number) => apiClient.get<StockScoreSnapshot[]>(`/api/stock-analysis/stocks/${stockId}/scores`),
   stockPool: (limit = 100) =>
     apiClient.get<StockPoolItem[]>("/api/stock-analysis/pool", { limit }),
+  createStockPoolItem: (write: StockPoolWrite) =>
+    apiClient.post<StockPoolItem>("/api/stock-analysis/pool", write),
+  updateStockPoolItem: (poolId: number, write: StockPoolWrite) =>
+    apiClient.put<StockPoolItem>(`/api/stock-analysis/pool/${poolId}`, write),
   stockMaterials: (offset = 0, limit = 20) =>
     apiClient.get<MaterialPageDto<StockMaterial>>("/api/stock-analysis/materials", { status: "confirmed", offset, limit }),
   stockMaterialDetail: (materialId: number) =>

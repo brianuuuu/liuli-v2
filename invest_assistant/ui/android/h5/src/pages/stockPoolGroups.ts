@@ -1,6 +1,7 @@
 import type { StockPoolItem } from "../types/api";
 
 export type PoolStatusKey = "all" | "focused" | "watching" | "candidate";
+export type EditablePoolStatus = Exclude<PoolStatusKey, "all">;
 
 /** 归档 = 软删除，等同回收站，不进"全部"也不进任何默认列表。 */
 const ARCHIVED_POOL_STATUS = "archived";
@@ -15,6 +16,10 @@ export const POOL_STATUS_OPTIONS: { value: PoolStatusKey; label: string }[] = [
   { value: "candidate", label: "候选" },
   { value: "watching", label: "观察" }
 ];
+
+export const EDITABLE_POOL_STATUS_OPTIONS: { value: EditablePoolStatus; label: string }[] = POOL_STATUS_OPTIONS.filter(
+  (item): item is { value: EditablePoolStatus; label: string } => item.value !== "all"
+);
 
 /** 状态徽章的文案口径与 Web 标的池一致，比筛选项多一个归档：详情页仍可能打开已归档的标的。 */
 const POOL_STATUS_LABELS: Record<string, string> = {
