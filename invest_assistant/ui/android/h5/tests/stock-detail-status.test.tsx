@@ -123,4 +123,16 @@ describe("StockDetailPage status picker", () => {
     window.dispatchEvent(new CustomEvent("liuli:back"));
     await waitFor(() => expect(screen.queryByRole("menu", { name: "修改标的分组" })).not.toBeInTheDocument());
   });
+
+  it("resets vertical scroll position to top when entering stock detail from a scrolled page", async () => {
+    document.documentElement.scrollTop = 260;
+    document.body.scrollTop = 260;
+    vi.stubGlobal("fetch", vi.fn(async () => json(makeDetail("focused"))));
+
+    renderStockDetail();
+
+    await screen.findByRole("heading", { name: "顺丰控股" });
+    expect(document.documentElement.scrollTop).toBe(0);
+    expect(document.body.scrollTop).toBe(0);
+  });
 });

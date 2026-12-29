@@ -12,10 +12,13 @@ import { nativeBridge, requestAppBack } from "../native/bridge";
 import { formatDateTime, formatModule, plainMarkdownText } from "../utils/format";
 
 export function DetailFrame({ title, action, className, children }: { title: string; action?: React.ReactNode; className?: string; children: React.ReactNode }) {
+  const { key: locationKey } = useLocation();
   useLayoutEffect(() => {
     document.documentElement.scrollLeft = 0;
     document.body.scrollLeft = 0;
-  }, []);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [locationKey]);
   return <main className={className ? `detail-page ${className}` : "detail-page"}><header className="detail-header"><button type="button" aria-label="返回" onClick={requestAppBack}><ArrowLeft /></button><h1>{title}</h1>{action ?? <span />}</header><div className="detail-content">{children}</div></main>;
 }
 
