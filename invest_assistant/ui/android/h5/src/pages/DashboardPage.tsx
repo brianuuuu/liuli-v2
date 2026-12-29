@@ -1,6 +1,6 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpDown, ChevronRight } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { mobileApi, type MarketRankingType, type MarketRankingWindow } from "../api/mobileApi";
@@ -558,10 +558,19 @@ function PortfolioDashboard({ active }: { active: boolean }) {
       if (resizeTimer !== null) window.clearTimeout(resizeTimer);
     };
   }, [active, overview.data]);
+  const treemapItems = useMemo(
+    () => (overview.data?.pie_items ?? []).map((item) => ({
+      stockId: item.stock_id,
+      name: item.label,
+      marketValue: item.market_value,
+      weight: item.weight,
+      dayPct: item.day_pct
+    })),
+    [overview.data?.pie_items]
+  );
   if (overview.isLoading) return <LoadingState />;
   if (overview.isError) return <ErrorState onRetry={() => void overview.refetch()} />;
   const summary = overview.data?.summary;
-  const pieItems = overview.data?.pie_items ?? [];
   return (
     <PullToRefresh
       ariaLabel="组合页下拉刷新"
@@ -584,14 +593,16 @@ function PortfolioDashboard({ active }: { active: boolean }) {
           </div>
         </SectionCard>
         <SectionCard title="持仓热力图">
-          {pieItems.length ? (
+          {treemapItems.length ? (
             <Suspense fallback={<LoadingState />}>
-              <PortfolioTreemap items={pieItems.map((item) => ({
-                name: item.label,
-                marketValue: item.market_value,
-                weight: item.weight,
-                dayPct: item.day_pct
-              }))} />
+              <PortfolioTreemap
+                items={treemapItems}
+                onSelect={(item) => {
+                  if (!item.stockId) return;
+                  rememberPortfolioScroll(window.scrollY);
+                  navigate(`/stocks/${item.stockId}`);
+                }}
+              />
             </Suspense>
           ) : <EmptyState title="暂无持仓数据" />}
         </SectionCard>

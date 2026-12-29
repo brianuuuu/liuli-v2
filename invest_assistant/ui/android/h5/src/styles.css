@@ -336,7 +336,10 @@ html.horizontal-tab-pager-document body { touch-action: pan-y; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 .hero-number { display: block; margin: 8px 0 4px; font-size: 27px; }
 /* 容器越接近正方形，按仓位切出的块越接近方块，小仓位也放得下名字；按宽度自适应，宽屏封顶 */
-.portfolio-treemap { width: 100%; min-width: 0; aspect-ratio: 1 / 1; max-height: 420px; }
+.portfolio-treemap { position: relative; width: 100%; min-width: 0; aspect-ratio: 1 / 1; max-height: 420px; }
+.portfolio-treemap__canvas { width: 100%; height: 100%; pointer-events: none; }
+.portfolio-treemap__hit { position: absolute; padding: 0; border-radius: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background .12s ease; }
+html:not(.pager-dragging) .portfolio-treemap__hit:active { background: rgba(0, 0, 0, .14); }
 .pull-to-refresh { position: relative; min-width: 0; }
 .pull-to-refresh__indicator {
   position: absolute;

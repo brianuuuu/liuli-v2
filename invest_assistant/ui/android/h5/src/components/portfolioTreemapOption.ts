@@ -1,6 +1,7 @@
 import type { EChartsCoreOption } from "echarts/core";
 
 export type PortfolioTreemapItem = {
+  stockId?: number | null;
   name: string;
   marketValue: number;
   weight?: number | null;

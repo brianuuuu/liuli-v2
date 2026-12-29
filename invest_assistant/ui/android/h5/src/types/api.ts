@@ -493,8 +493,8 @@ export type PortfolioOverview = {
     month_pnl?: number | null;
     year_pnl?: number | null;
   };
-  allocation_rows?: Array<{ label: string; market_value: number; weight?: number | null; current_price?: number | null; quote_time?: string | null; day_pct?: number | null }>;
-  pie_items?: Array<{ label: string; market_value: number; weight?: number | null; current_price?: number | null; quote_time?: string | null; day_pct?: number | null }>;
+  allocation_rows?: Array<{ stock_id?: number | null; label: string; market_value: number; weight?: number | null; current_price?: number | null; quote_time?: string | null; day_pct?: number | null }>;
+  pie_items?: Array<{ stock_id?: number | null; label: string; market_value: number; weight?: number | null; current_price?: number | null; quote_time?: string | null; day_pct?: number | null }>;
 };
 export type PortfolioPositionRow = {
   id: number;

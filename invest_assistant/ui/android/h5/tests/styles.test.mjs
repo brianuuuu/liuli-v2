@@ -118,6 +118,8 @@ describe("mobile card elevation", () => {
     expect(treemapRule).toMatch(/aspect-ratio:\s*1 \/ 1;/);
     expect(treemapRule).toMatch(/max-height:\s*420px;/);
     expect(treemapRule).not.toMatch(/position:\s*(fixed|sticky|absolute)/);
+    expect(styles).toMatch(/\.portfolio-treemap__canvas\s*\{[^}]*pointer-events:\s*none;/s);
+    expect(styles).toMatch(/\.portfolio-treemap__hit\s*\{[^}]*border-radius:\s*8px;/s);
   });
 
   it("keeps page pull refresh scoped and out of permanent layout flow", () => {
