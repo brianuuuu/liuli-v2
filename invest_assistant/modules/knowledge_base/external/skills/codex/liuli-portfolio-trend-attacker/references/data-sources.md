@@ -5,6 +5,7 @@
 | 需求 | 首选 | 补充 |
 |---|---|---|
 | 身份规则 | 琉璃knowledge_base.get_researcher_profile | 不用旧profile或001替代 |
+| 投资笔记与赛道 | knowledge_base.list_notes / get_stock_profile(tracks,notes) / track_discovery.get_track_detail(notes) | 仅合并有效「投资」组笔记，按id去重；排除归档赛道 |
 | 持仓资金数量 | portfolio.get_overview | 真实组合ID核对，不由旧报告推现金 |
 | 股票ID | stock_analysis.list_pool | Tushare stock_basic确认证券与ts_code，不混用ID |
 | 个股日K | stock_analysis.get_daily_bars，limit=800 | Tushare stk_factor/stk_factor_pro明确qfq字段；否则daily+adj_factor |

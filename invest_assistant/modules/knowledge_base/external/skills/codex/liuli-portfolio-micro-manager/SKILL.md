@@ -38,10 +38,10 @@ description: Use when the user asks 琉璃组合微操大师 for gradual portfol
 
 ### 核对投资笔记与主线
 
-- T 为研究截止日（北京时间）。先调 `knowledge_base.list_notes(group_name="投资", start_date=T-59, end_date=T)` 读近60个自然日全部笔记，含无标签和跨赛道观点。日期传 YYYY-MM-DD，按 `offset += count` 翻至 `has_more=false`。
-- 逐股调 `stock_analysis.get_stock_profile(stock_id, sections=["valuation","tracks","notes"], history_limit=100)` 取持仓个股近360天笔记。按有效关联的 `track_id` 去重，调 `track_discovery.get_track_detail(track_id, sections=["notes"], list_limit=100)` 取赛道近180天笔记，核对最新赛道研判及日期。
-- 仅合并截止时已知的有效「投资」组笔记，按 `id` 去重。按创建日距 T 的自然日数安排核验优先级（0–7 天 100%、8–15 天 90%、16–30 天 80%、31–60 天 65%、61–90 天 50%、91–180 天 35%、181–360 天 20%），不计入星级。查询失败或窗口内未取全须说明缺口。
-- 核对上期 `continuity_note`，续记有明确期限且仍有效的预测（编号、创建日、期限），跨窗按创建日回查，期内优先，到期仅复盘。主线取舍或观点分歧在 `core_logic` 简述依据与仓位含义，有相关笔记时注明编号及支持或反驳的证据。
+- T 为资讯/研究截止时刻（`news_as_of`）对应的北京自然日。先调 `knowledge_base.list_notes(group_name="投资", start_date=T-59, end_date=T)` 读近60个自然日全部笔记，含无标签和跨赛道观点。日期传 YYYY-MM-DD，按 `offset += count` 翻至 `has_more=false`。
+- 逐股调 `stock_analysis.get_stock_profile(stock_id, sections=["valuation","tracks","notes"], history_limit=100)` 取持仓个股近360天笔记。按有效关联且未归档（`tracks[]` 中 `status="active"` 且 `track.status!="archived"`）的 `track_id` 去重，调 `track_discovery.get_track_detail(track_id, sections=["notes"], list_limit=100)` 取赛道近180天笔记，核对最新赛道研判及日期。
+- 仅合并截止时已知的有效「投资」组笔记，按 `id` 去重。按创建日距 T 的自然日数分级核验（近15天高优先、16–60天常规核验、61–360天作背景参考；期内有效预测不受此衰减），不计入星级。查询失败或窗口内未取全（如个股/赛道返回 `notes_total` 大于返回条数，或分组分页未翻至 `has_more=false`）须说明缺口。
+- 先调 `portfolio.list_adjust_advice_reviews(researcher_code="portfolio_001", limit=10, ...)` 取上期 `continuity_note`（单组合传 `portfolio_id`，全组合传 `aggregate_only=true`，第六步直接复用），续记有明确期限且仍有效的预测（编号、创建日、期限），跨窗按创建日回查，期内优先，到期仅复盘。主线取舍或观点分歧在 `core_logic` 简述依据与仓位含义，有相关笔记时注明编号及支持或反驳的证据。
 
 ## 四、取得行情与数据校验
 
@@ -91,7 +91,7 @@ description: Use when the user asks 琉璃组合微操大师 for gradual portfol
 
 ### 历史记录取数与连续性核对
 
-- 调用 `portfolio.list_adjust_advice_reviews(researcher_code="portfolio_001", limit=10, ...)` 读取最近 10 份报告、大盘/信号/风险历史评估（`market_review`、`signal_stats`、`risk_stats`）：**单组合传 `portfolio_id`，全部组合合计口径传 `aggregate_only=true`**，不使用其他研究员统计替代。10 份不足以覆盖近 20 个交易日时，用 `report_library.list_reports(q=报告标题关键词, limit, offset)` 与实际 `report_id` 调 `read_report_content` 补查（不猜 `report_kind` 枚举，列表失败不等于无历史）。
+- 复用第三步取得的最近 10 份报告及大盘/信号/风险历史评估（`market_review`、`signal_stats`、`risk_stats`；未取到时补调 `portfolio.list_adjust_advice_reviews(researcher_code="portfolio_001", limit=10, ...)`，**单组合传 `portfolio_id`，全部组合合计口径传 `aggregate_only=true`**），不使用其他研究员统计替代。10 份不足以覆盖近 20 个交易日时，用 `report_library.list_reports(q=报告标题关键词, limit, offset)` 与实际 `report_id` 调 `read_report_content` 补查（不猜 `report_kind` 枚举，列表失败不等于无历史）。
 - 调用 `portfolio.list_position_changes(portfolio_id, stock_id, start_date, end_date, limit)` 核对实际调仓（全组合省略 `portfolio_id`，日期 `YYYY-MM-DD`，倒序且无 `offset`）。该接口仅记数量变动与理由、无成交价或费用，须与当前总览交叉核对，不将触及参考价或系统未确认建议当作真实成交。
 - 缺历史资料时如实写入 `continuity_note` 并继续基于现有证据分析。仅当存在可用历史且多轮分批进度难以核对时，才引入 Public Equity Investing 的 `thesis-tracker` 方法。
 

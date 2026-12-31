@@ -55,9 +55,9 @@ description: 使用琉璃组合趋势进攻师（portfolio_002）分析已有持
 
 ### 核对投资笔记与主线
 
-- T 为研究截止日（北京时间）。先调 `knowledge_base.list_notes(group_name="投资", start_date=T-59, end_date=T)` 读近60个自然日全部笔记，含无标签和跨赛道观点。日期传 YYYY-MM-DD，按 `offset += count` 翻至 `has_more=false`。
-- 逐股调 `stock_analysis.get_stock_profile(stock_id, sections=["tracks","notes"], history_limit=100)` 取持仓个股近360天笔记。按有效关联的 `track_id` 去重，调 `track_discovery.get_track_detail(track_id, sections=["notes"], list_limit=100)` 取赛道近180天笔记，核对最新赛道研判及日期。
-- 仅合并截止时已知的有效「投资」组笔记，按 `id` 去重。按创建日距 T 的自然日数安排核验优先级（0–7 天 100%、8–15 天 90%、16–30 天 80%、31–60 天 65%、61–90 天 50%、91–180 天 35%、181–360 天 20%），不计入星级。查询失败或窗口内未取全须说明缺口。
+- T 为资讯/研究截止时刻（`news_as_of`）对应的北京自然日。先调 `knowledge_base.list_notes(group_name="投资", start_date=T-59, end_date=T)` 读近60个自然日全部笔记，含无标签和跨赛道观点。日期传 YYYY-MM-DD，按 `offset += count` 翻至 `has_more=false`。
+- 逐股调 `stock_analysis.get_stock_profile(stock_id, sections=["tracks","notes"], history_limit=100)` 取持仓个股近360天笔记。按有效关联且未归档（`tracks[]` 中 `status="active"` 且 `track.status!="archived"`）的 `track_id` 去重，调 `track_discovery.get_track_detail(track_id, sections=["notes"], list_limit=100)` 取赛道近180天笔记，核对最新赛道研判及日期。
+- 仅合并截止时已知的有效「投资」组笔记，按 `id` 去重。按创建日距 T 的自然日数分级核验（近15天高优先、16–60天常规核验、61–360天作背景参考；期内有效预测不受此衰减），不计入星级。查询失败或窗口内未取全（如个股/赛道返回 `notes_total` 大于返回条数，或分组分页未翻至 `has_more=false`）须说明缺口。
 - 核对上期 `continuity_note`，续记有明确期限且仍有效的预测（编号、创建日、期限），跨窗按创建日回查，期内优先，到期仅复盘。主线取舍或观点分歧在 `core_logic` 简述依据与仓位含义，有相关笔记时注明编号及支持或反驳的证据。
 
 ## 三、取数校验与全持仓量价筛查
