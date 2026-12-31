@@ -1,3 +1,5 @@
+from datetime import date
+
 from invest_assistant.modules.basic.mcp.auth import McpClientConfig
 from invest_assistant.modules.basic.mcp.service import execute_read_tool, execute_write_tool
 from invest_assistant.modules.knowledge_base import service as knowledge_service
@@ -10,6 +12,24 @@ def get_researcher_profile(*, db, client: McpClientConfig, researcher: str) -> d
         tool_name="knowledge_base.get_researcher_profile",
         arguments={"researcher": researcher},
         handler=knowledge_service.get_researcher_profile_bundle,
+    )
+
+
+def list_notes(
+    *, db, client: McpClientConfig, start_date: date, end_date: date,
+    group_name: str | None = None, group_id: int | None = None,
+    limit: int = 50, offset: int = 0,
+) -> dict:
+    return execute_read_tool(
+        db=db,
+        client=client,
+        tool_name="knowledge_base.list_notes",
+        arguments={
+            "group_name": group_name, "group_id": group_id,
+            "start_date": start_date, "end_date": end_date,
+            "limit": limit, "offset": offset,
+        },
+        handler=knowledge_service.list_group_notes,
     )
 
 

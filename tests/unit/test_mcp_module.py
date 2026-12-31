@@ -1,7 +1,8 @@
 import json
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -296,11 +297,15 @@ def test_mcp_upload_research_feedback_writes_report_and_feedback(tmp_path, monke
     from invest_assistant.modules.basic.mcp.auth import McpClientConfig
     from invest_assistant.modules.basic.mcp.tools.knowledge_base import upload_research_feedback
     from invest_assistant.modules.basic.report_library.models import Report
-    from invest_assistant.modules.knowledge_base.models import KnowledgeResearchFeedback
+    from invest_assistant.modules.knowledge_base.models import KnowledgeResearcher, KnowledgeResearchFeedback
 
     monkeypatch.chdir(tmp_path)
     SessionLocal = make_session()
     db = SessionLocal()
+    db.add(KnowledgeResearcher(
+        researcher_code="analyst_001", display_name="标的评级师", profile_path="external/researchers/analyst_001/profile.md",
+    ))
+    db.flush()
     client = McpClientConfig(
         name="codex",
         enabled=True,
@@ -660,6 +665,7 @@ def test_mcp_tools_list_exposes_chinese_descriptions_and_encoding_instruction(mo
     schemas = {item["name"]: item["inputSchema"]["properties"] for item in tools_response.json()["result"]["tools"]}
     assert {"researcher_code", "start_date", "end_date", "aggregate_only"} <= schemas["portfolio.list_adjust_advice_reviews"].keys()
     assert "researcher_code" in schemas["portfolio.list_position_changes"]
+    assert {"group_name", "group_id", "start_date", "end_date", "limit", "offset"} <= schemas["knowledge_base.list_notes"].keys()
     assert "knowledge_base.list_researchers" not in schemas
     tools = {item["name"]: item["description"] for item in tools_response.json()["result"]["tools"]}
     assert "信息流" in tools["market_radar.search_source_items"]
@@ -773,6 +779,65 @@ def _note_client(allowed: list[str] | None = None):
         max_result_limit=50,
         local_only=True,
     )
+
+
+def test_mcp_list_notes_filters_before_pagination_and_includes_both_beijing_dates():
+    from invest_assistant.modules.basic.mcp.tools.knowledge_base import list_notes
+    from invest_assistant.modules.knowledge_base.models import KnowledgeNote, KnowledgeNoteGroup
+    from invest_assistant.shared.time_utils import BEIJING_TZ
+
+    db = make_session()()
+    db.add_all([KnowledgeNoteGroup(id=1, name="投资"), KnowledgeNoteGroup(id=2, name="投资备忘")])
+    start = datetime(2026, 12, 1, tzinfo=BEIJING_TZ)
+    after = datetime(2026, 12, 3, tzinfo=BEIJING_TZ)
+    tick = timedelta(microseconds=1)
+
+    def note(key, when, group_id=1, status="active"):
+        return KnowledgeNote(id=key, group_id=group_id, status=status, created_at=when,
+                             title="判断", content=f"观点{key}", note_type="mcp")
+
+    db.add_all([
+        note(1, after - tick), note(2, after - tick), note(3, start),
+        note(4, start - tick), note(5, after), note(6, start, 2), note(7, start, None),
+        note(8, start, status="archived"),
+    ])
+    db.flush()
+    args = dict(db=db, client=_note_client(["knowledge_base.list_notes"]),
+                start_date=start.date(), end_date=date(2026, 12, 2), limit=1)
+    first = list_notes(**args, group_name=" 投资 ")
+    assert first["total"] == 3 and first["count"] == 1 and first["has_more"] and first["truncated"]
+    assert first["items"][0]["group"]["id"] == 1
+    assert first["items"][0]["content"] == "观点2"
+    assert list_notes(**args, group_id=1, offset=1)["items"][0]["id"] == 1
+    last = list_notes(**args, group_id=1, offset=2)
+    assert last["items"][0]["id"] == 3 and not last["has_more"]
+
+
+def test_mcp_list_notes_rejects_ambiguous_or_unauthorized_access():
+    from invest_assistant.modules.basic.mcp.tools.knowledge_base import list_notes
+    from invest_assistant.modules.knowledge_base.models import KnowledgeNoteGroup
+
+    db = make_session()()
+    db.add_all([KnowledgeNoteGroup(id=1, name="同名"), KnowledgeNoteGroup(id=2, name="同名"),
+                KnowledgeNoteGroup(id=3, name="旧组", status="archived")])
+    db.flush()
+    day = date(2026, 12, 1)
+    args = dict(db=db, start_date=day, end_date=day)
+    with pytest.raises(PermissionError):
+        list_notes(**args, client=_note_client(), group_id=1)
+    args["client"] = _note_client(["knowledge_base.list_notes"])
+    for selector in ({}, {"group_name": " "}, {"group_name": "同名"}, {"group_id": 1, "group_name": "同名"}):
+        with pytest.raises(ValueError):
+            list_notes(**args, **selector)
+    for selector in ({"group_name": "不存在"}, {"group_id": 3}):
+        with pytest.raises(FileNotFoundError):
+            list_notes(**args, **selector)
+    assert list_notes(**args, group_id=1)["total"] == 0
+    with pytest.raises(ValueError):
+        list_notes(**args, group_id=1, offset=-1)
+    args["end_date"] = day - timedelta(days=1)
+    with pytest.raises(ValueError):
+        list_notes(**args, group_id=1)
 
 
 def test_mcp_create_note_lands_ungrouped_with_source_marked(tmp_path, monkeypatch):

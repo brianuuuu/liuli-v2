@@ -104,6 +104,11 @@ MCP_TOOL_DESCRIPTIONS = {
         "读取完整研究员 profile，包括简介、价值观和方法论三段正文。"
         "支持 researcher 按展示名称、researcher_code 或 ID 精确匹配。"
     ),
+    "knowledge_base.list_notes": (
+        "按有效分组精确查询笔记，group_name（如投资）和 group_id 二选一，重名用 ID。"
+        "start_date、end_date 必填（YYYY-MM-DD），按北京时间创建日筛选，含首尾两日。"
+        "按创建时间、ID 倒序分页，has_more 为真时将 offset 增加 count 继续查询。"
+    ),
     "knowledge_base.create_note": (
         "写一条短笔记到知识库。一条笔记只放一个观点，尽量 30 字以内，说不完说明是两个观点，分两次写。"
         "参数只有 content，正文就是标题；不接受分组和标签参数，笔记统一落到未分组，"
@@ -379,6 +384,23 @@ def _register_tools(server: FastMCP) -> None:
             "knowledge_base.get_researcher_profile",
             {"researcher": researcher},
             knowledge_base.get_researcher_profile,
+        )
+
+    @server.tool(name="knowledge_base.list_notes", description=MCP_TOOL_DESCRIPTIONS["knowledge_base.list_notes"])
+    def mcp_knowledge_base_list_notes(
+        ctx: Context, start_date: date, end_date: date,
+        group_name: str | None = None, group_id: int | None = None,
+        limit: int = 50, offset: int = 0,
+    ) -> dict:
+        return _run_tool(
+            ctx,
+            "knowledge_base.list_notes",
+            {
+                "group_name": group_name, "group_id": group_id,
+                "start_date": start_date, "end_date": end_date,
+                "limit": limit, "offset": offset,
+            },
+            knowledge_base.list_notes,
         )
 
     @server.tool(name="knowledge_base.create_note", description=MCP_TOOL_DESCRIPTIONS["knowledge_base.create_note"])

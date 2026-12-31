@@ -103,6 +103,7 @@
 | `stock_analysis.get_daily_bars` | 只读 | low | 列表 | `stock_analysis.service.list_cached_stock_daily_bars` |
 | `stock_analysis.get_index_daily_bars` | 只读 | low | 列表 | `stock_analysis.service.list_cached_market_index_daily_bars` |
 | `knowledge_base.get_researcher_profile` | 只读 | low | 单体 | `knowledge_base.service.get_researcher_profile_bundle` |
+| `knowledge_base.list_notes` | 只读 | medium | 分页 | `knowledge_base.service.list_group_notes` |
 | `knowledge_base.upload_research_feedback` | 写入 | medium | 单体 | `knowledge_base.service.upload_research_feedback` |
 | `report_library.list_reports` | 只读 | low | 分页 | `report_library.service.list_reports_page` |
 | `report_library.read_report_content` | 只读 | medium | 单体 | `report_library.service.resolve_report_path` |
@@ -394,6 +395,18 @@
 | `data.created_at` / `updated_at` | string | 创建与更新时间 |
 
 研究员不存在抛 `[NOT_FOUND]`，`researcher` 为空抛 `[INVALID_ARGUMENT]`。微操外部任务预先使用 portfolio_001（组合微操大师）或 portfolio_002（组合趋势进攻师），平台不增加枚举工具。
+
+### 4.9.1 knowledge_base.list_notes
+
+按分组和创建日期查询有效笔记，须在客户端 `allowed_tools` 显式授权。
+
+| 参数 | 说明 |
+|---|---|
+| `group_name` / `group_id` | 二选一。名称去首尾空格后精确匹配，多个有效分组同名时改用 ID。不存在或已归档返回 `NOT_FOUND`。 |
+| `start_date` / `end_date` | 均必填，YYYY-MM-DD，北京时间含首尾日。查单日传相同日期。 |
+| `limit` / `offset` | 默认 50 / 0，受客户端上限约束。按 `created_at`、`id` 降序，`has_more` 为真时按实际 `count` 递增偏移。 |
+
+返回分页信封，`items` 包含笔记 ID、标题、正文、分组、标签和创建、更新时间。分组内无标签的笔记也会返回。
 
 ### 4.10 knowledge_base.upload_research_feedback
 

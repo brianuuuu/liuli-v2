@@ -1389,7 +1389,7 @@ market_radar.search_source_items      market_radar.get_hotwords        market_ra
 track_discovery.list_tracks           track_discovery.get_track_detail
 stock_analysis.list_pool              stock_analysis.get_stock_profile stock_analysis.get_daily_bars（≤ 800 根）
 stock_analysis.get_index_daily_bars（主要指数日K，≤ 800 根）
-knowledge_base.get_researcher_profile
+knowledge_base.get_researcher_profile  knowledge_base.list_notes（有效分组、北京时间创建日期范围、分页）
 report_library.list_reports           report_library.read_report_content
 portfolio.get_overview                portfolio.list_position_changes（≤ 200）
 portfolio.list_adjust_advice_reviews

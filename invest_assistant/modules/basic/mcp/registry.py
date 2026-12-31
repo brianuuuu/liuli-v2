@@ -59,6 +59,11 @@ TOOL_REGISTRY: dict[str, dict[str, object]] = {
         "risk_level": "low",
         "service_name": "knowledge_base.service.get_researcher_profile_bundle",
     },
+    "knowledge_base.list_notes": {
+        "read_only": True,
+        "risk_level": "medium",
+        "service_name": "knowledge_base.service.list_group_notes",
+    },
     "knowledge_base.create_note": {
         "read_only": False,
         "risk_level": "medium",

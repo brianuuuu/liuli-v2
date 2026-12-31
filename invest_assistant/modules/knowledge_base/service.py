@@ -4,7 +4,7 @@ import json
 import re
 import zipfile
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +17,7 @@ from invest_assistant.modules.basic.report_library.content import (
     extract_trailing_json_payload as _extract_trailing_json_payload,
 )
 
-from invest_assistant.shared.time_utils import utc_now
+from invest_assistant.shared.time_utils import BEIJING_TZ, utc_now
 from invest_assistant.modules.basic.report_library import service as report_service
 from invest_assistant.modules.basic.stock_master.models import Stock
 from invest_assistant.modules.knowledge_base.entity_notes import (
@@ -699,6 +699,33 @@ def create_note(db: Session, payload: KnowledgeNoteCreate) -> KnowledgeNote:
     return item
 
 
+def list_group_notes(
+    db: Session, *, start_date: date, end_date: date,
+    group_name: str | None = None, group_id: int | None = None,
+    limit: int = 50, offset: int = 0,
+) -> KnowledgeNotePage:
+    """按唯一的有效分组查询，未命中时不能退回全部笔记。"""
+    if (group_name is None) == (group_id is None):
+        raise ValueError("provide exactly one of group_name or group_id")
+    if start_date > end_date:
+        raise ValueError("start_date must not be after end_date")
+    if offset < 0:
+        raise ValueError("offset must be non-negative")
+    stmt = select(KnowledgeNoteGroup.id).where(KnowledgeNoteGroup.status == "active")
+    if group_name is not None:
+        if not group_name.strip():
+            raise ValueError("group_name must not be blank")
+        stmt = stmt.where(KnowledgeNoteGroup.name == group_name.strip())
+    else:
+        stmt = stmt.where(KnowledgeNoteGroup.id == group_id)
+    ids = db.scalars(stmt.limit(2)).all()
+    if not ids:
+        raise FileNotFoundError("active note group not found")
+    if len(ids) > 1:
+        raise ValueError("ambiguous group_name, use group_id")
+    return list_notes(db, group_id=ids[0], created_range=(start_date, end_date), limit=limit, offset=offset)
+
+
 def list_notes(
     db: Session,
     status: str | None = "active",
@@ -709,6 +736,7 @@ def list_notes(
     offset: int = 0,
     ungrouped: bool = False,
     note_type: str | None = None,
+    created_range: tuple[date, date] | None = None,
 ) -> KnowledgeNotePage:
     """ungrouped 单独一个参数，不能靠 group_id=None 表达。
 
@@ -724,6 +752,13 @@ def list_notes(
         conditions.append(KnowledgeNote.status == status)
     if group_id is not None:
         conditions.append(KnowledgeNote.group_id == group_id)
+    if created_range is not None:
+        start, end = created_range
+        conditions.append(KnowledgeNote.created_at.between(
+            datetime.combine(start, time.min, tzinfo=BEIJING_TZ),
+            datetime.combine(end, time.max, tzinfo=BEIJING_TZ),
+        ))
+        stmt = stmt.order_by(KnowledgeNote.created_at.desc())
     if ungrouped:
         conditions.append(KnowledgeNote.group_id.is_(None))
     if note_type:
