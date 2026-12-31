@@ -83,34 +83,14 @@ enabled = true
   "codex": {
     "enabled": true,
     "token": "long-random-token",
-    "allowed_tools": [
-      "market_radar.search_source_items",
-      "track_discovery.get_track_detail",
-      "stock_analysis.get_stock_profile",
-      "knowledge_base.get_researcher_profile",
-      "knowledge_base.upload_research_feedback",
-      "report_library.read_report_content",
-      "portfolio.get_overview",
-      "report_library.upload_markdown_report"
-    ],
     "max_result_limit": 50,
     "local_only": true,
     "note": "Codex local access"
-  },
-  "opencode": {
-    "enabled": true,
-    "token": "another-long-random-token",
-    "allowed_tools": [
-      "market_radar.search_source_items",
-      "stock_analysis.get_stock_profile"
-    ],
-    "max_result_limit": 50,
-    "local_only": true
   }
 }
 ```
 
-`basic/mcp/auth.py` 读取 `system_config.mcp.clients` 并解析启用且配置了静态 Bearer Token 的 client；Token 命中某个 client 后，再按该 client 的 `allowed_tools` 和全局工具 registry 做交集校验。
+`basic/mcp/auth.py` 读取 `system_config.mcp.clients` 并解析启用且配置了静态 Bearer Token 的 client；个人单用户系统下，Token 命中已启用 client 后默认放行全局工具 registry 内的全部已注册工具（历史 `allowed_tools` 字段兼容保留但不再生效）。
 
 后续只有出现以下需求时，才考虑增加 MCP 表：
 
@@ -204,7 +184,7 @@ display_name: A股标的研究员
 ## 简介 intro
 ```
 
-受控写入工具必须显式加入对应 client 的 `allowed_tools` 后才能调用。第一版仅允许以下受控写入工具：
+受控写入工具统一在全局 `TOOL_REGISTRY` 中显式注册并做业务层边界校验：
 
 ```text
 knowledge_base.upload_research_feedback
@@ -238,7 +218,7 @@ MCP tool wrapper 只做协议层工作；
 错误统一映射成 MCP tool error；
 每次调用必须写入 mcp_debug.log，便于开发期排查 client、tool、入参、耗时、异常；
 文件读取必须走 report_library / disclosure_library 等受控 service；
-任何写入类工具必须单独设计、显式标注 read_only=False 和 risk_level，并由 client allowed_tools 单独放开。
+任何写入类工具必须单独设计、显式标注 read_only=False 和 risk_level。
 ```
 
 正确依赖：
@@ -296,7 +276,6 @@ client_name，不记录 bearer token 明文；
 remote_addr / user_agent / protocol；
 tool_name / read_only / risk_level；
 sanitized_arguments；
-allowed_tools 命中结果；
 调用的业务 service 名称；
 duration_ms / status；
 result_count / result_size / truncated；

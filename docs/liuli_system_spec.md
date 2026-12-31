@@ -247,7 +247,7 @@ MCP_PUBLIC_BASE_URL          MCP 对外地址，推导 host/origin 校验
 
 | config_key | 用途 |
 |---|---|
-| `mcp.clients` | 对外 MCP 客户端 map（token、allowed_tools、max_result_limit） |
+| `mcp.clients` | 对外 MCP 客户端 map（enabled、token、max_result_limit、note） |
 | `mcp.debug_log.enabled` | MCP 调试日志开关 |
 | `ai.debug_log.enabled` | AI 调用调试日志开关 |
 | `tushare-token` / `tushare_token` / `TUSHARE_TOKEN` | Tushare Token，优先于环境变量 |
@@ -1374,8 +1374,8 @@ basic/mcp（auth 鉴权 → registry 权限 → tools/* 包装 → projection �
 
 ```text
 客户端配置在 system_config.mcp.clients（该项须 enabled），按客户端名为键：
-  enabled、token、allowed_tools、max_result_limit（默认 50，上限 100，个别工具单独放宽）、local_only、note；
-token 命中启用的客户端后，与 allowed_tools ∩ 全局 TOOL_REGISTRY 校验；
+  enabled、token、max_result_limit（默认 50，上限 100，个别工具单独放宽）、local_only、note；
+个人单用户系统下，token 命中启用的客户端后默认放行全局 TOOL_REGISTRY 内全部已注册工具（历史 allowed_tools 兼容忽略）；
 local_only 字段保留在配置结构中，当前代码未据此限制来源；
 不新增 MCP 专用表，不使用 OAuth。
 ```
@@ -1395,7 +1395,7 @@ portfolio.get_overview                portfolio.list_position_changes（≤ 200�
 portfolio.list_adjust_advice_reviews
 ```
 
-受控写入工具（必须显式加入客户端 `allowed_tools`）：
+受控写入工具（统一由全局 `TOOL_REGISTRY` 控制边界）：
 
 ```text
 market_radar.import_sentiment_items   舆情批量导入（见 10.3）

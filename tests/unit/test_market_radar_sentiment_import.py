@@ -135,13 +135,12 @@ def test_mcp_import_sentiment_items_is_controlled_write_tool():
     assert metadata["read_only"] is False
     assert metadata["risk_level"] == "medium"
 
-    client = McpClientConfig(
+    disabled = McpClientConfig(
         name="codex",
-        enabled=True,
+        enabled=False,
         token="secret-token",
-        allowed_tools=["market_radar.search_source_items"],
         max_result_limit=50,
         local_only=True,
     )
     with pytest.raises(PermissionError):
-        import_sentiment_items(db=None, client=client, items=[item()])
+        import_sentiment_items(db=None, client=disabled, items=[item()])

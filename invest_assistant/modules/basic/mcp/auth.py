@@ -1,9 +1,10 @@
 import json
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
 
+from invest_assistant.modules.basic.mcp.registry import get_tool_metadata
 from invest_assistant.modules.basic.system_config.models import SystemConfig
 
 MCP_CLIENTS_CONFIG_KEY = "mcp.clients"
@@ -16,7 +17,7 @@ class McpClientConfig:
     name: str
     enabled: bool
     token: str
-    allowed_tools: list[str]
+    allowed_tools: list[str] = field(default_factory=list)
     max_result_limit: int = DEFAULT_MCP_CLIENT_MAX_RESULT_LIMIT
     local_only: bool = True
 
@@ -89,4 +90,5 @@ def extract_bearer_token(authorization: str | None) -> str | None:
 
 
 def is_tool_allowed(client: McpClientConfig, tool_name: str) -> bool:
-    return tool_name in set(client.allowed_tools)
+    """个人系统默认向已启用客户端放行全部已注册工具；历史 allowed_tools 字段兼容保留但不再生效。"""
+    return bool(client.enabled and get_tool_metadata(tool_name) is not None)

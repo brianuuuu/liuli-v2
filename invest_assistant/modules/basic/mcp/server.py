@@ -51,8 +51,7 @@ MCP_TOOL_DESCRIPTIONS = {
         "批量导入社交平台的大V观点到市场雷达信息流，每次最多 200 条。"
         f"每条填 platform（{'/'.join(SENTIMENT_PLATFORMS)}）、author、date（YYYY-MM-DD）、content（最长 2000 字）。"
         "important 可选，标记值得重点关注的观点。"
-        "同平台同作者同正文的重复导入会被跳过，可以整批重导。"
-        "受控写入工具，需加入 allowed_tools。"
+        "同平台同作者同正文的重复导入会被跳过，可以整批重导。受控写入工具。"
     ),
     "market_radar.get_hotwords": (
         "查询市场雷达热词列表，适合按状态或关键词了解当前已沉淀的热点词。"
@@ -114,14 +113,13 @@ MCP_TOOL_DESCRIPTIONS = {
         "参数只有 content，正文就是标题；不接受分组和标签参数，笔记统一落到未分组，"
         "平台会自动按正文匹配已绑定的标的/赛道标签，其余归组和标签由用户在笔记页或待办里调整。正文必须是单行，最长 80 字，更长的内容走 "
         "knowledge_base.upload_research_feedback。同一 client 五分钟内写入相同正文视为重复，"
-        "返回已有笔记而不新建。该工具是受控写入工具，必须显式加入 MCP client allowed_tools。"
+        "返回已有笔记而不新建。该工具是受控写入工具。"
     ),
     "knowledge_base.upload_research_feedback": (
         "上传外部研究回流和 Markdown 报告。参数为 title、markdown、researcher_code、skill_name、"
         "business_module、source、status；business_module 必须落在允许的业务模块白名单内，"
         "researcher_code 必须是已存在的研究员，source 目前只允许 mcp，status 只允许 received/parsed/imported。"
-        "工具会先写入报告库，再创建 knowledge_research_feedback 索引记录。"
-        "该工具是受控写入工具，必须显式加入 MCP client allowed_tools。"
+        "工具会先写入报告库，再创建 knowledge_research_feedback 索引记录。该工具是受控写入工具。"
     ),
     "report_library.list_reports": (
         "查询报告库列表，适合查找 report_library.read_report_content 所需的 report_id。"
@@ -133,7 +131,7 @@ MCP_TOOL_DESCRIPTIONS = {
     ),
     "report_library.upload_markdown_report": (
         "上传 Markdown 报告并写入报告库索引。参数为 title、source_module、markdown；"
-        "保存到 var/reports/{source_module}/YYYY-MM/，仅用于显式 allowlist 放开的受控报告入库。"
+        "保存到 var/reports/{source_module}/YYYY-MM/，用于受控报告入库。"
     ),
     "portfolio.list_position_changes": (
         "查询调仓记录，用于组合复盘：按时间段回看某个组合或全部组合的持仓变动。"
@@ -540,7 +538,6 @@ def _run_tool(ctx: Context, tool_name: str, arguments: dict, handler: Callable) 
                 "read_only": bool((get_tool_metadata(tool_name) or {}).get("read_only")),
                 "risk_level": (get_tool_metadata(tool_name) or {}).get("risk_level"),
                 "sanitized_arguments": _sanitize_arguments_for_log(arguments),
-                "allowed_tools": client.allowed_tools,
                 "service_name": (get_tool_metadata(tool_name) or {}).get("service_name"),
                 "duration_ms": int((perf_counter() - started_at) * 1000),
                 "status": "success",

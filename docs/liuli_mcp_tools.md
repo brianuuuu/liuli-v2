@@ -21,12 +21,9 @@
   "codex": {
     "enabled": true,
     "token": "……",
-    "allowed_tools": [
-      "market_radar.search_source_items",
-      "portfolio.get_overview"
-    ],
     "max_result_limit": 50,
-    "local_only": true
+    "local_only": true,
+    "note": "Codex access"
   }
 }
 ```
@@ -35,11 +32,11 @@
 |---|---|---|---|
 | `enabled` | bool | `true` | 关掉后该客户端所有调用都鉴权失败 |
 | `token` | string | 必填 | Bearer token，缺失或非字符串的客户端条目会被直接忽略 |
-| `allowed_tools` | string[] | `[]` | 工具白名单，**不在名单里的工具一律拒绝**，注册表里存在也不行 |
+| `allowed_tools` | string[] | `[]` | 历史字段，兼容保留但不再生效；已启用客户端默认可使用全部已注册工具 |
 | `max_result_limit` | int | `50` | 该客户端单次返回条数上限，归一化到 1..100 |
 | `local_only` | bool | `true` | 仅解析存储，代码里当前没有据此做来源校验，内网限制靠部署侧 |
 
-鉴权链路：Bearer token → 常量时间比对匹配客户端 → `AccessToken.client_id` 记为客户端名 → 每次工具调用再按客户端名取配置 → 校验工具在 `allowed_tools` 内 → 执行。
+鉴权链路：Bearer token → 常量时间比对匹配已启用客户端 → `AccessToken.client_id` 记为客户端名 → 每次工具调用按客户端名核验启用状态与注册表 → 执行。
 
 ## 2 通用约定
 
@@ -77,7 +74,7 @@
 
 | 前缀 | 触发场景 |
 |---|---|
-| `[FORBIDDEN]` | 客户端未授权、工具不在 `allowed_tools`、工具未注册、工具读写类型与调用入口不符 |
+| `[FORBIDDEN]` | 客户端未授权或已停用、工具未注册、工具读写类型与调用入口不符 |
 | `[NOT_FOUND]` | 标的、赛道、组合、报告、研究员不存在，或报告文件缺失 |
 | `[INVALID_ARGUMENT]` | 参数非法：未知 `sections`、未知 `window_type`、`source_module` 不在白名单、正文超限等 |
 | `[INTERNAL]` | 其余服务端异常 |
@@ -86,7 +83,7 @@
 
 ### 2.4 调用日志
 
-每次调用无论成败都会写 MCP 调用日志：`client_name`、`tool_name`、`read_only`、`risk_level`、`sanitized_arguments`、`allowed_tools`、`service_name`、`duration_ms`、`status`、`result_count`、`result_size`、`truncated`；失败时另记原始的 `error_type`、`error_message`、`stack_trace`（记的是映射前的异常类型）。`markdown` 和 `content` 参数只记录字符数和字节数，不落原文。
+每次调用无论成败都会写 MCP 调用日志：`client_name`、`tool_name`、`read_only`、`risk_level`、`sanitized_arguments`、`service_name`、`duration_ms`、`status`、`result_count`、`result_size`、`truncated`；失败时另记原始的 `error_type`、`error_message`、`stack_trace`（记的是映射前的异常类型）。`markdown` 和 `content` 参数只记录字符数和字节数，不落原文。
 
 ## 3 工具总表
 
@@ -398,7 +395,7 @@
 
 ### 4.9.1 knowledge_base.list_notes
 
-按分组和创建日期查询有效笔记，须在客户端 `allowed_tools` 显式授权。
+按分组和创建日期查询有效笔记。
 
 | 参数 | 说明 |
 |---|---|
@@ -410,7 +407,7 @@
 
 ### 4.10 knowledge_base.upload_research_feedback
 
-受控写入。先把 Markdown 写进报告库，再建 `knowledge_research_feedback` 索引。必须显式加入 `allowed_tools`。
+受控写入。先把 Markdown 写进报告库，再建 `knowledge_research_feedback` 索引。
 
 | 参数 | 类型 | 是否必填 | 默认 | 说明 |
 |---|---|---|---|---|
@@ -485,7 +482,7 @@
 
 ### 4.13 report_library.upload_markdown_report
 
-受控写入。落盘到 `var/reports/{source_module}/YYYY-MM/mcp-upload-YYYYMMDD-HHMMSS.md`，同时建报告索引；客户端不能指定路径或文件名。必须显式加入 `allowed_tools`。
+受控写入。落盘到 `var/reports/{source_module}/YYYY-MM/mcp-upload-YYYYMMDD-HHMMSS.md`，同时建报告索引；客户端不能指定路径或文件名。
 
 | 参数 | 类型 | 是否必填 | 默认 | 说明 |
 |---|---|---|---|---|

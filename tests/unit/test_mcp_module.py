@@ -33,8 +33,8 @@ def add_config(db, key: str, value: str, config_type: str = "json", enabled: boo
     db.commit()
 
 
-def test_mcp_client_config_authenticates_enabled_client_and_allowed_tools():
-    from invest_assistant.modules.basic.mcp.auth import authenticate_token, is_tool_allowed
+def test_mcp_client_config_authenticates_enabled_client_and_allows_all_registered_tools():
+    from invest_assistant.modules.basic.mcp.auth import McpClientConfig, authenticate_token, is_tool_allowed
 
     SessionLocal = make_session()
     db = SessionLocal()
@@ -46,26 +46,34 @@ def test_mcp_client_config_authenticates_enabled_client_and_allowed_tools():
                 "codex": {
                     "enabled": True,
                     "token": "secret-token",
-                    "allowed_tools": ["market_radar.search_source_items"],
                     "max_result_limit": 20,
                     "local_only": True,
+                },
+                "legacy": {
+                    "enabled": True,
+                    "token": "legacy-token",
+                    "allowed_tools": ["market_radar.search_source_items"],
                 },
                 "opencode": {
                     "enabled": False,
                     "token": "disabled-token",
-                    "allowed_tools": ["portfolio.get_overview"],
                 },
             }
         ),
     )
 
     client = authenticate_token(db, "secret-token")
+    legacy = authenticate_token(db, "legacy-token")
 
     assert client is not None
     assert client.name == "codex"
     assert client.max_result_limit == 20
     assert is_tool_allowed(client, "market_radar.search_source_items")
-    assert not is_tool_allowed(client, "portfolio.get_overview")
+    assert is_tool_allowed(client, "portfolio.get_overview")
+    assert is_tool_allowed(client, "knowledge_base.list_notes")
+    assert not is_tool_allowed(client, "unregistered.tool")
+    assert legacy is not None and is_tool_allowed(legacy, "portfolio.get_overview")
+    assert not is_tool_allowed(McpClientConfig(name="off", enabled=False, token="x"), "portfolio.get_overview")
     assert authenticate_token(db, "disabled-token") is None
     assert authenticate_token(db, "unknown-token") is None
 
@@ -140,7 +148,7 @@ def test_mcp_debug_logger_rotates_five_archives_and_masks_token(tmp_path):
     assert log_path.with_name("mcp_debug.log.5").read_text(encoding="utf-8") == "archive-4"
 
 
-def test_mcp_execute_read_tool_enforces_allowlist_and_limit(monkeypatch):
+def test_mcp_execute_read_tool_enforces_registry_enabled_and_limit(monkeypatch):
     from invest_assistant.modules.basic.mcp.auth import McpClientConfig
     from invest_assistant.modules.basic.mcp.registry import TOOL_REGISTRY
     from invest_assistant.modules.basic.mcp.service import execute_read_tool
@@ -155,7 +163,6 @@ def test_mcp_execute_read_tool_enforces_allowlist_and_limit(monkeypatch):
         name="codex",
         enabled=True,
         token="secret-token",
-        allowed_tools=["test.echo"],
         max_result_limit=3,
         local_only=True,
     )
@@ -181,18 +188,12 @@ def test_mcp_execute_read_tool_enforces_allowlist_and_limit(monkeypatch):
     assert result["items"] == [{"id": 0}, {"id": 1}, {"id": 2}]
     assert result["truncated"] is True
 
-    try:
-        execute_read_tool(
-            db=object(),
-            client=client,
-            tool_name="portfolio.get_overview",
-            arguments={},
-            handler=lambda db: {},
-        )
-    except PermissionError as exc:
-        assert "not allowed" in str(exc)
-    else:
-        raise AssertionError("expected PermissionError")
+    with pytest.raises(PermissionError, match="not registered"):
+        execute_read_tool(db=object(), client=client, tool_name="unknown.tool", arguments={}, handler=lambda db: {})
+
+    disabled = McpClientConfig(name="codex", enabled=False, token="secret-token")
+    with pytest.raises(PermissionError, match="not allowed"):
+        execute_read_tool(db=object(), client=disabled, tool_name="test.echo", arguments={}, handler=fake_tool)
 
 
 def test_mcp_upload_markdown_report_writes_file_and_index(tmp_path, monkeypatch):
@@ -241,7 +242,7 @@ def test_mcp_upload_markdown_report_writes_file_and_index(tmp_path, monkeypatch)
     assert content["data"]["content"].startswith("# 组合复盘")
 
 
-def test_mcp_upload_markdown_report_requires_allowlist(tmp_path, monkeypatch):
+def test_mcp_upload_markdown_report_rejects_disabled_client(tmp_path, monkeypatch):
     from invest_assistant.modules.basic.mcp.auth import McpClientConfig
     from invest_assistant.modules.basic.mcp.tools.report_library import upload_markdown_report
 
@@ -249,19 +250,14 @@ def test_mcp_upload_markdown_report_requires_allowlist(tmp_path, monkeypatch):
     db = make_session()()
     client = McpClientConfig(
         name="codex",
-        enabled=True,
+        enabled=False,
         token="secret-token",
-        allowed_tools=["report_library.read_report_content"],
         max_result_limit=50,
         local_only=True,
     )
 
-    try:
+    with pytest.raises(PermissionError, match="not allowed"):
         upload_markdown_report(db=db, client=client, title="报告", source_module="portfolio", markdown="# 报告")
-    except PermissionError as exc:
-        assert "not allowed" in str(exc)
-    else:
-        raise AssertionError("expected PermissionError")
 
 
 def test_mcp_upload_markdown_report_rejects_invalid_payloads(tmp_path, monkeypatch):
@@ -353,7 +349,7 @@ def test_mcp_upload_research_feedback_writes_report_and_feedback(tmp_path, monke
     assert feedback.business_module == "stock_analysis"
 
 
-def test_mcp_upload_research_feedback_requires_allowlist(tmp_path, monkeypatch):
+def test_mcp_upload_research_feedback_rejects_disabled_client(tmp_path, monkeypatch):
     from invest_assistant.modules.basic.mcp.auth import McpClientConfig
     from invest_assistant.modules.basic.mcp.tools.knowledge_base import upload_research_feedback
 
@@ -361,19 +357,14 @@ def test_mcp_upload_research_feedback_requires_allowlist(tmp_path, monkeypatch):
     db = make_session()()
     client = McpClientConfig(
         name="codex",
-        enabled=True,
+        enabled=False,
         token="secret-token",
-        allowed_tools=["knowledge_base.get_researcher_profile"],
         max_result_limit=50,
         local_only=True,
     )
 
-    try:
+    with pytest.raises(PermissionError, match="not allowed"):
         upload_research_feedback(db=db, client=client, title="报告", markdown="# 报告")
-    except PermissionError as exc:
-        assert "not allowed" in str(exc)
-    else:
-        raise AssertionError("expected PermissionError")
 
 
 def test_mcp_upload_research_feedback_rejects_invalid_payloads(tmp_path, monkeypatch):
@@ -530,16 +521,15 @@ def test_mcp_researcher_tool_returns_single_profile_file(tmp_path, monkeypatch):
     assert "knowledge_base.get_researcher_method" not in registered_tool_names()
 
 
-def test_mcp_researcher_tools_require_allowlist_and_raise_for_missing_records():
+def test_mcp_researcher_tools_reject_disabled_client_and_missing_records():
     from invest_assistant.modules.basic.mcp.auth import McpClientConfig
     from invest_assistant.modules.basic.mcp.tools.knowledge_base import get_researcher_profile
 
     db = make_session()()
-    disallowed = McpClientConfig(
+    disabled = McpClientConfig(
         name="codex",
-        enabled=True,
+        enabled=False,
         token="secret-token",
-        allowed_tools=[],
         max_result_limit=50,
         local_only=True,
     )
@@ -547,17 +537,12 @@ def test_mcp_researcher_tools_require_allowlist_and_raise_for_missing_records():
         name="codex",
         enabled=True,
         token="secret-token",
-        allowed_tools=["knowledge_base.get_researcher_profile"],
         max_result_limit=50,
         local_only=True,
     )
 
-    try:
-        get_researcher_profile(db=db, client=disallowed, researcher="标的评级师")
-    except PermissionError as exc:
-        assert "not allowed" in str(exc)
-    else:
-        raise AssertionError("expected PermissionError")
+    with pytest.raises(PermissionError, match="not allowed"):
+        get_researcher_profile(db=db, client=disabled, researcher="标的评级师")
 
     try:
         get_researcher_profile(db=db, client=allowed, researcher="不存在")
@@ -769,14 +754,14 @@ def test_mcp_registry_marks_upload_research_feedback_as_controlled_write_tool():
     assert metadata["risk_level"] == "medium"
 
 
-def _note_client(allowed: list[str] | None = None):
+def _note_client(allowed: list[str] | None = None, *, enabled: bool = True):
     from invest_assistant.modules.basic.mcp.auth import McpClientConfig
 
     return McpClientConfig(
         name="codex",
-        enabled=True,
+        enabled=enabled,
         token="secret-token",
-        allowed_tools=allowed if allowed is not None else ["knowledge_base.create_note"],
+        allowed_tools=allowed if allowed is not None else [],
         max_result_limit=50,
         local_only=True,
     )
@@ -814,7 +799,7 @@ def test_mcp_list_notes_filters_before_pagination_and_includes_both_beijing_date
     assert last["items"][0]["id"] == 3 and not last["has_more"]
 
 
-def test_mcp_list_notes_rejects_ambiguous_or_unauthorized_access():
+def test_mcp_list_notes_rejects_ambiguous_or_disabled_access():
     from invest_assistant.modules.basic.mcp.tools.knowledge_base import list_notes
     from invest_assistant.modules.knowledge_base.models import KnowledgeNoteGroup
 
@@ -825,8 +810,8 @@ def test_mcp_list_notes_rejects_ambiguous_or_unauthorized_access():
     day = date(2026, 12, 1)
     args = dict(db=db, start_date=day, end_date=day)
     with pytest.raises(PermissionError):
-        list_notes(**args, client=_note_client(), group_id=1)
-    args["client"] = _note_client(["knowledge_base.list_notes"])
+        list_notes(**args, client=_note_client(enabled=False), group_id=1)
+    args["client"] = _note_client()
     for selector in ({}, {"group_name": " "}, {"group_name": "同名"}, {"group_id": 1, "group_name": "同名"}):
         with pytest.raises(ValueError):
             list_notes(**args, **selector)
@@ -860,8 +845,8 @@ def test_mcp_http_list_notes_returns_paginated_envelope_and_structured_error_cod
         "mcp.clients",
         json.dumps(
             {
-                "codex": {"enabled": True, "token": "ok-token", "allowed_tools": ["knowledge_base.list_notes"]},
-                "guest": {"enabled": True, "token": "deny-token", "allowed_tools": ["portfolio.get_overview"]},
+                "codex": {"enabled": True, "token": "ok-token"},
+                "disabled": {"enabled": False, "token": "deny-token"},
             }
         ),
     )
@@ -904,9 +889,12 @@ def test_mcp_http_list_notes_returns_paginated_envelope_and_structured_error_cod
         assert bad["isError"] is True
         assert "[INVALID_ARGUMENT]" in bad["content"][0]["text"]
 
-        denied = call_tool(client, "deny-token", {"group_name": "投资", "start_date": "2026-13-01", "end_date": "2026-12-01"})
-        assert denied["isError"] is True
-        assert "[FORBIDDEN]" in denied["content"][0]["text"]
+        denied = client.post(
+            "/",
+            headers={"Authorization": "Bearer deny-token", "Accept": "application/json, text/event-stream"},
+            json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+        )
+        assert denied.status_code in {401, 403}
 
 
 def test_mcp_create_note_lands_ungrouped_with_source_marked(tmp_path, monkeypatch):
@@ -976,18 +964,14 @@ def test_mcp_create_note_rejects_multiline_and_overlong_content(tmp_path, monkey
     assert db.query(KnowledgeNote).count() == 1
 
 
-def test_mcp_create_note_requires_allowlist(tmp_path, monkeypatch):
+def test_mcp_create_note_rejects_disabled_client(tmp_path, monkeypatch):
     from invest_assistant.modules.basic.mcp.tools.knowledge_base import create_note
 
     monkeypatch.chdir(tmp_path)
     db = make_session()()
 
-    try:
-        create_note(db=db, client=_note_client(["knowledge_base.get_researcher_profile"]), content="一个观点")
-    except PermissionError as exc:
-        assert "not allowed" in str(exc)
-    else:
-        raise AssertionError("expected PermissionError")
+    with pytest.raises(PermissionError, match="not allowed"):
+        create_note(db=db, client=_note_client(enabled=False), content="一个观点")
 
 
 def test_mcp_create_note_auto_matches_bound_entity_tags_while_staying_ungrouped(tmp_path, monkeypatch):
