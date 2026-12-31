@@ -18,6 +18,19 @@ type ConfigFormValues = {
 
 const compactConfigMetaStyle = { marginBottom: 10 };
 const sensitiveConfigKeyPattern = /(token|secret|password|api[_-]?key|authorization)/i;
+const jsonEditorStyle = {
+  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+  fontSize: 13,
+  lineHeight: 1.5
+};
+
+function formatJsonText(raw: string): string | null {
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return null;
+  }
+}
 
 function configValueForEditor(record: SystemConfig): boolean | number | string {
   if (record.config_type === "boolean") {
@@ -26,6 +39,9 @@ function configValueForEditor(record: SystemConfig): boolean | number | string {
   if (record.config_type === "number") {
     const parsed = Number(record.config_value);
     return Number.isNaN(parsed) ? record.config_value : parsed;
+  }
+  if (record.config_type === "json") {
+    return formatJsonText(record.config_value) ?? record.config_value;
   }
   return record.config_value;
 }
@@ -117,7 +133,24 @@ export function SystemConfigSection() {
     }
     if (typeof currentValue === "boolean") {
       form.setFieldValue("config_value", String(currentValue));
+      return;
     }
+    if (nextType === "json" && typeof currentValue === "string") {
+      const formatted = formatJsonText(currentValue);
+      if (formatted !== null) {
+        form.setFieldValue("config_value", formatted);
+      }
+    }
+  }
+
+  function formatJsonValue() {
+    const raw = String(form.getFieldValue("config_value") ?? "");
+    const formatted = formatJsonText(raw);
+    if (formatted === null) {
+      message.error("JSON 格式无效，无法格式化");
+      return;
+    }
+    form.setFieldValue("config_value", formatted);
   }
 
   function renderValueEditor() {
@@ -128,7 +161,7 @@ export function SystemConfigSection() {
       return <InputNumber style={{ width: "100%" }} />;
     }
     if (valueType === "json") {
-      return <Input.TextArea rows={5} placeholder='{"key":"value"}' />;
+      return <Input.TextArea autoSize={{ minRows: 8, maxRows: 14 }} spellCheck={false} style={jsonEditorStyle} placeholder={'{\n  "key": "value"\n}'} />;
     }
     return <Input />;
   }
@@ -168,7 +201,7 @@ export function SystemConfigSection() {
         <Table rowKey="id" size="small" loading={configs.loading} dataSource={rows} columns={columns} pagination={{ defaultPageSize: 10, showSizeChanger: true }} />
       </DataPanel>
 
-      <Modal title={editing ? "编辑配置" : "新增配置"} width={560} open={open} onCancel={() => setOpen(false)} onOk={submit} destroyOnHidden>
+      <Modal title={editing ? "编辑配置" : "新增配置"} width={valueType === "json" ? 720 : 560} open={open} onCancel={() => setOpen(false)} onOk={submit} destroyOnHidden>
         <Form form={form} layout="vertical">
           <Form.Item name="config_key" label="配置 Key" style={compactConfigMetaStyle} rules={[{ required: true, message: "请输入配置 Key" }]}>
             <Input disabled={Boolean(editing)} />
@@ -193,7 +226,34 @@ export function SystemConfigSection() {
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item name="config_value" label="配置值" valuePropName={valueType === "boolean" ? "checked" : "value"} rules={[{ required: true, message: "请输入配置值" }]}>
+          <Form.Item
+            name="config_value"
+            label="配置值"
+            dependencies={["config_type"]}
+            extra={
+              valueType === "json" ? (
+                <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 4 }}>
+                  <Button type="link" size="small" style={{ padding: 0, height: "auto" }} onClick={formatJsonValue}>
+                    格式化 JSON
+                  </Button>
+                </div>
+              ) : undefined
+            }
+            valuePropName={valueType === "boolean" ? "checked" : "value"}
+            rules={[
+              { required: true, message: "请输入配置值" },
+              {
+                validator: async (_, value) => {
+                  if (valueType !== "json" || value === undefined || value === null || value === "") {
+                    return;
+                  }
+                  if (formatJsonText(String(value)) === null) {
+                    throw new Error("JSON 格式无效");
+                  }
+                }
+              }
+            ]}
+          >
             {renderValueEditor()}
           </Form.Item>
           <Form.Item name="module_name" label="模块" style={compactConfigMetaStyle}>
