@@ -699,15 +699,30 @@ def create_note(db: Session, payload: KnowledgeNoteCreate) -> KnowledgeNote:
     return item
 
 
+def _parse_iso_date(value: date | str, field: str) -> date:
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value
+    if isinstance(value, str):
+        text = value.strip()
+        if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text):
+            try:
+                return date.fromisoformat(text)
+            except ValueError:
+                pass
+    raise ValueError(f"{field} must be YYYY-MM-DD")
+
+
 def list_group_notes(
-    db: Session, *, start_date: date, end_date: date,
+    db: Session, *, start_date: date | str, end_date: date | str,
     group_name: str | None = None, group_id: int | None = None,
     limit: int = 50, offset: int = 0,
 ) -> KnowledgeNotePage:
     """按唯一的有效分组查询，未命中时不能退回全部笔记。"""
     if (group_name is None) == (group_id is None):
         raise ValueError("provide exactly one of group_name or group_id")
-    if start_date > end_date:
+    parsed_start = _parse_iso_date(start_date, "start_date")
+    parsed_end = _parse_iso_date(end_date, "end_date")
+    if parsed_start > parsed_end:
         raise ValueError("start_date must not be after end_date")
     if offset < 0:
         raise ValueError("offset must be non-negative")
@@ -723,7 +738,7 @@ def list_group_notes(
         raise FileNotFoundError("active note group not found")
     if len(ids) > 1:
         raise ValueError("ambiguous group_name, use group_id")
-    return list_notes(db, group_id=ids[0], created_range=(start_date, end_date), limit=limit, offset=offset)
+    return list_notes(db, group_id=ids[0], created_range=(parsed_start, parsed_end), limit=limit, offset=offset)
 
 
 def list_notes(
@@ -754,11 +769,10 @@ def list_notes(
         conditions.append(KnowledgeNote.group_id == group_id)
     if created_range is not None:
         start, end = created_range
-        conditions.append(KnowledgeNote.created_at.between(
-            datetime.combine(start, time.min, tzinfo=BEIJING_TZ),
-            datetime.combine(end, time.max, tzinfo=BEIJING_TZ),
-        ))
-        stmt = stmt.order_by(KnowledgeNote.created_at.desc())
+        start_at = datetime.combine(start, time.min, tzinfo=BEIJING_TZ)
+        end_before = datetime.combine(end + timedelta(days=1), time.min, tzinfo=BEIJING_TZ)
+        conditions.append(KnowledgeNote.created_at >= start_at)
+        conditions.append(KnowledgeNote.created_at < end_before)
     if ungrouped:
         conditions.append(KnowledgeNote.group_id.is_(None))
     if note_type:
@@ -773,7 +787,12 @@ def list_notes(
         stmt = stmt.where(condition)
         count_stmt = count_stmt.where(condition)
     total = db.scalar(count_stmt) or 0
-    rows = list(db.scalars(stmt.order_by(KnowledgeNote.id.desc()).limit(safe_limit).offset(safe_offset)))
+    order_by = (
+        (KnowledgeNote.created_at.desc(), KnowledgeNote.id.desc())
+        if created_range is not None
+        else (KnowledgeNote.id.desc(),)
+    )
+    rows = list(db.scalars(stmt.order_by(*order_by).limit(safe_limit).offset(safe_offset)))
     return KnowledgeNotePage(
         items=_note_reads(db, rows),
         total=total,

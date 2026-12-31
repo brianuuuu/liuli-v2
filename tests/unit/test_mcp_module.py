@@ -7,6 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import invest_assistant.modules.basic.report_library.models  # noqa: F401
 import invest_assistant.modules.basic.stock_master.models  # noqa: F401
 import invest_assistant.modules.track_discovery.models  # noqa: F401
 from invest_assistant.bootstrap.database import Base
@@ -838,6 +839,74 @@ def test_mcp_list_notes_rejects_ambiguous_or_unauthorized_access():
     args["end_date"] = day - timedelta(days=1)
     with pytest.raises(ValueError):
         list_notes(**args, group_id=1)
+    for bad in ("2026-13-01", "2026-12-01T00:00:00", "20261201", "2026-W01-1", ""):
+        with pytest.raises(ValueError, match="YYYY-MM-DD"):
+            list_notes(db=db, client=args["client"], group_id=1, start_date=bad, end_date="2026-12-01")
+
+
+def test_mcp_http_list_notes_returns_paginated_envelope_and_structured_error_codes(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from invest_assistant.modules.basic.mcp import server
+    from invest_assistant.modules.knowledge_base.models import KnowledgeNote, KnowledgeNoteGroup
+    from invest_assistant.shared.time_utils import BEIJING_TZ
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(bind=engine)
+    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+    db = SessionLocal()
+    add_config(
+        db,
+        "mcp.clients",
+        json.dumps(
+            {
+                "codex": {"enabled": True, "token": "ok-token", "allowed_tools": ["knowledge_base.list_notes"]},
+                "guest": {"enabled": True, "token": "deny-token", "allowed_tools": ["portfolio.get_overview"]},
+            }
+        ),
+    )
+    add_config(db, "mcp.debug_log.enabled", "false", config_type="boolean")
+    db.add(KnowledgeNoteGroup(id=1, name="投资"))
+    db.add(KnowledgeNote(
+        id=1, group_id=1, status="active",
+        created_at=datetime(2026, 12, 1, 9, 30, tzinfo=BEIJING_TZ),
+        title="主线判断", content="观察龙头承接", note_type="manual",
+    ))
+    db.commit()
+    db.close()
+    monkeypatch.setattr(server, "SessionLocal", SessionLocal)
+
+    def call_tool(client: TestClient, token: str, arguments: dict) -> dict:
+        headers = {"Authorization": f"Bearer {token}", "Accept": "application/json, text/event-stream"}
+        init = client.post(
+            "/",
+            headers=headers,
+            json={
+                "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}},
+            },
+        )
+        headers["mcp-session-id"] = init.headers["mcp-session-id"]
+        client.post("/", headers=headers, json={"jsonrpc": "2.0", "method": "notifications/initialized"})
+        return client.post(
+            "/",
+            headers=headers,
+            json={"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "knowledge_base.list_notes", "arguments": arguments}},
+        ).json()["result"]
+
+    with TestClient(server.create_mcp_asgi_app()) as client:
+        ok = call_tool(client, "ok-token", {"group_name": "投资", "start_date": "2026-12-01", "end_date": "2026-12-01"})
+        assert not ok.get("isError")
+        payload = json.loads(ok["content"][0]["text"])
+        assert payload["total"] == 1 and payload["count"] == 1 and payload["items"][0]["id"] == 1
+
+        bad = call_tool(client, "ok-token", {"group_name": "投资", "start_date": "2026-13-01", "end_date": "2026-12-01"})
+        assert bad["isError"] is True
+        assert "[INVALID_ARGUMENT]" in bad["content"][0]["text"]
+
+        denied = call_tool(client, "deny-token", {"group_name": "投资", "start_date": "2026-13-01", "end_date": "2026-12-01"})
+        assert denied["isError"] is True
+        assert "[FORBIDDEN]" in denied["content"][0]["text"]
 
 
 def test_mcp_create_note_lands_ungrouped_with_source_marked(tmp_path, monkeypatch):

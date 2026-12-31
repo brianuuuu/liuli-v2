@@ -402,8 +402,8 @@
 
 | 参数 | 说明 |
 |---|---|
-| `group_name` / `group_id` | 二选一。名称去首尾空格后精确匹配，多个有效分组同名时改用 ID。不存在或已归档返回 `NOT_FOUND`。 |
-| `start_date` / `end_date` | 均必填，YYYY-MM-DD，北京时间含首尾日。查单日传相同日期。 |
+| `group_name` / `group_id` | 二选一。名称去首尾空格后精确匹配，多个有效分组同名时改用 ID。不存在或已归档抛 `[NOT_FOUND]`，参数非法抛 `[INVALID_ARGUMENT]`。 |
+| `start_date` / `end_date` | 均必填，严格 `YYYY-MM-DD`，北京时间含首尾日。查单日传相同日期。 |
 | `limit` / `offset` | 默认 50 / 0，受客户端上限约束。按 `created_at`、`id` 降序，`has_more` 为真时按实际 `count` 递增偏移。 |
 
 返回分页信封，`items` 包含笔记 ID、标题、正文、分组、标签和创建、更新时间。分组内无标签的笔记也会返回。

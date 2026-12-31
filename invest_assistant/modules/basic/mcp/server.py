@@ -388,7 +388,7 @@ def _register_tools(server: FastMCP) -> None:
 
     @server.tool(name="knowledge_base.list_notes", description=MCP_TOOL_DESCRIPTIONS["knowledge_base.list_notes"])
     def mcp_knowledge_base_list_notes(
-        ctx: Context, start_date: date, end_date: date,
+        ctx: Context, start_date: str, end_date: str,
         group_name: str | None = None, group_id: int | None = None,
         limit: int = 50, offset: int = 0,
     ) -> dict:

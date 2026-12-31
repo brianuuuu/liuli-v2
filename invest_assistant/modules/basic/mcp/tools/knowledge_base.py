@@ -16,7 +16,7 @@ def get_researcher_profile(*, db, client: McpClientConfig, researcher: str) -> d
 
 
 def list_notes(
-    *, db, client: McpClientConfig, start_date: date, end_date: date,
+    *, db, client: McpClientConfig, start_date: date | str, end_date: date | str,
     group_name: str | None = None, group_id: int | None = None,
     limit: int = 50, offset: int = 0,
 ) -> dict:
