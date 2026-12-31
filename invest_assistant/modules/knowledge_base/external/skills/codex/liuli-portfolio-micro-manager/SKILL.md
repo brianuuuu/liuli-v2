@@ -36,7 +36,14 @@ description: Use when the user asks 琉璃组合微操大师 for gradual portfol
 - `quantity` 缺失或不可靠时继续完成方向研究，但无法确认金额达标时不列为有效建议；仅当来源确认同一计价时点、口径及市值计算关系时方可估算并标明“估算”，否则说明缺口，不编造股数。
 - 空组合按 profile 输出无持仓可分析结论；不引用异常年度盈亏字段，也不计算账户收益。
 
-## 四、取得行情、估值快照与数据校验
+### 核对投资笔记与主线
+
+- T 为研究截止日（北京时间）。先调 `knowledge_base.list_notes(group_name="投资", start_date=T-59, end_date=T)` 读近60个自然日全部笔记，含无标签和跨赛道观点。日期传 YYYY-MM-DD，按 `offset += count` 翻至 `has_more=false`。
+- 逐股调 `stock_analysis.get_stock_profile(stock_id, sections=["valuation","tracks","notes"], history_limit=100)` 取持仓个股近360天笔记。按有效关联的 `track_id` 去重，调 `track_discovery.get_track_detail(track_id, sections=["notes"], list_limit=100)` 取赛道近180天笔记，核对最新赛道研判及日期。
+- 仅合并截止时已知的有效「投资」组笔记，按 `id` 去重。按创建日距 T 的自然日数安排核验优先级（0–7 天 100%、8–15 天 90%、16–30 天 80%、31–60 天 65%、61–90 天 50%、91–180 天 35%、181–360 天 20%），不计入星级。查询失败或窗口内未取全须说明缺口。
+- 核对上期 `continuity_note`，续记有明确期限且仍有效的预测（编号、创建日、期限），跨窗按创建日回查，期内优先，到期仅复盘。主线取舍或观点分歧在 `core_logic` 简述依据与仓位含义，有相关笔记时注明编号及支持或反驳的证据。
+
+## 四、取得行情与数据校验
 
 按最新 profile 用 `limit=800` 取得截至最近完整交易日的可用指数日K与个股前复权日K，不用 60—120 日取数窗口截断 MA250 和乖离历史样本；备用来源也补足相同窗口。
 
@@ -47,7 +54,6 @@ description: Use when the user asks 琉璃组合微操大师 for gradual portfol
 | 股票身份与 Tushare 代码 | `tushare.stock_basic(name=...)` 等支持的筛选；核对名称、证券代码和交易所，获取真实 `ts_code` |
 | 琉璃个股缓存日线（优先） | `stock_analysis.get_daily_bars(stock_id, start_date, end_date, limit=800)`；日期 `YYYY-MM-DD` |
 | Tushare 前复权日线（备用） | 优先 `tushare.stk_factor` / `stk_factor_pro`（明确带 `_qfq` 后缀字段，日期 `YYYYMMDD`）；受限或缺失时用 `tushare.daily` + `tushare.adj_factor` 计算前复权 |
-| 琉璃已有估值快照（复核用） | `stock_analysis.get_stock_profile(stock_id, sections=["valuation"])`；仅取最新有效 `expected_market_value_3y` 及假设供分支复核，不自建估值模型 |
 
 发现工具时按语义名称定位（当前前缀示例 `mcp__codex_apps__liuli_...`、`mcp__codex_apps__tushare_...`），执行时以实时 schema 为准，不猜不存在的参数。
 
@@ -98,7 +104,7 @@ description: Use when the user asks 琉璃组合微操大师 for gradual portfol
    - 先按组合层面总调整强度和个股证据定合理股数，再用计算工具精确核验单项净调整金额：`Q × P_low > 20,000`（固定价用 `Q × P > 20,000`，严格大于，恰好 20,000 不合格；不改用上沿、现价或跨股/多日凑数；外币先核实人民币换算口径）。
    - 不达标则剔除该项，不得为凑门槛放大股数或组合总调整；同时核验增持可用现金/减仓资金来源，避免多项建议重复占用资金。所有候选均被门槛剔除时，在结论中注明原因。
 3. **推荐指数与分支复核顺序**：
-   - 形成初步推荐指数后，先按最新 profile 执行对应分支复核：需核验琉璃估值预期差时，通过 `stock_analysis.get_stock_profile(stock_id, sections=["valuation"])` 读取最新有效 `expected_market_value_3y` 与关键假设，**以最新三年预期市值与当前最新总市值重新计算预期差**（不直接沿用估值快照生成时的旧 `expectation_gap_rate`，不自建估值模型；估值缺失或失效时跳过）。
+   - 形成初步推荐指数后，先按最新 profile 执行对应分支复核：需核验琉璃估值预期差时，复用第三步取得的最新有效 `expected_market_value_3y` 与关键假设，**以最新三年预期市值与当前最新总市值重新计算预期差**（不直接沿用估值快照生成时的旧 `expectation_gap_rate`，不自建估值模型；估值缺失或失效时跳过）。
    - 分支复核**之后**，再按最新 profile 执行历史评估强制降星（保留系统 `signal_stats`/`risk_stats` 的 `rules` 口径，不用大类统计冒充主信号，样本不足时不编造胜率）及各项推荐指数上限约束，最后执行四星门槛。
 
 ### 必要时量化方案风险
