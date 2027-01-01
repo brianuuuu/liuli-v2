@@ -58,7 +58,8 @@ describe("mobile card elevation", () => {
   it("keeps the mobile content surface full-height across WebView viewport implementations", () => {
     const styles = readFileSync("src/styles.css", "utf8");
 
-    expect(styles).toMatch(/\.mobile-page-frame__content\s*\{[^}]*min-height:\s*calc\(100vh - var\(--top-nav-height\)\);[^}]*min-height:\s*calc\(100dvh - var\(--top-nav-height\)\);/s);
+    expect(styles).toMatch(/\.mobile-page-frame__content\s*\{[^}]*min-height:\s*calc\(100vh - var\(--top-nav-height\)\);[^}]*min-height:\s*calc\(100dvh - var\(--top-nav-height\)\);[^}]*min-height:\s*calc\(var\(--app-height,\s*100dvh\) - var\(--top-nav-height\)\);/s);
+    expect(styles).toMatch(/\.mobile-page-frame__content \.pull-to-refresh__content > \.empty-state\s*\{[^}]*padding-bottom:\s*calc\(var\(--app-height,\s*100dvh\) \* 0\.16\);/s);
   });
 
   it("keeps every secondary menu fixed above short and long content", () => {

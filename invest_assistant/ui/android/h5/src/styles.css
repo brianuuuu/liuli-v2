@@ -63,7 +63,7 @@ button { border: 0; background: transparent; }
 button:disabled { opacity: .5; }
 a { color: var(--blue); text-decoration: none; }
 
-.mobile-page-frame { width: 100%; min-width: 0; max-width: 100%; min-height: 100dvh; overflow-x: clip; padding-top: var(--top-nav-height); background: var(--bg); }
+.mobile-page-frame { width: 100%; min-width: 0; max-width: 100%; min-height: var(--app-height, 100dvh); overflow-x: clip; padding-top: var(--top-nav-height); background: var(--bg); }
 .mobile-page-frame__top {
   position: fixed;
   z-index: 20;
@@ -73,7 +73,7 @@ a { color: var(--blue); text-decoration: none; }
   height: var(--top-nav-height);
   background: var(--top-bg);
 }
-.mobile-page-frame__content { width: 100%; min-width: 0; max-width: 100%; min-height: calc(100vh - var(--top-nav-height)); min-height: calc(100dvh - var(--top-nav-height)); overflow-x: clip; padding: 12px 12px 28px; }
+.mobile-page-frame__content { width: 100%; min-width: 0; max-width: 100%; min-height: calc(100vh - var(--top-nav-height)); min-height: calc(100dvh - var(--top-nav-height)); min-height: calc(var(--app-height, 100dvh) - var(--top-nav-height)); overflow-x: clip; padding: 12px 12px 28px; }
 .secondary-navigation {
   display: flex;
   height: var(--top-nav-height);
@@ -365,7 +365,7 @@ html:not(.pager-dragging) .portfolio-treemap__hit:active { background: rgba(0, 0
 }
 .mobile-page-frame__content .pull-to-refresh,
 .mobile-page-frame__content .pull-to-refresh__content { display: flex; flex: 1 0 auto; flex-direction: column; }
-.mobile-page-frame__content .pull-to-refresh__content > .empty-state { flex: 1 0 auto; padding-bottom: 16vh; }
+.mobile-page-frame__content .pull-to-refresh__content > .empty-state { flex: 1 0 auto; padding-bottom: calc(var(--app-height, 100dvh) * 0.16); }
 .pull-to-refresh__spinner { animation: pull-to-refresh-spin .8s linear infinite; }
 @keyframes pull-to-refresh-spin { to { transform: rotate(360deg); } }
 .today-portfolio-card { cursor: pointer; transition: background .15s ease; }
@@ -404,7 +404,7 @@ html:not(.pager-dragging) .today-portfolio-card:active { background: var(--blue-
 .portfolio-day-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .portfolio-day-row span { padding: 10px; border-radius: 8px; background: var(--panel-soft); font-size: 17px; font-weight: 680; font-variant-numeric: tabular-nums; text-align: center; }
 
-.login-page { display: flex; min-height: 100dvh; flex-direction: column; justify-content: center; padding: 28px 26px; background: var(--panel); }
+.login-page { display: flex; min-height: var(--app-height, 100dvh); flex-direction: column; justify-content: center; padding: 28px 26px; background: var(--panel); }
 .login-brand { margin-bottom: 40px; text-align: center; }
 .login-brand img { width: 58px; height: 58px; }
 .login-brand h1 { margin: 13px 0 3px; font-size: 28px; }
@@ -994,7 +994,7 @@ summary.track-cycle-summary::after { content: "+"; color: var(--muted); text-ali
 .valuation-assumption-empty { margin: 0; color: var(--subtle); font-size: 12px; }
 /* 详情页笔记放在卡片里，卡片已有内边距，笔记卡左右不再留白。 */
 .entity-note-list .note-card { padding-inline: 0; cursor: pointer; }
-.detail-page { width: 100%; min-width: 0; max-width: 100%; min-height: 100dvh; overflow-x: clip; background: var(--bg); }
+.detail-page { width: 100%; min-width: 0; max-width: 100%; min-height: var(--app-height, 100dvh); overflow-x: clip; background: var(--bg); }
 .detail-header { position: sticky; z-index: 20; top: 0; display: grid; height: 48px; align-items: center; grid-template-columns: 64px 1fr 64px; background: var(--top-bg); }
 /* 顶栏和 Tab 页顶部一样用 --top-bg：深色下与纯黑状态栏连成一块，不再夹一条卡片灰；
    也和 Tab 页顶部一样不画底线，靠顶栏与正文的底色差分开 */
