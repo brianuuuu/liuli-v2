@@ -75,6 +75,8 @@ describe("mobile card elevation", () => {
 
     expect(styles).toMatch(/\.horizontal-tab-pager-surface\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*touch-action:\s*pan-y;/s);
     expect(styles).toMatch(/\.horizontal-tab-pager-surface > \.horizontal-tab-pager\s*\{[^}]*flex:\s*1 0 auto;/s);
+    expect(styles).toMatch(/\.mobile-page-frame__content > \.horizontal-tab-pager > \.horizontal-tab-pager__page--current\s*\{[^}]*flex:\s*1 0 auto;/s);
+    expect(styles).toMatch(/\.mobile-page-frame__content \.pull-to-refresh__content > \.empty-state\s*\{[^}]*flex:\s*1 0 auto;/s);
     expect(styles).toMatch(/html\.horizontal-tab-pager-document,\s*html\.horizontal-tab-pager-document body\s*\{[^}]*touch-action:\s*pan-y;/s);
     expect(styles).toMatch(/\.horizontal-tab-pager\s*\{[^}]*contain:\s*layout paint;/s);
     expect(styles).toMatch(/\.horizontal-tab-pager\.is-dragging \.horizontal-tab-pager__page,\s*\.horizontal-tab-pager\.is-settling \.horizontal-tab-pager__page\s*\{[^}]*will-change:\s*transform;/s);

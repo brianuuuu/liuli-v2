@@ -154,7 +154,9 @@ a { color: var(--blue); text-decoration: none; }
   contain: layout paint;
 }
 .horizontal-tab-pager-surface { display: flex; flex-direction: column; touch-action: pan-y; }
-.horizontal-tab-pager-surface > .horizontal-tab-pager { flex: 1 0 auto; }
+.horizontal-tab-pager-surface > .horizontal-tab-pager { display: flex; flex: 1 0 auto; flex-direction: column; }
+.mobile-page-frame__content > .horizontal-tab-pager > .horizontal-tab-pager__page--current { display: flex; flex: 1 0 auto; flex-direction: column; }
+.mobile-page-frame__content > .horizontal-tab-pager > .horizontal-tab-pager__page--current > * { display: flex; min-width: 0; flex: 1 0 auto; flex-direction: column; }
 html.horizontal-tab-pager-document,
 html.horizontal-tab-pager-document body { touch-action: pan-y; }
 .horizontal-tab-pager__page {
@@ -361,6 +363,9 @@ html:not(.pager-dragging) .portfolio-treemap__hit:active { background: rgba(0, 0
   min-width: 0;
   transform: translate3d(0, 0, 0);
 }
+.mobile-page-frame__content .pull-to-refresh,
+.mobile-page-frame__content .pull-to-refresh__content { display: flex; flex: 1 0 auto; flex-direction: column; }
+.mobile-page-frame__content .pull-to-refresh__content > .empty-state { flex: 1 0 auto; padding-bottom: 16vh; }
 .pull-to-refresh__spinner { animation: pull-to-refresh-spin .8s linear infinite; }
 @keyframes pull-to-refresh-spin { to { transform: rotate(360deg); } }
 .today-portfolio-card { cursor: pointer; transition: background .15s ease; }
@@ -583,7 +588,7 @@ html:not(.pager-dragging) .floating-button:active .floating-button__surface {
 .alert-card header { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; }
 .alert-card h2 { margin: 8px 0 5px; font-size: 15px; }
 .alert-card p { display: -webkit-box; overflow: hidden; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.tasks-panel { display: grid; gap: 12px; }
+.tasks-panel { display: flex; flex-direction: column; gap: 12px; }
 .tasks-toolbar { display: flex; align-items: center; gap: 8px; }
 .compact-search { display: flex; min-width: 0; height: 42px; flex: 1; align-items: center; border: 1px solid var(--border); border-radius: 9px; background: var(--panel); }
 .compact-search input { min-width: 0; height: 40px; flex: 1; padding: 0 11px; outline: 0; background: transparent; color: var(--text); }
