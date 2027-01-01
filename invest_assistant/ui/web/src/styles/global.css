@@ -2101,34 +2101,61 @@ body {
   background: var(--ll-accent-soft);
 }
 
-.portfolio-track-summary-box {
-  height: 100%;
+.portfolio-track-overview {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 14px;
+  gap: 11px;
 }
 
-.portfolio-track-summary-rows {
+.portfolio-track-overview-item {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--ll-border);
+  gap: 3px;
 }
 
-.portfolio-track-summary-rows > div {
+.portfolio-track-overview-label {
+  font-size: 11px;
+  color: var(--ll-muted);
+  line-height: 1.3;
+}
+
+.portfolio-track-overview-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   font-size: 12px;
-  color: var(--ll-muted);
 }
 
-.portfolio-track-summary-rows b {
+.portfolio-track-overview-row b {
   color: var(--ll-text);
   font-weight: 600;
+  flex: none;
+}
+
+.portfolio-track-overview-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--ll-text);
+  font-weight: 500;
+}
+
+.portfolio-track-overview-name > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portfolio-track-overview-tags {
+  font-size: 12px;
+  color: var(--ll-text);
+  font-weight: 500;
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .portfolio-allocation-list {
@@ -2170,6 +2197,7 @@ body {
 .portfolio-allocation-swatch {
   width: 8px;
   height: 8px;
+  flex: none;
   border-radius: 2px;
   display: inline-block;
 }

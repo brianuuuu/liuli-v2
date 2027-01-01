@@ -126,6 +126,7 @@ test("赛道敞口按全额归入多赛道（总和可超100%），记录跨赛�
   assert.equal(model.total, 500000);
   assert.equal(model.namedTrackCount, 3);
   assert.equal(model.multiTrackStockCount, 1);
+  assert.deepEqual(model.multiTrackStocks, ["爱柯迪"]);
   assert.equal(model.unboundStockCount, 1);
   assert.deepEqual(model.items.map((item) => item.name), ["人形机器人", "高股息", "智能汽车", "未归类"]);
   // 人形机器人 = 15万 + 10万 = 25万 (50%)，跨赛道全额计入，各赛道之和 = 130%
@@ -149,6 +150,7 @@ test("空持仓或全部未归类时赛道敞口模型优雅降级", () => {
     namedTrackCount: 0,
     maxExposurePct: 0,
     multiTrackStockCount: 0,
+    multiTrackStocks: [],
     unboundStockCount: 0
   });
   const unboundOnly = buildTrackExposureModel([

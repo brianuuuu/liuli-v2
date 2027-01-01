@@ -196,6 +196,13 @@ export function AllocationPieCard({ items }: AllocationPieCardProps) {
   const activeTrack = activeTrackKey
     ? trackModel.items.find((item) => item.key === activeTrackKey) ?? null
     : null;
+  const namedTracks = trackModel.items.filter((item) => !item.isUnbound);
+  const topExposureTrack = namedTracks[0] ?? null;
+  const tracksByDayPct = [...namedTracks]
+    .filter((item): item is typeof item & { dayPct: number } => item.dayPct !== null)
+    .sort((a, b) => b.dayPct - a.dayPct || b.marketValue - a.marketValue);
+  const topGainerTrack = tracksByDayPct[0] ?? null;
+  const topLoserTrack = tracksByDayPct.length >= 2 ? tracksByDayPct[tracksByDayPct.length - 1] : null;
 
   const trackSummary = trackModel.namedTrackCount > 0 ? (
     <>
@@ -479,36 +486,79 @@ export function AllocationPieCard({ items }: AllocationPieCardProps) {
                 </div>
               </>
             ) : (
-              <div className="portfolio-track-summary-box">
-                <div>
-                  <div className="portfolio-allocation-center-label">持仓市值</div>
-                  <div className="portfolio-allocation-center-value">{formatCompactWan(trackModel.total)}</div>
-                </div>
-                <div className="portfolio-track-summary-rows">
+              <>
+                <div className="portfolio-track-panel-head">
                   <div>
-                    <span>覆盖赛道</span>
-                    <b>{trackModel.namedTrackCount} 个</b>
-                  </div>
-                  {trackModel.namedTrackCount > 0 ? (
-                    <div>
-                      <span>最高单赛道</span>
-                      <b>{trackModel.maxExposurePct.toFixed(1)}%</b>
+                    <div className="portfolio-track-panel-title">赛道总览</div>
+                    <div className="portfolio-track-panel-sub">
+                      持仓市值 <b>{formatCompactWan(trackModel.total)}</b>
                     </div>
-                  ) : null}
-                  {trackModel.multiTrackStockCount > 0 ? (
-                    <div>
-                      <span>跨赛道标的</span>
-                      <b>{trackModel.multiTrackStockCount} 只</b>
+                  </div>
+                </div>
+                <div className="portfolio-track-overview">
+                  {[
+                    topExposureTrack
+                      ? { label: "最大敞口", track: topExposureTrack, text: `${topExposureTrack.weight.toFixed(1)}%` }
+                      : null,
+                    topGainerTrack
+                      ? {
+                          label: topLoserTrack ? "今日领涨" : "今日涨跌",
+                          track: topGainerTrack,
+                          text: formatSignedPct(topGainerTrack.dayPct),
+                          color: pnlColor(topGainerTrack.dayPct)
+                        }
+                      : null,
+                    topLoserTrack
+                      ? {
+                          label: "今日最弱",
+                          track: topLoserTrack,
+                          text: formatSignedPct(topLoserTrack.dayPct),
+                          color: pnlColor(topLoserTrack.dayPct)
+                        }
+                      : null
+                  ]
+                    .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+                    .map((entry) => (
+                      <div key={entry.label} className="portfolio-track-overview-item">
+                        <span className="portfolio-track-overview-label">{entry.label}</span>
+                        <div className="portfolio-track-overview-row">
+                          <span className="portfolio-track-overview-name" title={entry.track.name}>
+                            <span
+                              className="portfolio-allocation-swatch"
+                              style={{ backgroundColor: trackColorByKey.get(entry.track.key) }}
+                              aria-hidden="true"
+                            />
+                            <span>{entry.track.name}</span>
+                          </span>
+                          <b style={entry.color ? { color: entry.color } : undefined}>{entry.text}</b>
+                        </div>
+                      </div>
+                    ))}
+                  {trackModel.multiTrackStocks.length > 0 ? (
+                    <div className="portfolio-track-overview-item">
+                      <span className="portfolio-track-overview-label">跨赛道标的</span>
+                      <div
+                        className="portfolio-track-overview-tags"
+                        title={trackModel.multiTrackStocks.join("、")}
+                      >
+                        {trackModel.multiTrackStocks.slice(0, 4).join("、")}
+                        {trackModel.multiTrackStocks.length > 4
+                          ? ` 等 ${trackModel.multiTrackStocks.length} 只`
+                          : ""}
+                      </div>
                     </div>
                   ) : null}
                   {trackModel.unboundStockCount > 0 ? (
-                    <div>
-                      <span>未归类</span>
-                      <b>{trackModel.unboundStockCount} 只</b>
+                    <div className="portfolio-track-overview-item">
+                      <span className="portfolio-track-overview-label">未归类</span>
+                      <div className="portfolio-track-overview-row">
+                        <span className="portfolio-track-overview-name">未绑定赛道</span>
+                        <b>{trackModel.unboundStockCount} 只</b>
+                      </div>
                     </div>
                   ) : null}
                 </div>
-              </div>
+              </>
             )}
           </div>
         </div>

@@ -123,6 +123,7 @@ export type TrackExposureModel = {
   namedTrackCount: number;
   maxExposurePct: number;
   multiTrackStockCount: number;
+  multiTrackStocks: string[];
   unboundStockCount: number;
 };
 
@@ -161,6 +162,7 @@ export function buildTrackExposureModel(
       namedTrackCount: 0,
       maxExposurePct: 0,
       multiTrackStockCount: 0,
+      multiTrackStocks: [],
       unboundStockCount: 0
     };
   }
@@ -175,7 +177,7 @@ export function buildTrackExposureModel(
   };
 
   const buckets = new Map<string, Bucket>();
-  let multiTrackStockCount = 0;
+  const multiTrackHoldings: { label: string; marketValue: number }[] = [];
   let unboundStockCount = 0;
 
   function pushStock(
@@ -221,7 +223,7 @@ export function buildTrackExposureModel(
       tracks.push({ key, id: Number(raw.id), name });
     }
 
-    if (tracks.length > 1) multiTrackStockCount += 1;
+    if (tracks.length > 1) multiTrackHoldings.push({ label: item.label, marketValue: value });
     if (!tracks.length) {
       unboundStockCount += 1;
       pushStock(UNBOUND_TRACK_KEY, null, "未归类", true, { ...stockBase, otherTracks: [] });
@@ -261,13 +263,18 @@ export function buildTrackExposureModel(
   const maxWeight = items.reduce((max, item) => Math.max(max, item.weight), 0);
   const scaleBase = Math.min(100, Math.max(40, maxWeight * 1.12));
 
+  const multiTrackStocks = [...multiTrackHoldings]
+    .sort((a, b) => b.marketValue - a.marketValue || a.label.localeCompare(b.label, "zh-CN"))
+    .map((item) => item.label);
+
   return {
     items,
     total,
     scaleBase,
     namedTrackCount: namedTracks.length,
     maxExposurePct: namedTracks[0]?.weight ?? 0,
-    multiTrackStockCount,
+    multiTrackStockCount: multiTrackStocks.length,
+    multiTrackStocks,
     unboundStockCount
   };
 }
