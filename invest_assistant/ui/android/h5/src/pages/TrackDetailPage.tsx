@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { mobileApi } from "../api/mobileApi";
 import { HorizontalTabPager, type HorizontalTabPagerHandle } from "../components/HorizontalTabPager";
+import { OVERVIEW_TREND_CHART_HEIGHT } from "../components/stockCharts";
 import { EmptyState, ErrorState, ListRow, LoadingState, SectionCard } from "../components/Ui";
 import { MaterialCard, materialDetailPath } from "../components/MaterialCard";
 import { DetailFrame } from "./DetailPages";
@@ -20,6 +21,9 @@ import {
   detailTrack,
   parseTrackSegments,
   trackLabel,
+  trackScoreComparison,
+  trackSnapshotTrends,
+  trackTrendTone,
   TRACK_CYCLE_LABELS,
   TRACK_CYCLE_DIRECTIONS,
   TRACK_INDUSTRY_PHASE_LABELS,
@@ -28,6 +32,74 @@ import {
 } from "./trackLibraryGroups";
 import type { TrackCycle, TrackDetail, TrackTrendSnapshotBrief } from "../types/api";
 import { formatNumber } from "../utils/format";
+
+const ResearchTrendLine = lazy(() => import("../components/StockDetailCharts").then((m) => ({ default: m.ResearchTrendLine })));
+
+const trackDeltaFormat = new Intl.NumberFormat("zh-CN", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 2,
+  signDisplay: "exceptZero"
+});
+
+function formatTrackDelta(delta: number | null) {
+  if (delta === null) return "—";
+  if (delta === 0) return "0";
+  return trackDeltaFormat.format(delta).replace("-", "−");
+}
+
+function trackDeltaTone(delta: number | null) {
+  if (delta === null || delta === 0) return "";
+  return delta > 0 ? "positive" : "negative";
+}
+
+function TrackScoreBarRow({
+  label,
+  value,
+  previous,
+  delta,
+  digits,
+  showChanges,
+  total = false
+}: {
+  label: string;
+  value: number | null;
+  previous: number | null;
+  delta: number | null;
+  digits: number;
+  showChanges: boolean;
+  total?: boolean;
+}) {
+  const baseline = previous ?? value ?? 0;
+  const current = value ?? 0;
+  const end = Math.max(current, baseline);
+  const common = end === 0 ? 0 : (Math.min(current, baseline) / end) * 100;
+  const direction = current > baseline ? "up" : current < baseline ? "down" : undefined;
+  return (
+    <div className={total ? "track-score-row track-score-row--total" : "track-score-row"}>
+      <span className="track-score-label">{label}</span>
+      <span className="track-score-bar" aria-hidden="true">
+        {value !== null ? (
+          showChanges && previous !== null ? (
+            <span className="stock-rating-range" data-direction={direction} style={{ width: `${(end / TRACK_SCORE_MAX) * 100}%` }}>
+              <span className="stock-rating-fill" style={{ width: `${common}%` }} />
+            </span>
+          ) : (
+            <i style={{ width: `${(value / TRACK_SCORE_MAX) * 100}%` }} />
+          )
+        ) : null}
+      </span>
+      <strong>{value === null ? "—" : value.toFixed(digits)}</strong>
+      {showChanges ? (
+        <span
+          className={`stock-rating-delta ${trackDeltaTone(delta)}`.trim()}
+          data-muted={delta == null || delta === 0 || undefined}
+        >
+          {formatTrackDelta(delta)}
+        </span>
+      ) : null}
+    </div>
+  );
+}
 
 type TrackDetailSection = "overview" | "snapshots" | "stocks" | "notes" | "materials";
 
@@ -202,7 +274,8 @@ function OverviewSection({ detail }: { detail: TrackDetail }) {
   const latest = detail.latest_snapshot;
   const score = detail.score_snapshot === undefined ? latest : detail.score_snapshot;
   const track = detailTrack(detail);
-  const scores = buildDetailScoreRows(score);
+  const comparison = trackScoreComparison(score, detailSnapshots(detail));
+  const showChanges = comparison.comparisonDate !== null;
   const coreJudgment = latest ? latest.core_judgment : track.current_view;
   const hasCycles = CYCLE_WINDOWS.some(({ key }) => detail.cycle_views?.[key]);
   const segments = parseTrackSegments(latest?.segments_json);
@@ -221,25 +294,36 @@ function OverviewSection({ detail }: { detail: TrackDetail }) {
       </SectionCard>
 
       {/* 六维评分用条形而不是雷达：手机上雷达要画到能读，得占掉大半屏。 */}
-      <SectionCard title="六维评分">
-        <div className="track-score-list">
-          {scores.map((row) => (
-            <div className="track-score-row" key={row.key}>
-              <span className="track-score-label">{row.label}</span>
-              <span className="track-score-bar">
-                {row.value !== null ? <i style={{ width: `${(row.value / TRACK_SCORE_MAX) * 100}%` }} /> : null}
-              </span>
-              <strong>{row.value === null ? "—" : row.value.toFixed(1)}</strong>
-            </div>
+      <SectionCard
+        title="六维评分"
+        action={comparison.comparisonDate ? <span className="section-card__hint">较 {comparison.comparisonDate.slice(5)}</span> : undefined}
+      >
+        <div
+          className={`track-score-list${showChanges ? " track-score-list--compared" : ""}`}
+          role="group"
+          aria-label={comparison.comparisonDate ? `六维评分，较 ${comparison.comparisonDate}` : "六维评分"}
+        >
+          {comparison.rows.map((row) => (
+            <TrackScoreBarRow
+              key={row.key}
+              label={row.label}
+              value={row.value}
+              previous={row.previous}
+              delta={row.delta}
+              digits={1}
+              showChanges={showChanges}
+            />
           ))}
-          {score?.overall_score != null ? (
-            <div className="track-score-row track-score-row--total">
-              <span className="track-score-label">综合分</span>
-              <span className="track-score-bar">
-                <i style={{ width: `${(score.overall_score / TRACK_SCORE_MAX) * 100}%` }} />
-              </span>
-              <strong>{score.overall_score.toFixed(2)}</strong>
-            </div>
+          {comparison.overall.value !== null ? (
+            <TrackScoreBarRow
+              label="综合分"
+              value={comparison.overall.value}
+              previous={comparison.overall.previous}
+              delta={comparison.overall.delta}
+              digits={2}
+              showChanges={showChanges}
+              total
+            />
           ) : null}
         </div>
       </SectionCard>
@@ -286,10 +370,30 @@ function SnapshotsSection({ detail }: { detail: TrackDetail }) {
   if (!snapshots.length) {
     return <SectionCard title="趋势快照"><EmptyState title="暂无趋势快照" detail="导入赛道趋势研究报告后显示" /></SectionCard>;
   }
+  const trends = trackSnapshotTrends(snapshots);
   return (
-    <SectionCard title="趋势快照">
-      {snapshots.map((snapshot) => <SnapshotRow key={snapshot.id} snapshot={snapshot} />)}
-    </SectionCard>
+    <>
+      {trends.map((item) => (
+        <SectionCard key={item.key}>
+          <header className="stock-overview-card__head">
+            <div className="stock-overview-card__title">
+              <h2>{item.label}</h2>
+              <time>{item.date.slice(5) || "-"}</time>
+            </div>
+            <div className="stock-overview-card__value">
+              {item.from === null ? <em>首次</em> : item.from === item.to ? null : <><s>{item.from}</s><i>→</i></>}
+              <strong className={`stock-overview-card__badge ${trackTrendTone(item.direction)}`.trim()}>{item.to}</strong>
+            </div>
+          </header>
+          <Suspense fallback={<div className="stock-detail-chart is-loading" style={{ height: OVERVIEW_TREND_CHART_HEIGHT }} />}>
+            <ResearchTrendLine kind="score" direction={item.direction} points={item.points} />
+          </Suspense>
+        </SectionCard>
+      ))}
+      <SectionCard title="趋势快照">
+        {snapshots.map((snapshot) => <SnapshotRow key={snapshot.id} snapshot={snapshot} />)}
+      </SectionCard>
+    </>
   );
 }
 

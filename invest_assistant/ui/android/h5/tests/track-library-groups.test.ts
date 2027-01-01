@@ -9,10 +9,15 @@ import {
   nextTrackSort,
   trackSortLabel,
   trackLabel,
+  trackScoreComparison,
+  trackSnapshotTrends,
+  trackTrendTone,
   trackStatusCounts,
   TRACK_INDUSTRY_PHASE_LABELS,
+  TRACK_TREND_POINTS,
   type TrackRowView
 } from "../src/pages/trackLibraryGroups";
+import { buildResearchTrendOption } from "../src/components/StockDetailCharts";
 import type { TrackCycleView, TrackListItem, TrackTrendSnapshot } from "../src/types/api";
 
 function track(overrides: Partial<TrackListItem> = {}): TrackListItem {
@@ -223,5 +228,125 @@ describe("trackLabel", () => {
     expect(trackLabel(TRACK_INDUSTRY_PHASE_LABELS, "contraction")).toBe("收缩");
     expect(trackLabel(TRACK_INDUSTRY_PHASE_LABELS, "unknown-code")).toBe("unknown-code");
     expect(trackLabel(TRACK_INDUSTRY_PHASE_LABELS, null)).toBe("—");
+  });
+});
+
+describe("trackSnapshotTrends", () => {
+  it("按时间正序生成资金热度与综合评分两条曲线，跳过定性未打分快照", () => {
+    const trends = trackSnapshotTrends([
+      snapshot({ id: 3, research_date: "2026-11-20", market_heat_score: null, overall_score: null, heat_tier: null, track_grade: null }),
+      snapshot({ id: 2, research_date: "2026-11-12", market_heat_score: 8.3, heat_tier: "T1", overall_score: 7.52, track_grade: "A" }),
+      snapshot({ id: 1, research_date: "2026-10-15", market_heat_score: 6.5, heat_tier: "T2", overall_score: 6.85, track_grade: "B" })
+    ]);
+
+    expect(trends).toEqual([
+      {
+        key: "heat",
+        label: "资金热度",
+        from: "T2 6.5",
+        to: "T1 8.3",
+        direction: "up",
+        date: "2026-11-12",
+        points: [
+          { date: "2026-10-15", value: 6.5, label: "T2 6.5" },
+          { date: "2026-11-12", value: 8.3, label: "T1 8.3" }
+        ]
+      },
+      {
+        key: "score",
+        label: "综合评分",
+        from: "B 6.85",
+        to: "A 7.52",
+        direction: "up",
+        date: "2026-11-12",
+        points: [
+          { date: "2026-10-15", value: 6.85, label: "B 6.85" },
+          { date: "2026-11-12", value: 7.52, label: "A 7.52" }
+        ]
+      }
+    ]);
+    expect(trackTrendTone("up")).toBe("positive");
+    expect(trackTrendTone("down")).toBe("negative");
+    expect(trackTrendTone("flat")).toBe("");
+    expect(trackTrendTone("first")).toBe("");
+
+    // 复用标的详情的 score 图表规则：≤4 期圆角柱图，跨档位显示前缀，缺档位不重复拼接数值
+    const heatBar = buildResearchTrendOption({ kind: "score", direction: trends[0].direction, mode: "light", points: trends[0].points });
+    expect(heatBar.series[0].type).toBe("bar");
+    expect(heatBar.series[0].data.map((item) => item.label.formatter)).toEqual(["T2 6.5", "T1 8.3"]);
+
+    const noTierOpt = buildResearchTrendOption({
+      kind: "score",
+      direction: "up",
+      mode: "light",
+      points: [
+        { date: "2026-10-15", value: 6.5, label: "6.5" },
+        { date: "2026-11-12", value: 8.3, label: "8.3" }
+      ]
+    });
+    expect(noTierOpt.series[0].data.map((item) => item.label.formatter)).toEqual(["6.5", "8.3"]);
+  });
+
+  it("单期标为首次，多期截断到最近 TRACK_TREND_POINTS 期并在超过 4 期时切折线", () => {
+    const single = trackSnapshotTrends([
+      snapshot({ id: 1, research_date: "2026-10-01", market_heat_score: 7.2, heat_tier: "T1", overall_score: 7.1, track_grade: "A" })
+    ]);
+    expect(single[0]).toMatchObject({ from: null, to: "T1 7.2", direction: "first" });
+
+    const many = Array.from({ length: TRACK_TREND_POINTS + 2 }, (_, idx) => snapshot({
+      id: idx + 1,
+      research_date: `2026-${String((idx % 12) + 1).padStart(2, "0")}-${String(idx + 1).padStart(2, "0")}`,
+      market_heat_score: 5 + idx * 0.2,
+      heat_tier: idx < 5 ? "T2" : "T1",
+      overall_score: 6 + idx * 0.1,
+      track_grade: idx < 5 ? "B" : "A"
+    }));
+    const trends = trackSnapshotTrends(many);
+    expect(trends[0].points).toHaveLength(TRACK_TREND_POINTS);
+    const lineOpt = buildResearchTrendOption({ kind: "score", direction: trends[0].direction, mode: "light", points: trends[0].points });
+    expect(lineOpt.series[0].type).toBe("line");
+  });
+});
+
+describe("trackScoreComparison", () => {
+  it("跳过中间未打分的定性报告，与最近一期更早的有分快照计算六维与综合分差", () => {
+    const older = snapshot({
+      id: 1, research_date: "2026-10-15",
+      market_heat_score: 6.5, growth_speed_score: 7.4, concentration_score: 6.5,
+      cycle_resilience_score: 6.3, current_market_size_score: 6.6, future_market_size_score: 7.8,
+      overall_score: 6.85
+    });
+    const middleUnscored = snapshot({
+      id: 2, research_date: "2026-11-01",
+      market_heat_score: null, growth_speed_score: null, concentration_score: null,
+      cycle_resilience_score: null, current_market_size_score: null, future_market_size_score: null,
+      overall_score: null
+    });
+    const current = snapshot({
+      id: 3, research_date: "2026-11-20",
+      market_heat_score: 8.3, growth_speed_score: 7.4, concentration_score: 6.2,
+      cycle_resilience_score: 6.3, current_market_size_score: 7.0, future_market_size_score: 8.0,
+      overall_score: 7.2
+    });
+
+    const result = trackScoreComparison(current, [current, middleUnscored, older]);
+    expect(result.comparisonDate).toBe("2026-10-15");
+    expect(result.rows.map((item) => ({ key: item.key, delta: item.delta }))).toEqual([
+      { key: "market_heat_score", delta: 1.8 },
+      { key: "growth_speed_score", delta: 0 },
+      { key: "concentration_score", delta: -0.3 },
+      { key: "cycle_resilience_score", delta: 0 },
+      { key: "current_market_size_score", delta: 0.4 },
+      { key: "future_market_size_score", delta: 0.2 }
+    ]);
+    expect(result.overall).toEqual({ value: 7.2, previous: 6.85, delta: 0.35 });
+  });
+
+  it("只有一期有效评分时不输出对比日期，0 分按真实分处理", () => {
+    const first = snapshot({ id: 1, research_date: "2026-10-15", market_heat_score: 0, overall_score: 5.5 });
+    const result = trackScoreComparison(first, [first]);
+    expect(result.comparisonDate).toBeNull();
+    expect(result.rows[0]).toMatchObject({ value: 0, previous: null, delta: null });
+    expect(result.overall).toEqual({ value: 5.5, previous: null, delta: null });
   });
 });

@@ -100,8 +100,9 @@ function formatTrendDate(date: string, sameYear: boolean) {
 
 function scoreDisplayLabels(points: ResearchTrendPoint[]) {
   const parsed = points.map((point) => {
-    const [grade, ...rest] = point.label.split(" ");
-    return { grade, score: rest.join(" ") || point.label };
+    const [first, ...rest] = point.label.split(" ");
+    if (!rest.length) return { grade: "", score: point.label };
+    return { grade: first, score: rest.join(" ") };
   });
   const grades = new Set(parsed.map((item) => item.grade).filter((grade) => grade && grade !== "-"));
   const sameGrade = grades.size <= 1;

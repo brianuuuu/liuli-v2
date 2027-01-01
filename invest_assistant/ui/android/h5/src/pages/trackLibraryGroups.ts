@@ -63,6 +63,7 @@ export const TRACK_SCORE_DIMENSIONS = [
 ] as const;
 
 export const TRACK_SCORE_MAX = 10;
+export const TRACK_TREND_POINTS = 12;
 
 export const TRACK_INDUSTRY_PHASE_LABELS: Record<string, string> = {
   intro: "导入",
@@ -252,4 +253,158 @@ export function heatChangeText(change: number | null): string | null {
   if (change === null) return null;
   const rounded = Math.round(change);
   return rounded > 0 ? `+${rounded}` : String(rounded);
+}
+
+export type TrackSnapshotTrendPoint = { date: string; value: number; label: string };
+
+export type TrackSnapshotTrend = {
+  key: "heat" | "score";
+  label: string;
+  from: string | null;
+  to: string;
+  direction: "up" | "down" | "flat" | "first";
+  date: string;
+  points: TrackSnapshotTrendPoint[];
+};
+
+export type TrackScoreComparisonRow = {
+  key: (typeof TRACK_SCORE_DIMENSIONS)[number]["key"];
+  label: string;
+  value: number | null;
+  previous: number | null;
+  delta: number | null;
+};
+
+export type TrackScoreComparison = {
+  comparisonDate: string | null;
+  rows: TrackScoreComparisonRow[];
+  overall: { value: number | null; previous: number | null; delta: number | null };
+};
+
+function dateOnly(value?: string | null) {
+  return value ? String(value).slice(0, 10) : "";
+}
+
+function validTrackScore(value?: number | null): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= TRACK_SCORE_MAX;
+}
+
+function roundScoreDelta(diff: number) {
+  const rounded = Math.round(diff * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function formatLabeledTrackScore(badge: string | null | undefined, value: number) {
+  const text = value.toLocaleString("zh-CN", { maximumFractionDigits: 2 });
+  return badge ? `${badge} ${text}` : text;
+}
+
+function buildTrackTrend(
+  key: TrackSnapshotTrend["key"],
+  label: string,
+  points: TrackSnapshotTrendPoint[]
+): TrackSnapshotTrend | null {
+  const recent = points.slice(-TRACK_TREND_POINTS);
+  const latest = recent[recent.length - 1];
+  if (!latest) return null;
+  const previous = recent.length > 1 ? recent[recent.length - 2] : null;
+  const direction = !previous
+    ? "first"
+    : latest.value > previous.value
+      ? "up"
+      : latest.value < previous.value
+        ? "down"
+        : "flat";
+  return {
+    key,
+    label,
+    from: previous ? previous.label : null,
+    to: latest.label,
+    direction,
+    date: latest.date,
+    points: recent
+  };
+}
+
+/**
+ * 赛道趋势快照的两条历史变化曲线：资金热度（0-10 分带 T 档）与综合评分（0-10 分带评级）。
+ * 未打分的定性快照直接跳过，不补 0、不连假线。
+ */
+export function trackSnapshotTrends(snapshots: TrackTrendSnapshotBrief[]): TrackSnapshotTrend[] {
+  const ordered = [...snapshots]
+    .filter((item) => Boolean(item?.research_date))
+    .sort((a, b) => dateOnly(a.research_date).localeCompare(dateOnly(b.research_date)) || a.id - b.id);
+
+  const heatPoints = ordered
+    .filter((item) => validTrackScore(item.market_heat_score))
+    .map((item) => ({
+      date: dateOnly(item.research_date),
+      value: item.market_heat_score!,
+      label: formatLabeledTrackScore(item.heat_tier, item.market_heat_score!)
+    }));
+
+  const scorePoints = ordered
+    .filter((item) => validTrackScore(item.overall_score))
+    .map((item) => ({
+      date: dateOnly(item.research_date),
+      value: item.overall_score!,
+      label: formatLabeledTrackScore(item.track_grade, item.overall_score!)
+    }));
+
+  return [
+    buildTrackTrend("heat", "资金热度", heatPoints),
+    buildTrackTrend("score", "综合评分", scorePoints)
+  ].filter((item): item is TrackSnapshotTrend => item !== null);
+}
+
+export function trackTrendTone(direction: TrackSnapshotTrend["direction"]) {
+  return direction === "up" ? "positive" : direction === "down" ? "negative" : "";
+}
+
+function hasAnyTrackScore(snapshot?: Partial<TrackTrendSnapshotBrief> | null) {
+  if (!snapshot) return false;
+  return validTrackScore(snapshot.overall_score)
+    || TRACK_SCORE_DIMENSIONS.some(({ key }) => validTrackScore(snapshot[key]));
+}
+
+function scoreDiff(current?: number | null, prev?: number | null) {
+  const value = validTrackScore(current) ? current : null;
+  const previous = value === null || !validTrackScore(prev) ? null : prev;
+  const delta = value === null || previous === null ? null : roundScoreDelta(value - previous);
+  return { value, previous, delta };
+}
+
+/**
+ * 概览六维评分的较上期对照：自动跳过中间未打分的定性快照，找最近一份更早的有分快照。
+ */
+export function trackScoreComparison(
+  score: TrackTrendSnapshotBrief | TrackTrendSnapshot | null | undefined,
+  snapshots: TrackTrendSnapshotBrief[]
+): TrackScoreComparison {
+  const scoreDate = dateOnly(score?.research_date);
+  const baseline = score && scoreDate && hasAnyTrackScore(score)
+    ? [...snapshots]
+      .filter((item) => {
+        if (!item || !hasAnyTrackScore(item)) return false;
+        if (score.id != null && item.id === score.id) return false;
+        const itemDate = dateOnly(item.research_date);
+        if (!itemDate) return false;
+        if (itemDate < scoreDate) return true;
+        return itemDate === scoreDate && score.id != null && item.id < score.id;
+      })
+      .sort((a, b) => dateOnly(b.research_date).localeCompare(dateOnly(a.research_date)) || b.id - a.id)[0]
+    : undefined;
+
+  const rows: TrackScoreComparisonRow[] = TRACK_SCORE_DIMENSIONS.map(({ key, label }) => ({
+    key,
+    label,
+    ...scoreDiff(score?.[key], baseline?.[key])
+  }));
+  const overall = scoreDiff(score?.overall_score, baseline?.overall_score);
+  const hasComparison = rows.some((row) => row.delta !== null) || overall.delta !== null;
+  return {
+    comparisonDate: hasComparison && baseline?.research_date ? dateOnly(baseline.research_date) : null,
+    rows,
+    overall
+  };
 }

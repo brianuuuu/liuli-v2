@@ -4,6 +4,11 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { TrackDetailPage } from "../src/pages/TrackDetailPage";
 
+vi.mock("echarts/core", () => ({
+  use: vi.fn(),
+  init: () => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn() }),
+}));
+
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 function renderDetail(data: Record<string, unknown>) {
@@ -84,4 +89,38 @@ it("shows due status using Beijing date and ignores dates in old history", () =>
   });
   expect(screen.queryByText(/今日验证|已到期/)).toBeNull();
   expect(screen.queryByRole("group", { name: "三周期判断" })).toBeNull();
+});
+
+it("renders overview six-dimension deltas and snapshot history charts when scored snapshots exist", async () => {
+  const older = {
+    id: 1, track_id: 1, research_date: "2026-10-15", headline_cycle: "mid", core_judgment: "早期修复",
+    market_heat_score: 6.5, growth_speed_score: 7.4, concentration_score: 6.5,
+    cycle_resilience_score: 6.3, current_market_size_score: 6.6, future_market_size_score: 7.8,
+    overall_score: 6.85, track_grade: "B", heat_tier: "T2",
+  };
+  const unscored = {
+    id: 2, track_id: 1, research_date: "2026-11-01", headline_cycle: "short", core_judgment: "跟踪事件",
+    overall_score: null, track_grade: null, heat_tier: null,
+  };
+  const latest = {
+    id: 3, track_id: 1, research_date: "2026-12-20", headline_cycle: "short", core_judgment: "业绩兑现",
+    market_heat_score: 8.3, growth_speed_score: 7.4, concentration_score: 6.2,
+    cycle_resilience_score: 6.3, current_market_size_score: 7.0, future_market_size_score: 8.0,
+    overall_score: 7.2, track_grade: "A", heat_tier: "T1",
+  };
+  renderDetail({ latest_snapshot: latest, score_snapshot: latest, trend_snapshots: [latest, unscored, older] });
+
+  expect(screen.getByText("较 10-15")).toBeInTheDocument();
+  const scoreGroup = screen.getByRole("group", { name: "六维评分，较 2026-10-15" });
+  expect(within(scoreGroup).getByText("+1.8")).toHaveClass("positive");
+  expect(within(scoreGroup).getByText("−0.3")).toHaveClass("negative");
+  expect(within(scoreGroup).getByText("+0.35")).toHaveClass("positive");
+
+  fireEvent.click(screen.getByRole("button", { name: "趋势快照" }));
+  expect(await screen.findByRole("heading", { name: "资金热度" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "综合评分" })).toBeInTheDocument();
+  expect(screen.getByText("T2 6.5")).toBeInTheDocument();
+  expect(screen.getByText("T1 8.3")).toBeInTheDocument();
+  expect(screen.getByText("B 6.85")).toBeInTheDocument();
+  expect(screen.getByText("A 7.2")).toBeInTheDocument();
 });
