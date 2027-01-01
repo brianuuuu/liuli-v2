@@ -94,6 +94,164 @@ export type AllocationChartModel = {
   top5Pct: number;
 };
 
+export type TrackExposureStock = {
+  key: string;
+  label: string;
+  stockCode?: string | null;
+  marketValue: number;
+  weight: number;
+  otherTracks: { key: string; name: string }[];
+};
+
+export type TrackExposureItem = {
+  key: string;
+  trackId: number | null;
+  name: string;
+  isUnbound: boolean;
+  marketValue: number;
+  weight: number;
+  stockCount: number;
+  stocks: TrackExposureStock[];
+};
+
+export type TrackExposureModel = {
+  items: TrackExposureItem[];
+  total: number;
+  scaleBase: number;
+  namedTrackCount: number;
+  maxExposurePct: number;
+  multiTrackStockCount: number;
+  unboundStockCount: number;
+};
+
+const UNBOUND_TRACK_KEY = "__unbound__";
+
+/**
+ * 赛道市值敞口整理：多赛道标的不做拆分，全额计入每个关联赛道，
+ * 各赛道占比均以总持仓市值为分母（之和可超过 100%），未绑定赛道归入底部"未归类"。
+ */
+export function buildTrackExposureModel(
+  rawItems: PortfolioOverviewAllocationRow[]
+): TrackExposureModel {
+  const holdings = rawItems.filter((item) => Number(item.market_value) > 0);
+  const total = holdings.reduce((sum, item) => sum + Number(item.market_value), 0);
+  if (total <= 0) {
+    return {
+      items: [],
+      total: 0,
+      scaleBase: 40,
+      namedTrackCount: 0,
+      maxExposurePct: 0,
+      multiTrackStockCount: 0,
+      unboundStockCount: 0
+    };
+  }
+
+  type Bucket = {
+    key: string;
+    trackId: number | null;
+    name: string;
+    isUnbound: boolean;
+    marketValue: number;
+    stocks: TrackExposureStock[];
+  };
+
+  const buckets = new Map<string, Bucket>();
+  let multiTrackStockCount = 0;
+  let unboundStockCount = 0;
+
+  function pushStock(
+    key: string,
+    trackId: number | null,
+    name: string,
+    isUnbound: boolean,
+    stock: TrackExposureStock
+  ) {
+    const bucket = buckets.get(key) ?? {
+      key,
+      trackId,
+      name,
+      isUnbound,
+      marketValue: 0,
+      stocks: []
+    };
+    bucket.marketValue += stock.marketValue;
+    bucket.stocks.push(stock);
+    buckets.set(key, bucket);
+  }
+
+  holdings.forEach((item, idx) => {
+    const value = Number(item.market_value);
+    const weight = (value / total) * 100;
+    const stockBase = {
+      key: String(item.stock_id ?? item.stock_code ?? `${item.label}-${idx}`),
+      label: item.label,
+      stockCode: item.stock_code,
+      marketValue: value,
+      weight
+    };
+
+    const seen = new Set<string>();
+    const tracks: { key: string; id: number; name: string }[] = [];
+    for (const raw of item.tracks ?? []) {
+      const name = raw?.name?.trim();
+      if (!name || raw?.id == null) continue;
+      const key = String(raw.id);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      tracks.push({ key, id: Number(raw.id), name });
+    }
+
+    if (tracks.length > 1) multiTrackStockCount += 1;
+    if (!tracks.length) {
+      unboundStockCount += 1;
+      pushStock(UNBOUND_TRACK_KEY, null, "未归类", true, { ...stockBase, otherTracks: [] });
+      return;
+    }
+
+    for (const track of tracks) {
+      pushStock(track.key, track.id, track.name, false, {
+        ...stockBase,
+        otherTracks: tracks
+          .filter((other) => other.key !== track.key)
+          .map((other) => ({ key: other.key, name: other.name }))
+      });
+    }
+  });
+
+  const items: TrackExposureItem[] = [...buckets.values()]
+    .map((bucket) => ({
+      key: bucket.key,
+      trackId: bucket.trackId,
+      name: bucket.name,
+      isUnbound: bucket.isUnbound,
+      marketValue: bucket.marketValue,
+      weight: (bucket.marketValue / total) * 100,
+      stockCount: bucket.stocks.length,
+      stocks: [...bucket.stocks].sort(
+        (a, b) => b.marketValue - a.marketValue || a.label.localeCompare(b.label, "zh-CN")
+      )
+    }))
+    .sort((a, b) => {
+      if (a.isUnbound !== b.isUnbound) return a.isUnbound ? 1 : -1;
+      return b.marketValue - a.marketValue || a.name.localeCompare(b.name, "zh-CN");
+    });
+
+  const namedTracks = items.filter((item) => !item.isUnbound);
+  const maxWeight = items.reduce((max, item) => Math.max(max, item.weight), 0);
+  const scaleBase = Math.min(100, Math.max(40, maxWeight * 1.12));
+
+  return {
+    items,
+    total,
+    scaleBase,
+    namedTrackCount: namedTracks.length,
+    maxExposurePct: namedTracks[0]?.weight ?? 0,
+    multiTrackStockCount,
+    unboundStockCount
+  };
+}
+
 /**
  * 标的市值占比数据整理：按市值降序；超过 maxDirect + 1 只时把尾部（至少 2 只）合并为"其他"，
  * 避免 10+ 持仓时色板循环和细条不可读，同时不会出现"其他 (1只)"的无意义折叠。

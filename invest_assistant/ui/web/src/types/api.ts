@@ -1262,6 +1262,11 @@ export type PositionChangeReview = {
   rows: PositionChangeReviewRow[];
 };
 
+export type PortfolioAllocationTrack = {
+  id: number;
+  name: string;
+};
+
 export type PortfolioOverviewAllocationRow = {
   type: string;
   stock_id?: number;
@@ -1272,6 +1277,7 @@ export type PortfolioOverviewAllocationRow = {
   current_price?: number | null;
   quote_time?: string | null;
   day_pct?: number | null;
+  tracks?: PortfolioAllocationTrack[];
 };
 
 export type PortfolioOverview = {

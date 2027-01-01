@@ -463,7 +463,7 @@ def list_pool(db: Session, q: str | None = None, limit: int | None = None, statu
         stmt = stmt.limit(limit)
     rows = db.execute(stmt).all()
     stock_ids = [item.stock_id for item, _stock in rows]
-    tracks_by_stock = _active_track_summaries_by_stock(db, stock_ids)
+    tracks_by_stock = active_track_summaries_by_stock(db, stock_ids)
     latest_scores = _latest_scores_by_stock(db, stock_ids)
     latest_valuations = _latest_valuations_by_stock(db, stock_ids)
     live_valuations = _live_valuation_fields(db, list(latest_valuations.values()))
@@ -957,7 +957,7 @@ def _pool_item_dict_from_stock(
     }
 
 
-def _active_track_summaries_by_stock(db: Session, stock_ids: list[int]) -> dict[int, list[dict]]:
+def active_track_summaries_by_stock(db: Session, stock_ids: list[int]) -> dict[int, list[dict]]:
     if not stock_ids:
         return {}
     # 关系是 active 还不够：赛道本身归档等同软删除，不该再挂在标的上。
@@ -978,7 +978,7 @@ def _active_track_summaries_by_stock(db: Session, stock_ids: list[int]) -> dict[
 
 
 def _active_track_summaries_for_stock(db: Session, stock_id: int) -> list[dict]:
-    return _active_track_summaries_by_stock(db, [stock_id]).get(stock_id, [])
+    return active_track_summaries_by_stock(db, [stock_id]).get(stock_id, [])
 
 
 def _latest_scores_by_stock(db: Session, stock_ids: list[int]) -> dict[int, StockScoreSnapshot]:

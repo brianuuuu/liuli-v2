@@ -17,6 +17,7 @@ function load(sourcePath) {
 
 const {
   buildAllocationModel,
+  buildTrackExposureModel,
   buildValueCurveModel,
   escapeHtml,
   filterSnapshotsByRange,
@@ -108,6 +109,56 @@ test("超过 9 只持仓时保留前 8 只并把尾部合并为'其他'且按市
   assert.equal(other.children.length, 3);
   // (30000 * 3 + 20000 * 0 + 10000 * -3) / 60000 = 1.0%
   assert.ok(Math.abs(other.dayPct - 1.0) < 1e-6);
+});
+
+test("赛道敞口按全额归入多赛道（总和可超100%），记录跨赛道关联并把未归类沉底", () => {
+  const rows = [
+    { type: "stock", stock_id: 1, label: "顺丰控股", market_value: 200000, weight: 0, tracks: [{ id: 10, name: "高股息" }] },
+    {
+      type: "stock", stock_id: 2, label: "爱柯迪", market_value: 150000, weight: 0,
+      tracks: [{ id: 20, name: "人形机器人" }, { id: 30, name: "智能汽车" }, { id: 20, name: "人形机器人" }]
+    },
+    { type: "stock", stock_id: 3, label: "雷赛智能", market_value: 100000, weight: 0, tracks: [{ id: 20, name: "人形机器人" }] },
+    { type: "stock", stock_id: 4, label: "春秋航空", market_value: 50000, weight: 0, tracks: [] },
+    { type: "stock", stock_id: 5, label: "零仓位", market_value: 0, weight: 0, tracks: [{ id: 40, name: "忽略" }] }
+  ];
+  const model = buildTrackExposureModel(rows);
+  assert.equal(model.total, 500000);
+  assert.equal(model.namedTrackCount, 3);
+  assert.equal(model.multiTrackStockCount, 1);
+  assert.equal(model.unboundStockCount, 1);
+  assert.deepEqual(model.items.map((item) => item.name), ["人形机器人", "高股息", "智能汽车", "未归类"]);
+  // 人形机器人 = 15万 + 10万 = 25万 (50%)，跨赛道全额计入，各赛道之和 = 130%
+  assert.equal(model.items[0].marketValue, 250000);
+  assert.equal(model.items[0].weight, 50);
+  assert.equal(model.maxExposurePct, 50);
+  assert.deepEqual(model.items[0].stocks.map((s) => s.label), ["爱柯迪", "雷赛智能"]);
+  assert.deepEqual(model.items[0].stocks[0].otherTracks, [{ key: "30", name: "智能汽车" }]);
+  assert.deepEqual(model.items[0].stocks[1].otherTracks, []);
+  // 未归类沉底
+  assert.equal(model.items[3].isUnbound, true);
+  assert.equal(model.items[3].marketValue, 50000);
+  assert.equal(model.items[3].weight, 10);
+});
+
+test("空持仓或全部未归类时赛道敞口模型优雅降级", () => {
+  assert.deepEqual(buildTrackExposureModel([]), {
+    items: [],
+    total: 0,
+    scaleBase: 40,
+    namedTrackCount: 0,
+    maxExposurePct: 0,
+    multiTrackStockCount: 0,
+    unboundStockCount: 0
+  });
+  const unboundOnly = buildTrackExposureModel([
+    { type: "stock", stock_id: 1, label: "春秋航空", market_value: 100000, weight: 100 }
+  ]);
+  assert.equal(unboundOnly.namedTrackCount, 0);
+  assert.equal(unboundOnly.unboundStockCount, 1);
+  assert.equal(unboundOnly.maxExposurePct, 0);
+  assert.equal(unboundOnly.items[0].name, "未归类");
+  assert.equal(unboundOnly.scaleBase, 100);
 });
 
 test("市值曲线区间切换：近1/3/6月共用180天请求并按自然日切片，全部请求全量", () => {

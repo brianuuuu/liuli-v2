@@ -1858,11 +1858,264 @@ body {
   font-weight: 600;
 }
 
+.portfolio-allocation-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
 .portfolio-allocation-body {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 310px;
+}
+
+.portfolio-track-body {
+  align-items: stretch;
+  gap: 14px;
+}
+
+.portfolio-track-list {
+  flex: 1 1 56%;
+  min-width: 0;
+  max-height: 310px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.portfolio-track-list > :first-child {
+  margin-top: auto;
+}
+
+.portfolio-track-list > :last-child {
+  margin-bottom: auto;
+}
+
+.portfolio-track-row {
+  display: grid;
+  grid-template-columns: minmax(76px, 108px) minmax(44px, 1fr) 48px 60px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 7px;
+  border-radius: var(--ll-radius-sm);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 0.14s ease, opacity 0.14s ease;
+}
+
+.portfolio-track-row:hover,
+.portfolio-track-row.is-active {
+  background: var(--ll-table-row-hover);
+}
+
+.portfolio-track-row:focus-visible {
+  outline: none;
+  background: var(--ll-table-row-hover);
+  box-shadow: 0 0 0 1px var(--ll-accent);
+}
+
+.portfolio-track-row.is-dimmed {
+  opacity: 0.45;
+}
+
+.portfolio-track-name {
+  font-size: 12.5px;
+  color: var(--ll-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portfolio-track-row.is-active .portfolio-track-name {
+  font-weight: 600;
+}
+
+.portfolio-track-row.is-unbound .portfolio-track-name {
+  color: var(--ll-muted);
+}
+
+.portfolio-track-bar {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--ll-table-row-hover);
+  overflow: hidden;
+}
+
+.portfolio-track-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ll-accent);
+  transition: width 0.2s ease;
+}
+
+.portfolio-track-row.is-unbound .portfolio-track-bar-fill {
+  background: var(--ll-muted);
+  opacity: 0.65;
+}
+
+.portfolio-track-panel {
+  flex: 0 1 43%;
+  min-width: 196px;
+  max-width: 248px;
+  margin-left: auto;
+  border: 1px solid var(--ll-border);
+  border-radius: var(--ll-radius-lg);
+  background: var(--ll-panel-subtle);
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.portfolio-track-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ll-border);
+}
+
+.portfolio-track-panel-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ll-text);
+  line-height: 1.35;
+}
+
+.portfolio-track-panel-sub {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ll-muted);
+}
+
+.portfolio-track-panel-sub b {
+  color: var(--ll-text);
+  font-weight: 600;
+}
+
+.portfolio-track-reset {
+  appearance: none;
+  border: 0;
+  background: var(--ll-table-row-hover);
+  color: var(--ll-muted);
+  font-size: 11px;
+  line-height: 1.4;
+  padding: 2px 7px;
+  border-radius: var(--ll-radius-sm);
+  cursor: pointer;
+  flex: none;
+}
+
+.portfolio-track-reset:hover {
+  color: var(--ll-text);
+}
+
+.portfolio-track-holdings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 224px;
+  overflow-y: auto;
+}
+
+.portfolio-track-holding {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.portfolio-track-holding-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.portfolio-track-holding-name {
+  color: var(--ll-text);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portfolio-track-holding-nums {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: none;
+  color: var(--ll-muted);
+}
+
+.portfolio-track-holding-nums b {
+  color: var(--ll-text);
+  font-weight: 600;
+}
+
+.portfolio-track-cross-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.portfolio-track-cross-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border: 1px solid var(--ll-border);
+  border-radius: var(--ll-radius-sm);
+  background: var(--ll-panel);
+  color: var(--ll-muted);
+  font-size: 11px;
+  line-height: 1.45;
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.portfolio-track-cross-chip:hover {
+  color: var(--ll-accent);
+  border-color: var(--ll-accent);
+  background: var(--ll-accent-soft);
+}
+
+.portfolio-track-summary-box {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+}
+
+.portfolio-track-summary-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ll-border);
+}
+
+.portfolio-track-summary-rows > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--ll-muted);
+}
+
+.portfolio-track-summary-rows b {
+  color: var(--ll-text);
+  font-weight: 600;
 }
 
 .portfolio-allocation-list {
@@ -2028,9 +2281,13 @@ body {
   }
 
   .portfolio-allocation-list,
-  .portfolio-allocation-donut {
+  .portfolio-allocation-donut,
+  .portfolio-track-list,
+  .portfolio-track-panel {
     width: 100%;
+    max-width: none;
     flex: none;
+    margin-left: 0;
   }
 }
 

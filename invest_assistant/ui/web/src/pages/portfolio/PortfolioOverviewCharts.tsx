@@ -1,3 +1,4 @@
+import { LinkOutlined } from "@ant-design/icons";
 import ReactECharts from "echarts-for-react";
 import type { EChartsOption } from "echarts";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -14,6 +15,7 @@ import {
   SNAPSHOT_RANGE_OPTIONS,
   allocationColorsForMode,
   buildAllocationModel,
+  buildTrackExposureModel,
   buildValueCurveModel,
   escapeHtml,
   filterSnapshotsByRange,
@@ -25,6 +27,8 @@ import {
   type SnapshotRangeKey
 } from "./portfolioOverviewChartModel";
 
+type AllocationMode = "stock" | "track";
+
 type AllocationPieCardProps = {
   items: PortfolioOverviewAllocationRow[];
 };
@@ -32,12 +36,18 @@ type AllocationPieCardProps = {
 export function AllocationPieCard({ items }: AllocationPieCardProps) {
   const { resolvedMode } = useLiuliTheme();
   const chartRef = useRef<any>(null);
+  const [mode, setMode] = useState<AllocationMode>("stock");
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [hoveredTrackKey, setHoveredTrackKey] = useState<string | null>(null);
+  const [lockedTrackKey, setLockedTrackKey] = useState<string | null>(null);
   const model = useMemo(() => buildAllocationModel(items), [items]);
+  const trackModel = useMemo(() => buildTrackExposureModel(items), [items]);
   const palette = allocationColorsForMode(resolvedMode);
 
   useEffect(() => {
     setActiveIndex(null);
+    setHoveredTrackKey(null);
+    setLockedTrackKey(null);
   }, [items]);
 
   const pieOption = useMemo<EChartsOption>(() => {
@@ -175,85 +185,289 @@ export function AllocationPieCard({ items }: AllocationPieCardProps) {
   }
 
   const focused = activeIndex !== null ? model.items[activeIndex] ?? null : null;
+  const activeTrackKey = hoveredTrackKey ?? lockedTrackKey;
+  const activeTrack = activeTrackKey
+    ? trackModel.items.find((item) => item.key === activeTrackKey) ?? null
+    : null;
+
+  const trackSummary = trackModel.namedTrackCount > 0 ? (
+    <>
+      <b>{trackModel.namedTrackCount}</b> 个赛道
+      {trackModel.multiTrackStockCount > 0 ? (
+        <>
+          {" · "}
+          <b>{trackModel.multiTrackStockCount}</b> 只跨赛道
+        </>
+      ) : (
+        <>
+          {" · "}最高敞口 <b>{trackModel.maxExposurePct.toFixed(1)}%</b>
+        </>
+      )}
+    </>
+  ) : (
+    <>
+      未归类 <b>{trackModel.unboundStockCount}</b> 只
+    </>
+  );
+
+  function switchMode(next: AllocationMode) {
+    setMode(next);
+    setActiveIndex(null);
+    setHoveredTrackKey(null);
+    setLockedTrackKey(null);
+  }
 
   return (
     <WorkbenchCard
-      title="标的市值占比"
+      title={
+        <div className="portfolio-allocation-title">
+          <span>{mode === "stock" ? "标的市值占比" : "赛道市值占比"}</span>
+          <div className="portfolio-range-group" role="group" aria-label="切换市值占比维度">
+            <button
+              type="button"
+              className={`portfolio-range-btn${mode === "stock" ? " active" : ""}`}
+              aria-pressed={mode === "stock"}
+              onClick={() => switchMode("stock")}
+            >
+              标的
+            </button>
+            <button
+              type="button"
+              className={`portfolio-range-btn${mode === "track" ? " active" : ""}`}
+              aria-pressed={mode === "track"}
+              onClick={() => switchMode("track")}
+            >
+              赛道
+            </button>
+          </div>
+        </div>
+      }
       extra={
         <span className="portfolio-chart-summary">
-          <b>{model.count}</b> 只
-          {model.count > 5 ? (
+          {mode === "stock" ? (
             <>
-              {" · "}前五大占持仓 <b>{model.top5Pct.toFixed(1)}%</b>
+              <b>{model.count}</b> 只
+              {model.count > 5 ? (
+                <>
+                  {" · "}前五大占持仓 <b>{model.top5Pct.toFixed(1)}%</b>
+                </>
+              ) : null}
             </>
-          ) : null}
+          ) : (
+            trackSummary
+          )}
         </span>
       }
     >
-      <div className="portfolio-allocation-body">
-        <div className="portfolio-allocation-list" role="list" aria-label="持仓标的市值占比列表">
-          {model.items.map((item, idx) => {
-            const active = activeIndex === idx;
-            const dimmed = activeIndex !== null && !active;
-            return (
-              <div
-                key={item.key}
-                role="listitem"
-                tabIndex={0}
-                className={`portfolio-allocation-row${active ? " is-active" : ""}${dimmed ? " is-dimmed" : ""}`}
-                onMouseEnter={() => focusSlice(idx)}
-                onMouseLeave={clearFocus}
-                onFocus={() => focusSlice(idx)}
-                onBlur={clearFocus}
-              >
-                <span
-                  className="portfolio-allocation-swatch"
-                  style={{ backgroundColor: palette[idx % palette.length] }}
-                  aria-hidden="true"
-                />
-                <span className="portfolio-allocation-name" title={item.label}>
-                  {item.label}
-                </span>
-                <span className="portfolio-allocation-weight">{item.weight.toFixed(2)}%</span>
-                <span className="portfolio-allocation-value">{formatCompactWan(item.marketValue)}</span>
-              </div>
-            );
-          })}
+      {mode === "stock" ? (
+        <div className="portfolio-allocation-body">
+          <div className="portfolio-allocation-list" role="list" aria-label="持仓标的市值占比列表">
+            {model.items.map((item, idx) => {
+              const active = activeIndex === idx;
+              const dimmed = activeIndex !== null && !active;
+              return (
+                <div
+                  key={item.key}
+                  role="listitem"
+                  tabIndex={0}
+                  className={`portfolio-allocation-row${active ? " is-active" : ""}${dimmed ? " is-dimmed" : ""}`}
+                  onMouseEnter={() => focusSlice(idx)}
+                  onMouseLeave={clearFocus}
+                  onFocus={() => focusSlice(idx)}
+                  onBlur={clearFocus}
+                >
+                  <span
+                    className="portfolio-allocation-swatch"
+                    style={{ backgroundColor: palette[idx % palette.length] }}
+                    aria-hidden="true"
+                  />
+                  <span className="portfolio-allocation-name" title={item.label}>
+                    {item.label}
+                  </span>
+                  <span className="portfolio-allocation-weight">{item.weight.toFixed(2)}%</span>
+                  <span className="portfolio-allocation-value">{formatCompactWan(item.marketValue)}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="portfolio-allocation-donut">
+            <ReactECharts
+              ref={chartRef}
+              option={pieOption}
+              style={{ height: 248, width: "100%" }}
+              onEvents={onEvents}
+              notMerge
+            />
+            <div className="portfolio-allocation-center" aria-live="polite">
+              {focused ? (
+                <>
+                  <span className="portfolio-allocation-center-label" title={focused.label}>
+                    {focused.label}
+                  </span>
+                  <span className="portfolio-allocation-center-value">{focused.weight.toFixed(2)}%</span>
+                  <span className="portfolio-allocation-center-sub">
+                    {formatCompactWan(focused.marketValue)}
+                    {focused.dayPct !== null ? (
+                      <span className="portfolio-allocation-center-pct" style={{ color: pnlColor(focused.dayPct) }}>
+                        {" "}
+                        {formatSignedPct(focused.dayPct)}
+                      </span>
+                    ) : null}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="portfolio-allocation-center-label">持仓市值</span>
+                  <span className="portfolio-allocation-center-value">{formatCompactWan(model.total)}</span>
+                </>
+              )}
+            </div>
+          </div>
         </div>
-        <div className="portfolio-allocation-donut">
-          <ReactECharts
-            ref={chartRef}
-            option={pieOption}
-            style={{ height: 248, width: "100%" }}
-            onEvents={onEvents}
-            notMerge
-          />
-          <div className="portfolio-allocation-center" aria-live="polite">
-            {focused ? (
+      ) : (
+        <div
+          className="portfolio-allocation-body portfolio-track-body"
+          onMouseLeave={() => setHoveredTrackKey(null)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setHoveredTrackKey(null);
+            }
+          }}
+        >
+          <div className="portfolio-track-list" role="list" aria-label="持仓赛道市值敞口列表">
+            {trackModel.items.map((item) => {
+              const active = activeTrack?.key === item.key;
+              const dimmed = activeTrack !== null && !active;
+              const barPct = Math.min(100, (item.weight / trackModel.scaleBase) * 100);
+              const toggleLock = () => {
+                setLockedTrackKey((current) => (current === item.key ? null : item.key));
+                setHoveredTrackKey(null);
+              };
+              return (
+                <div
+                  key={item.key}
+                  role="listitem"
+                  tabIndex={0}
+                  className={`portfolio-track-row${active ? " is-active" : ""}${dimmed ? " is-dimmed" : ""}${item.isUnbound ? " is-unbound" : ""}`}
+                  onMouseEnter={() => setHoveredTrackKey(item.key)}
+                  onFocus={() => setHoveredTrackKey(item.key)}
+                  onClick={toggleLock}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      toggleLock();
+                    }
+                  }}
+                >
+                  <span className="portfolio-track-name" title={item.name}>
+                    {item.name}
+                  </span>
+                  <span className="portfolio-track-bar" aria-hidden="true">
+                    <span className="portfolio-track-bar-fill" style={{ width: `${barPct.toFixed(1)}%` }} />
+                  </span>
+                  <span className="portfolio-allocation-weight">{item.weight.toFixed(1)}%</span>
+                  <span className="portfolio-allocation-value">{formatCompactWan(item.marketValue)}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="portfolio-track-panel" aria-live="polite">
+            {activeTrack ? (
               <>
-                <span className="portfolio-allocation-center-label" title={focused.label}>
-                  {focused.label}
-                </span>
-                <span className="portfolio-allocation-center-value">{focused.weight.toFixed(2)}%</span>
-                <span className="portfolio-allocation-center-sub">
-                  {formatCompactWan(focused.marketValue)}
-                  {focused.dayPct !== null ? (
-                    <span className="portfolio-allocation-center-pct" style={{ color: pnlColor(focused.dayPct) }}>
-                      {" "}
-                      {formatSignedPct(focused.dayPct)}
-                    </span>
+                <div className="portfolio-track-panel-head">
+                  <div>
+                    <div className="portfolio-track-panel-title" title={activeTrack.name}>
+                      {activeTrack.name}
+                    </div>
+                    <div className="portfolio-track-panel-sub">
+                      敞口 <b>{activeTrack.weight.toFixed(2)}%</b> · {formatCompactWan(activeTrack.marketValue)}
+                    </div>
+                  </div>
+                  {lockedTrackKey === activeTrack.key ? (
+                    <button
+                      type="button"
+                      className="portfolio-track-reset"
+                      onClick={() => {
+                        setLockedTrackKey(null);
+                        setHoveredTrackKey(null);
+                      }}
+                    >
+                      总览
+                    </button>
                   ) : null}
-                </span>
+                </div>
+                <div className="portfolio-track-holdings">
+                  {activeTrack.stocks.map((stock) => (
+                    <div key={stock.key} className="portfolio-track-holding">
+                      <div className="portfolio-track-holding-main">
+                        <span className="portfolio-track-holding-name" title={stock.label}>
+                          {stock.label}
+                        </span>
+                        <span className="portfolio-track-holding-nums">
+                          <b>{stock.weight.toFixed(1)}%</b>
+                          <span>{formatCompactWan(stock.marketValue)}</span>
+                        </span>
+                      </div>
+                      {stock.otherTracks.length ? (
+                        <div className="portfolio-track-cross-list">
+                          {stock.otherTracks.map((other) => (
+                            <button
+                              key={other.key}
+                              type="button"
+                              className="portfolio-track-cross-chip"
+                              title={`同时关联：${other.name}`}
+                              aria-label={`切换到关联赛道 ${other.name}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setLockedTrackKey(other.key);
+                                setHoveredTrackKey(null);
+                              }}
+                            >
+                              <LinkOutlined aria-hidden="true" />
+                              <span>{other.name}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
               </>
             ) : (
-              <>
-                <span className="portfolio-allocation-center-label">持仓市值</span>
-                <span className="portfolio-allocation-center-value">{formatCompactWan(model.total)}</span>
-              </>
+              <div className="portfolio-track-summary-box">
+                <div>
+                  <div className="portfolio-allocation-center-label">持仓市值</div>
+                  <div className="portfolio-allocation-center-value">{formatCompactWan(trackModel.total)}</div>
+                </div>
+                <div className="portfolio-track-summary-rows">
+                  <div>
+                    <span>覆盖赛道</span>
+                    <b>{trackModel.namedTrackCount} 个</b>
+                  </div>
+                  {trackModel.namedTrackCount > 0 ? (
+                    <div>
+                      <span>最高单赛道</span>
+                      <b>{trackModel.maxExposurePct.toFixed(1)}%</b>
+                    </div>
+                  ) : null}
+                  {trackModel.multiTrackStockCount > 0 ? (
+                    <div>
+                      <span>跨赛道标的</span>
+                      <b>{trackModel.multiTrackStockCount} 只</b>
+                    </div>
+                  ) : null}
+                  {trackModel.unboundStockCount > 0 ? (
+                    <div>
+                      <span>未归类</span>
+                      <b>{trackModel.unboundStockCount} 只</b>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
             )}
           </div>
         </div>
-      </div>
+      )}
     </WorkbenchCard>
   );
 }

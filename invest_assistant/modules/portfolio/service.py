@@ -818,7 +818,8 @@ def get_overview(db: Session, portfolio_id: int | None = None) -> dict:
         if portfolios and day_pnl_available and day_pct_available and total_adjusted_base > 0
         else None
     )
-    allocation_rows = _allocation_rows(allocation, total_position_value)
+    tracks_by_stock = stock_analysis_service.active_track_summaries_by_stock(db, list(allocation.keys()))
+    allocation_rows = _allocation_rows(allocation, total_position_value, tracks_by_stock=tracks_by_stock)
     return {
         "scope": "single" if portfolio_id else "all",
         "portfolio_id": selected_id,
@@ -1390,7 +1391,11 @@ def _cash_balance_dict(item: PortfolioCashBalance) -> dict:
     }
 
 
-def _allocation_rows(allocation: dict[int, dict], total_value: float) -> list[dict]:
+def _allocation_rows(
+    allocation: dict[int, dict],
+    total_value: float,
+    tracks_by_stock: dict[int, list[dict]] | None = None,
+) -> list[dict]:
     rows = [
         {
             "type": "total",
@@ -1401,10 +1406,16 @@ def _allocation_rows(allocation: dict[int, dict], total_value: float) -> list[di
     ]
     for item in sorted(allocation.values(), key=lambda row: float(row["market_value"] or 0), reverse=True):
         value = float(item["market_value"] or 0)
+        stock_id = int(item["stock_id"])
+        tracks = [
+            {"id": int(track["id"]), "name": str(track["name"])}
+            for track in (tracks_by_stock or {}).get(stock_id, [])
+            if track.get("id") is not None and track.get("name")
+        ]
         rows.append(
             {
                 "type": "stock",
-                "stock_id": item["stock_id"],
+                "stock_id": stock_id,
                 "stock_code": item.get("stock_code"),
                 "label": item["label"],
                 "quantity": item["quantity"],
@@ -1417,6 +1428,7 @@ def _allocation_rows(allocation: dict[int, dict], total_value: float) -> list[di
                     if item.get("previous_market_value")
                     else None
                 ),
+                "tracks": tracks,
             }
         )
     return rows
