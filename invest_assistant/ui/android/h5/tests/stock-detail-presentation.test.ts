@@ -303,7 +303,7 @@ describe("概览：最近变化曲线", () => {
     } as unknown as StockDetail;
     expect(overviewTrends(detail)).toEqual([
       {
-        key: "trend", label: "趋势", from: "T3", to: "T2", direction: "up", date: "2026-09-11", section: "trend",
+        key: "trend", label: "趋势变化", from: "T3", to: "T2", direction: "up", date: "2026-09-11", section: "trend",
         points: [
           { date: "2026-08-01", value: 3, label: "T3" },
           { date: "2026-09-11", value: 2, label: "T2" }

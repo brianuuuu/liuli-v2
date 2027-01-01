@@ -288,7 +288,7 @@ function StockProfile({ detail, trends }: { detail: StockDetail; trends: Overvie
 }
 
 /**
- * 概览拆成三张独立指标卡：趋势、综合评分、合理市值各自成卡，
+ * 概览拆成三张独立指标卡：趋势变化、综合评分、合理市值各自成卡，
  * 顺序与顶部三项指标对应，整张卡可点进对应页签看明细。
  */
 function OverviewSection({ trends, onOpenSection }: { trends: OverviewTrend[]; onOpenSection: (section: StockDetailSection) => void }) {
