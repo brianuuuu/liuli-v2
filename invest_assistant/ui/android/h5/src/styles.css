@@ -155,8 +155,9 @@ a { color: var(--blue); text-decoration: none; }
 }
 .horizontal-tab-pager-surface { display: flex; flex-direction: column; touch-action: pan-y; }
 .horizontal-tab-pager-surface > .horizontal-tab-pager { display: flex; flex: 1 0 auto; flex-direction: column; }
-.mobile-page-frame__content > .horizontal-tab-pager > .horizontal-tab-pager__page--current { display: flex; flex: 1 0 auto; flex-direction: column; }
-.mobile-page-frame__content > .horizontal-tab-pager > .horizontal-tab-pager__page--current > * { display: flex; min-width: 0; flex: 1 0 auto; flex-direction: column; }
+.mobile-page-frame__content > .horizontal-tab-pager > .horizontal-tab-pager__page { display: flex; min-height: calc(var(--app-height, 100dvh) - var(--top-nav-height) - 40px); flex-direction: column; }
+.mobile-page-frame__content > .horizontal-tab-pager > .horizontal-tab-pager__page--current { flex: 1 0 auto; }
+.mobile-page-frame__content > .horizontal-tab-pager > .horizontal-tab-pager__page > * { display: flex; min-width: 0; flex: 1 0 auto; flex-direction: column; }
 html.horizontal-tab-pager-document,
 html.horizontal-tab-pager-document body { touch-action: pan-y; }
 .horizontal-tab-pager__page {
