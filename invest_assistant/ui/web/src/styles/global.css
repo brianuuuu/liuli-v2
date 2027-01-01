@@ -1897,10 +1897,10 @@ body {
 
 .portfolio-track-row {
   display: grid;
-  grid-template-columns: minmax(76px, 108px) minmax(44px, 1fr) 48px 60px;
+  grid-template-columns: 8px minmax(68px, 98px) minmax(40px, 1fr) 44px 54px 52px;
   align-items: center;
-  gap: 8px;
-  padding: 6px 7px;
+  gap: 6px;
+  padding: 6px;
   border-radius: var(--ll-radius-sm);
   cursor: pointer;
   font-variant-numeric: tabular-nums;
@@ -1953,9 +1953,19 @@ body {
   transition: width 0.2s ease;
 }
 
-.portfolio-track-row.is-unbound .portfolio-track-bar-fill {
+.portfolio-track-row.is-unbound .portfolio-track-bar-fill,
+.portfolio-track-row.is-unbound .portfolio-allocation-swatch,
+.portfolio-track-panel-title.is-unbound .portfolio-allocation-swatch {
   background: var(--ll-muted);
   opacity: 0.65;
+}
+
+.portfolio-track-pct {
+  font-size: var(--ll-fs-caption);
+  font-weight: 600;
+  color: var(--ll-muted);
+  text-align: right;
+  white-space: nowrap;
 }
 
 .portfolio-track-panel {
@@ -1983,6 +1993,9 @@ body {
 }
 
 .portfolio-track-panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 13px;
   font-weight: 600;
   color: var(--ll-text);

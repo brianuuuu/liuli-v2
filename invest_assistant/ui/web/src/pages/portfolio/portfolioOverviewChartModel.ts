@@ -100,6 +100,7 @@ export type TrackExposureStock = {
   stockCode?: string | null;
   marketValue: number;
   weight: number;
+  dayPct: number | null;
   otherTracks: { key: string; name: string }[];
 };
 
@@ -110,6 +111,7 @@ export type TrackExposureItem = {
   isUnbound: boolean;
   marketValue: number;
   weight: number;
+  dayPct: number | null;
   stockCount: number;
   stocks: TrackExposureStock[];
 };
@@ -125,6 +127,22 @@ export type TrackExposureModel = {
 };
 
 const UNBOUND_TRACK_KEY = "__unbound__";
+
+/** 按昨收市值还原赛道内持仓的合并当日涨跌幅（仅输出百分比，缺行情标的自动略过）。 */
+function computeWeightedDayPct(
+  stocks: { marketValue: number; dayPct: number | null }[]
+): number | null {
+  let prevTotal = 0;
+  let currTotal = 0;
+  for (const stock of stocks) {
+    if (stock.dayPct === null || !Number.isFinite(stock.dayPct)) continue;
+    const factor = 1 + stock.dayPct / 100;
+    if (factor <= 0) continue;
+    prevTotal += stock.marketValue / factor;
+    currTotal += stock.marketValue;
+  }
+  return prevTotal > 0 ? ((currTotal - prevTotal) / prevTotal) * 100 : null;
+}
 
 /**
  * 赛道市值敞口整理：多赛道标的不做拆分，全额计入每个关联赛道，
@@ -188,7 +206,8 @@ export function buildTrackExposureModel(
       label: item.label,
       stockCode: item.stock_code,
       marketValue: value,
-      weight
+      weight,
+      dayPct: item.day_pct ?? null
     };
 
     const seen = new Set<string>();
@@ -227,6 +246,7 @@ export function buildTrackExposureModel(
       isUnbound: bucket.isUnbound,
       marketValue: bucket.marketValue,
       weight: (bucket.marketValue / total) * 100,
+      dayPct: computeWeightedDayPct(bucket.stocks),
       stockCount: bucket.stocks.length,
       stocks: [...bucket.stocks].sort(
         (a, b) => b.marketValue - a.marketValue || a.label.localeCompare(b.label, "zh-CN")

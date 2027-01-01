@@ -159,6 +159,23 @@ test("空持仓或全部未归类时赛道敞口模型优雅降级", () => {
   assert.equal(unboundOnly.maxExposurePct, 0);
   assert.equal(unboundOnly.items[0].name, "未归类");
   assert.equal(unboundOnly.scaleBase, 100);
+  assert.equal(unboundOnly.items[0].dayPct, null);
+});
+
+test("赛道当日涨跌幅按昨收市值还原合并百分比，缺行情标的自动略过", () => {
+  const rows = [
+    // 昨收均 10万，一涨10%一跌10%，合并当日涨跌应严格为 0%
+    { type: "stock", stock_id: 1, label: "甲", market_value: 110000, weight: 0, day_pct: 10, tracks: [{ id: 1, name: "机器人" }] },
+    { type: "stock", stock_id: 2, label: "乙", market_value: 90000, weight: 0, day_pct: -10, tracks: [{ id: 1, name: "机器人" }] },
+    { type: "stock", stock_id: 3, label: "丙", market_value: 50000, weight: 0, day_pct: null, tracks: [{ id: 1, name: "机器人" }] },
+    // 单只持仓等于标的自身涨跌
+    { type: "stock", stock_id: 4, label: "丁", market_value: 80000, weight: 0, day_pct: 2.35, tracks: [{ id: 2, name: "半导体" }] }
+  ];
+  const model = buildTrackExposureModel(rows);
+  const robot = model.items.find((item) => item.name === "机器人");
+  const semi = model.items.find((item) => item.name === "半导体");
+  assert.ok(Math.abs(robot.dayPct - 0) < 1e-6);
+  assert.ok(Math.abs(semi.dayPct - 2.35) < 1e-6);
 });
 
 test("市值曲线区间切换：近1/3/6月共用180天请求并按自然日切片，全部请求全量", () => {

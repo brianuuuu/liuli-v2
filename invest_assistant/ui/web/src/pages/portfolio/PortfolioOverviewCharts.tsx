@@ -43,6 +43,13 @@ export function AllocationPieCard({ items }: AllocationPieCardProps) {
   const model = useMemo(() => buildAllocationModel(items), [items]);
   const trackModel = useMemo(() => buildTrackExposureModel(items), [items]);
   const palette = allocationColorsForMode(resolvedMode);
+  const trackColorByKey = useMemo(() => {
+    const map = new Map<string, string>();
+    trackModel.items.forEach((item, idx) => {
+      if (!item.isUnbound) map.set(item.key, palette[idx % palette.length]);
+    });
+    return map;
+  }, [trackModel.items, palette]);
 
   useEffect(() => {
     setActiveIndex(null);
@@ -339,6 +346,7 @@ export function AllocationPieCard({ items }: AllocationPieCardProps) {
               const active = activeTrack?.key === item.key;
               const dimmed = activeTrack !== null && !active;
               const barPct = Math.min(100, (item.weight / trackModel.scaleBase) * 100);
+              const trackColor = trackColorByKey.get(item.key);
               const toggleLock = () => {
                 setLockedTrackKey((current) => (current === item.key ? null : item.key));
                 setHoveredTrackKey(null);
@@ -359,14 +367,28 @@ export function AllocationPieCard({ items }: AllocationPieCardProps) {
                     }
                   }}
                 >
+                  <span
+                    className="portfolio-allocation-swatch"
+                    style={trackColor ? { backgroundColor: trackColor } : undefined}
+                    aria-hidden="true"
+                  />
                   <span className="portfolio-track-name" title={item.name}>
                     {item.name}
                   </span>
                   <span className="portfolio-track-bar" aria-hidden="true">
-                    <span className="portfolio-track-bar-fill" style={{ width: `${barPct.toFixed(1)}%` }} />
+                    <span
+                      className="portfolio-track-bar-fill"
+                      style={{ width: `${barPct.toFixed(1)}%`, ...(trackColor ? { backgroundColor: trackColor } : {}) }}
+                    />
                   </span>
                   <span className="portfolio-allocation-weight">{item.weight.toFixed(1)}%</span>
                   <span className="portfolio-allocation-value">{formatCompactWan(item.marketValue)}</span>
+                  <span
+                    className="portfolio-track-pct"
+                    style={item.dayPct !== null ? { color: pnlColor(item.dayPct) } : undefined}
+                  >
+                    {item.dayPct !== null ? formatSignedPct(item.dayPct) : "-"}
+                  </span>
                 </div>
               );
             })}
@@ -376,11 +398,25 @@ export function AllocationPieCard({ items }: AllocationPieCardProps) {
               <>
                 <div className="portfolio-track-panel-head">
                   <div>
-                    <div className="portfolio-track-panel-title" title={activeTrack.name}>
-                      {activeTrack.name}
+                    <div
+                      className={`portfolio-track-panel-title${activeTrack.isUnbound ? " is-unbound" : ""}`}
+                      title={activeTrack.name}
+                    >
+                      <span
+                        className="portfolio-allocation-swatch"
+                        style={trackColorByKey.get(activeTrack.key) ? { backgroundColor: trackColorByKey.get(activeTrack.key) } : undefined}
+                        aria-hidden="true"
+                      />
+                      <span>{activeTrack.name}</span>
                     </div>
                     <div className="portfolio-track-panel-sub">
                       敞口 <b>{activeTrack.weight.toFixed(2)}%</b> · {formatCompactWan(activeTrack.marketValue)}
+                      {activeTrack.dayPct !== null ? (
+                        <span className="portfolio-allocation-center-pct" style={{ color: pnlColor(activeTrack.dayPct) }}>
+                          {" "}
+                          {formatSignedPct(activeTrack.dayPct)}
+                        </span>
+                      ) : null}
                     </div>
                   </div>
                   {lockedTrackKey === activeTrack.key ? (
@@ -410,23 +446,26 @@ export function AllocationPieCard({ items }: AllocationPieCardProps) {
                       </div>
                       {stock.otherTracks.length ? (
                         <div className="portfolio-track-cross-list">
-                          {stock.otherTracks.map((other) => (
-                            <button
-                              key={other.key}
-                              type="button"
-                              className="portfolio-track-cross-chip"
-                              title={`同时关联：${other.name}`}
-                              aria-label={`切换到关联赛道 ${other.name}`}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                setLockedTrackKey(other.key);
-                                setHoveredTrackKey(null);
-                              }}
-                            >
-                              <LinkOutlined aria-hidden="true" />
-                              <span>{other.name}</span>
-                            </button>
-                          ))}
+                          {stock.otherTracks.map((other) => {
+                            const otherColor = trackColorByKey.get(other.key);
+                            return (
+                              <button
+                                key={other.key}
+                                type="button"
+                                className="portfolio-track-cross-chip"
+                                title={`同时关联：${other.name}`}
+                                aria-label={`切换到关联赛道 ${other.name}`}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setLockedTrackKey(other.key);
+                                  setHoveredTrackKey(null);
+                                }}
+                              >
+                                <LinkOutlined style={otherColor ? { color: otherColor } : undefined} aria-hidden="true" />
+                                <span>{other.name}</span>
+                              </button>
+                            );
+                          })}
                         </div>
                       ) : null}
                     </div>
