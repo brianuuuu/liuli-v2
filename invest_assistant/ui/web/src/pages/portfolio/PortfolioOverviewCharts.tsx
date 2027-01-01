@@ -293,6 +293,12 @@ export function AllocationPieCard({ items }: AllocationPieCardProps) {
                   </span>
                   <span className="portfolio-allocation-weight">{item.weight.toFixed(2)}%</span>
                   <span className="portfolio-allocation-value">{formatCompactWan(item.marketValue)}</span>
+                  <span
+                    className="portfolio-allocation-pct"
+                    style={item.dayPct !== null ? { color: pnlColor(item.dayPct) } : undefined}
+                  >
+                    {item.dayPct !== null ? formatSignedPct(item.dayPct) : "-"}
+                  </span>
                 </div>
               );
             })}
@@ -384,7 +390,7 @@ export function AllocationPieCard({ items }: AllocationPieCardProps) {
                   <span className="portfolio-allocation-weight">{item.weight.toFixed(1)}%</span>
                   <span className="portfolio-allocation-value">{formatCompactWan(item.marketValue)}</span>
                   <span
-                    className="portfolio-track-pct"
+                    className="portfolio-allocation-pct"
                     style={item.dayPct !== null ? { color: pnlColor(item.dayPct) } : undefined}
                   >
                     {item.dayPct !== null ? formatSignedPct(item.dayPct) : "-"}

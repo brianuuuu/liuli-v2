@@ -1960,7 +1960,7 @@ body {
   opacity: 0.65;
 }
 
-.portfolio-track-pct {
+.portfolio-allocation-pct {
   font-size: var(--ll-fs-caption);
   font-weight: 600;
   color: var(--ll-muted);
@@ -2142,7 +2142,7 @@ body {
 
 .portfolio-allocation-row {
   display: grid;
-  grid-template-columns: 8px minmax(54px, 1fr) 54px 62px;
+  grid-template-columns: 8px minmax(54px, 1fr) 54px 60px 54px;
   align-items: center;
   gap: 6px;
   padding: 5px 6px;
